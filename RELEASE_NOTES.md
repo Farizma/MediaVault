@@ -1,10 +1,18 @@
-## Media Vault 1.4.3
+## Media Vault 1.4.4
 
 **Install or update:** Settings › About & Updates › Download & install (it installs inside Media Vault and reopens),
-or download `MediaVault_v1.4.3_setup.exe` below.
+or download `MediaVault_v1.4.4_setup.exe` below.
 
 **Windows SmartScreen:** this build is not code-signed yet, so Windows may say it "protected your PC".
 Choose *More info* › *Run anyway*. The SHA-256 of the setup file is listed below.
+
+### 1.4.4: JAV details from r18.dev
+- **A new details source: JAV · r18.dev.** Set a folder to it in its Configure window. No account or key is needed.
+  Each file is matched by the code in its name (`SONE-763.mp4`, `ssis001.mkv`, `[S1] SONE-763-C 4K.mkv`), and gets
+  its title (English, with the Japanese original), release date, studio and label, genres, actresses with their photos,
+  sample stills for the Gallery, and the series as a box set. The cover is the front of the DVD sleeve, at up to
+  1034 x 1468.
+- **Fix Scraped Data** finds r18.dev results when you search for a code, and takes a pasted r18.dev link.
 
 ### 1.4.3: fast with big libraries
 - **Tabs open at once, even with thousands of videos.** A 6,000-video tab used to freeze the window for about a

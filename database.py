@@ -57,7 +57,7 @@ CREATE TABLE IF NOT EXISTS media_items (
     romaji_title TEXT,                  -- anime: the title in Latin letters (AniList romaji)
     alt_titles TEXT,                    -- JSON: other titles grouped english / romanized / native / other
     anilist_id INTEGER,
-    tpdb_id TEXT,                       -- ThePornDB "scenes:<id>" / "movies:<id>"
+    tpdb_id TEXT,                       -- the adult database's id: ThePornDB "scenes:<id>" / "movies:<id>", r18.dev "r18:<content id>"
     FOREIGN KEY(parent_directory_id) REFERENCES scanned_directories(id)
 );
 CREATE TABLE IF NOT EXISTS tags (
@@ -290,7 +290,7 @@ def set_scrape_opts(dir_id: int, parts) -> None:
                   ("" if len(chosen) == len(allowed) else ",".join(chosen) or "none", dir_id))
 
 
-SOURCES = ("tmdb", "anilist", "tpdb")
+SOURCES = ("tmdb", "anilist", "tpdb", "r18")
 
 
 def _source(source) -> str:

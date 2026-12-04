@@ -1,5 +1,5 @@
 // Fix Scraped Data: a window of its own over View More.
-//   1. Search: every source at once (TMDB, AniList, IMDb via OMDb, MyAnimeList, Kitsu, TVmaze, ThePornDB), or paste
+//   1. Search: every source at once (TMDB, AniList, IMDb via OMDb, MyAnimeList, Kitsu, TVmaze, ThePornDB, r18.dev by JAV code), or paste
 //      a link to a title's page on any of them. Pick one result or several (picks stay while you search again for another source).
 //   2. Choose: each picked result's details side by side, field by field: which title, synopsis, poster, banner,
 //      Gallery images (several sources can be combined), genres, score, age rating, cast... or keep what you have.
@@ -118,9 +118,9 @@ Item {
         }
         phase = "applying"; Backend.applyMatchParts(key, c, primary)
     }
-    function srcName(s) { return ({ anilist: "AniList", omdb: "IMDb", tvmaze: "TVmaze", mal: "MyAnimeList", kitsu: "Kitsu", tpdb: "ThePornDB",
+    function srcName(s) { return ({ anilist: "AniList", omdb: "IMDb", tvmaze: "TVmaze", mal: "MyAnimeList", kitsu: "Kitsu", tpdb: "ThePornDB", r18: "r18.dev",
                                      fanart: "fanart.tv", file: "Your file" })[s] || "TMDB" }
-    function srcColor(s) { return ({ anilist: Theme.blue, omdb: Theme.amber, tvmaze: "#64D2FF", mal: "#7D9BFF", kitsu: "#FF7A66", tpdb: "#FF375F",
+    function srcColor(s) { return ({ anilist: Theme.blue, omdb: Theme.amber, tvmaze: "#64D2FF", mal: "#7D9BFF", kitsu: "#FF7A66", tpdb: "#FF375F", r18: "#FF9F0A",
                                      fanart: "#BF5AF2", file: Theme.text })[s] || Theme.green }
 
     Connections {
@@ -214,7 +214,7 @@ Item {
                 id: bar
                 anchors { left: parent.left; right: parent.right; top: parent.top; margins: 24 }
                 spacing: 8
-                Field { id: q; Layout.fillWidth: true; placeholderText: "Title, or paste a link (TMDB, IMDb, AniList, MyAnimeList, Kitsu, TVmaze, ThePornDB)"; onAccepted: root.search() }
+                Field { id: q; Layout.fillWidth: true; placeholderText: "Title, a JAV code (SONE-763), or paste a link (TMDB, IMDb, AniList, MyAnimeList, Kitsu, TVmaze, ThePornDB, r18.dev)"; onAccepted: root.search() }
                 Field { id: yr; Layout.preferredWidth: 84; placeholderText: "Year"; inputMethodHints: Qt.ImhDigitsOnly
                     validator: RegularExpressionValidator { regularExpression: /[0-9]{0,4}/ }
                     onAccepted: root.search() }

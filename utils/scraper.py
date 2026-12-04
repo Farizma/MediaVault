@@ -236,6 +236,7 @@ _LINKS = (
     (re.compile(r"tvmaze\.com/shows/(\d+)", re.I), "tvmaze"),
     (re.compile(r"kitsu\.(?:app|io)/anime/([\w-]+)", re.I), "kitsu"),
     (re.compile(r"theporndb\.net/(scenes|movies)/([\w-]+)", re.I), "tpdb"),
+    (re.compile(r"r18\.dev/videos/vod/movies/detail/-/(?:id|combined)=(\w+)", re.I), "r18"),
 )
 
 
@@ -253,6 +254,8 @@ def parse_link(text: str) -> dict | None:
                 return {"source": "tmdb", "id": m.group(2), "kind": "show" if m.group(1).lower() == "tv" else "movie"}
             if source == "tpdb":
                 return {"source": "tpdb", "id": f"{m.group(1).lower()}:{m.group(2)}", "kind": "movie"}
+            if source == "r18":
+                return {"source": "r18", "id": f"r18:{m.group(1).lower()}", "kind": "movie"}
             return {"source": source, "id": m.group(1), "kind": None}
     return None
 
@@ -574,13 +577,18 @@ async def scrape_many(jobs: list[tuple[str, Parsed]], keys: dict, source: str = 
 
 # ------------------------------------------------------------ 3. images and sidecar paths
 
+FRONT = 0.4735          # a DVD sleeve's front cover: its right-hand share (r18.dev / DMM sleeves)
+
+
 def fetch_image(url: str):
-    """One picture from a scraped address: HTTPS only, at most MAX_IMAGE bytes and MAX_PIXELS pixels."""
+    """One picture from a scraped address: HTTPS only, at most MAX_IMAGE bytes and MAX_PIXELS pixels.
+    An address ending "#front" is a whole sleeve (back, spine, front): its front cover is returned."""
     import warnings
 
     from PIL import Image
     if not safe_url(url):
         raise ScrapeError("refusing a picture address that is not HTTPS")
+    url, _, part = url.partition("#")
     req = urllib.request.Request(url, headers={"User-Agent": "MediaVault/1.0"})
     with urllib.request.urlopen(req, timeout=15) as r:
         data = r.read(MAX_IMAGE + 1)
@@ -591,6 +599,8 @@ def fetch_image(url: str):
         warnings.simplefilter("error", Image.DecompressionBombWarning)
         img = Image.open(io.BytesIO(data))
         img.load()
+    if part == "front" and img.width > img.height:
+        img = img.crop((round(img.width * (1 - FRONT)), 0, img.width, img.height))
     return img
 
 

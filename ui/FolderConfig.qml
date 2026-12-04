@@ -90,18 +90,18 @@ Sheet {
                 Caption { text: "SCRAPING" }
                 Toggle { id: scrapeOn; Layout.fillWidth: true; text: "Scrape the web for this folder"; hint: "Off for home videos: nothing about them leaves this PC"
                     checked: root.f.scrape === true; onToggled: { Backend.setScrape(root.folderId, checked); root.after() } }
-                // where details come from
-                RowLayout {
+                // where details come from: the choice, its note under it
+                ColumnLayout {
                     Layout.fillWidth: true
-                    spacing: 14
+                    spacing: 8
                     enabled: scrapeOn.checked
                     opacity: enabled ? 1 : 0.4
                     Rectangle {
                         id: sourceSeg
-                        readonly property var choices: [["tmdb", "Movies & TV · TMDB"], ["anilist", "Anime · AniList"], ["tpdb", "Adult · TPDB"]]
+                        readonly property var choices: [["tmdb", "Movies & TV · TMDB"], ["anilist", "Anime · AniList"], ["tpdb", "Adult · TPDB"], ["r18", "JAV · r18.dev"]]
                         readonly property int at: Math.max(0, choices.findIndex(function(c) { return c[0] === (root.f.source || "tmdb") }))
-                        implicitWidth: 450; implicitHeight: 34; radius: 10; color: "#99000000"; border.color: Theme.line
-                        Rectangle { width: (parent.width - 6) / 3; height: parent.height - 6; y: 3; radius: 8; color: Theme.text
+                        Layout.fillWidth: true; Layout.maximumWidth: 600; implicitHeight: 34; radius: 10; color: "#99000000"; border.color: Theme.line
+                        Rectangle { width: (parent.width - 6) / sourceSeg.choices.length; height: parent.height - 6; y: 3; radius: 8; color: Theme.text
                             x: 3 + sourceSeg.at * width
                             Behavior on x { NumberAnimation { duration: 240 * Theme.motion; easing.type: Easing.OutCubic } } }
                         Row {
@@ -109,7 +109,7 @@ Sheet {
                             Repeater {
                                 model: sourceSeg.choices
                                 Item {
-                                    width: parent.width / 3; height: parent.height
+                                    width: parent.width / sourceSeg.choices.length; height: parent.height
                                     Text { anchors.centerIn: parent; text: modelData[1]; font.pixelSize: 12; font.weight: Font.Bold
                                         color: sourceSeg.at === index ? Theme.black : Theme.muted }
                                     MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor
@@ -120,6 +120,7 @@ Sheet {
                     }
                     Note { text: root.f.source === "anilist" ? "AniList needs no key, and understands “[Group] Show - 07” file names."
                                : root.f.source === "tpdb" ? "Needs a ThePornDB token (Settings › Integrations & APIs). Matches by file name and file hash; the site is the box set."
+                               : root.f.source === "r18" ? "No key needed. Matches by the code in the file name (SONE-763.mp4); the front of the DVD sleeve is the cover."
                                : "Needs a TMDB key (Settings › Integrations & APIs); OMDb fills in when TMDB has nothing." }
                 }
                 Text { text: "WHAT TO SCRAPE"; color: Theme.faint; font.family: Theme.mono; font.pixelSize: 10; opacity: scrapeOn.checked ? 1 : 0.4 }

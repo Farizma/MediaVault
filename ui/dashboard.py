@@ -100,7 +100,7 @@ def banner_for(card: dict):
 
 # Fix Scraped Data: what can be taken from which result, in the order the window lists them
 MATCH_FIELDS = ("title", "year", "synopsis", "poster", "banner", "disc", "genres", "score", "rating", "titles", "cast", "boxset")
-MATCH_SOURCES = ("tmdb", "anilist", "omdb", "tvmaze", "mal", "kitsu", "tpdb")
+MATCH_SOURCES = ("tmdb", "anilist", "omdb", "tvmaze", "mal", "kitsu", "tpdb", "r18")
 SET_FIELDS = ("title", "synopsis", "poster", "banner", "disc")     # what a box set's own page can take
 HIDDEN_KINDS = ("all_dirs", "all_tags", "insights_dirs", "continue_dirs", "private_dirs", "recent_dirs", "landscape_dirs",
                 "nosubtab_dirs", "folders_dirs", "nowatch_dirs", "partsets_dirs")
@@ -120,7 +120,7 @@ def episode_row(e: dict) -> dict:
 
 GALLERY_DROP_EXTS = {".jpg", ".jpeg", ".png", ".webp", ".bmp", ".gif", ".tif", ".tiff", ".avif"}
 MATCH_SOURCES_LABEL = {"tmdb": "TMDB", "tmdbset": "TMDB collections", "tvmaze": "TVmaze", "omdb": "IMDb", "anilist": "AniList",
-                       "mal": "MyAnimeList", "kitsu": "Kitsu", "tpdb": "ThePornDB"}
+                       "mal": "MyAnimeList", "kitsu": "Kitsu", "tpdb": "ThePornDB", "r18": "r18.dev"}
 
 
 def folder_favs() -> dict:
@@ -1951,7 +1951,7 @@ class Dashboard(QObject):
                         raise scraper.ScrapeError("ThePornDB links need a ThePornDB token (Settings \u203A Integrations & APIs)")
                     h = self._fetch_hit(key, "tpdb", link["id"])
                     row = {"id": link["id"], "source": "tpdb"}
-                elif link["source"] in ("mal", "tvmaze", "kitsu"):
+                elif link["source"] in ("mal", "tvmaze", "kitsu", "r18"):
                     h = self._fetch_hit(key, link["source"], link["id"])
                     row = {"id": str(link["id"]), "source": link["source"]}
                 elif link["source"] == "anilist":
@@ -1991,9 +1991,13 @@ class Dashboard(QObject):
             if keys.get("tpdb"):         # every database at once; the folder's own source is listed first
                 from utils import tpdb
                 jobs["tpdb"] = lambda: tpdb.search(q, keys["tpdb"])
-            order = (["anilist", "mal", "kitsu", "tmdb", "tvmaze", "omdb", "tpdb"] if anime
-                     else ["tpdb", "tmdb", "tvmaze", "omdb", "anilist", "mal", "kitsu"] if source == "tpdb"
-                     else ["tmdb", "tvmaze", "omdb", "anilist", "mal", "kitsu", "tpdb"])
+            from utils import r18
+            if r18.code_of(q):           # r18.dev is looked up by code ("SONE-763"): asked only for a query with one
+                jobs["r18"] = lambda: r18.search(q)
+            order = (["anilist", "mal", "kitsu", "tmdb", "tvmaze", "omdb", "tpdb", "r18"] if anime
+                     else ["tpdb", "r18", "tmdb", "tvmaze", "omdb", "anilist", "mal", "kitsu"] if source == "tpdb"
+                     else ["r18", "tpdb", "tmdb", "tvmaze", "omdb", "anilist", "mal", "kitsu"] if source == "r18"
+                     else ["tmdb", "tvmaze", "omdb", "anilist", "mal", "kitsu", "tpdb", "r18"])
             if key.startswith("set:") and keys.get("tmdb"):          # a box set: TMDB's collections first
                 jobs["tmdbset"] = lambda: scraper.tmdb_collection_search(q, keys["tmdb"])
                 order.insert(0, "tmdbset")
@@ -2046,6 +2050,9 @@ class Dashboard(QObject):
         if source == "tpdb":
             from utils import tpdb
             return tpdb.details(ident, keys["tpdb"])
+        if source == "r18":
+            from utils import r18
+            return r18.details(ident)
         # "tv:123" / "movie:123" (a pasted link names its kind, whatever this title was)
         kind, _, num = ident.rpartition(":")
         if kind == "collection":
@@ -3018,7 +3025,8 @@ class Dashboard(QObject):
 
     @Slot(int, str)
     def setSource(self, dir_id: int, source: str):
-        """Where a folder's details come from: "tmdb", "anilist" or "tpdb" (ThePornDB, adult scenes and movies)."""
+        """Where a folder's details come from: "tmdb", "anilist", "tpdb" (ThePornDB, adult scenes and movies)
+        or "r18" (r18.dev, JAV by the code in the file name)."""
         db.set_source(dir_id, source)
 
     @Slot(int)

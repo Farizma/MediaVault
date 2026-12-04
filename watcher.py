@@ -14,7 +14,7 @@ from watchdog.events import FileSystemEventHandler
 from watchdog.observers import Observer
 
 import database as db
-from utils import autotag, boxart, media_probe, progress, scraper, tagrules, tpdb
+from utils import autotag, boxart, media_probe, progress, r18, scraper, tagrules, tpdb
 
 log = logging.getLogger(__name__)
 
@@ -62,7 +62,8 @@ def index_paths(directory: dict, paths) -> int:
 
 def _index(directory: dict, new: list, t) -> int:
     scrape = bool(directory["should_scrape"])
-    adult = (directory.get("source") or "tmdb") == "tpdb"     # scenes and movies: each file is its own title
+    source = directory.get("source") or "tmdb"
+    adult = source in ADULT                    # scenes and movies (ThePornDB), JAV (r18.dev): each file is its own title
     parts = directory["id"] in set(db.hidden("partsets_dirs"))   # "Title Ep 2" is part of a box set, not an episode
     auto = db.get_setting("auto_tags", "1") != "0"     # tags from folders and file names (Settings > Library)
     hp = _headless()
@@ -75,8 +76,8 @@ def _index(directory: dict, new: list, t) -> int:
             title = parsed.title
             if kind == "show":
                 title += f" S{parsed.season or 1:02d}E{parsed.episode:02d}"
-            elif adult:
-                title = tpdb.query_name(p).replace(".", " ").strip() or title    # until ThePornDB answers
+            elif adult:                            # until the database answers: the code ("SONE-763"), or the cleaned name
+                title = (source == "r18" and r18.code_of(p)) or tpdb.query_name(p).replace(".", " ").strip() or title
             if parts and db.part_name(name := re.sub(r"[._]+", " ", Path(p).stem).strip()):
                 title = name                       # keep "Ep 2" in the title: it tells the parts of a set apart
             row = {"uuid": db.file_id(p), "file_path": p, "parent_directory_id": directory["id"],
@@ -122,7 +123,9 @@ def _scrape_into(rows, tags, opts=None, source: str = "tmdb", task=None, tab: st
     task = task or progress.Task("")             # a caller without a progress pill: report to nobody
     task.update(label=f"Looking up titles \u00B7 {tab}", done=0, total=0, detail="")
     if source == "tpdb":            # by file: its name and its hash
-        answers = _tpdb_many([r["file_path"] for r, _ in todo], keys["tpdb"], task)
+        answers = _adult_many([r["file_path"] for r, _ in todo], lambda p: tpdb.lookup(p, keys["tpdb"]), task)
+    elif source == "r18":           # by file: the code in its name
+        answers = _adult_many([r["file_path"] for r, _ in todo], r18.lookup, task)
     else:
         answers = asyncio.run(scraper.scrape_many([(r["media_type"], p) for r, p in todo], keys, source, task=task))
     task.update(label=f"Downloading artwork \u00B7 {tab}", done=0, total=len(todo), detail="")
@@ -198,22 +201,35 @@ def _scrape_into(rows, tags, opts=None, source: str = "tmdb", task=None, tab: st
         db.mark_failed(missed)
 
 
-def _tpdb_many(paths: list[str], key: str, task=None) -> list:
-    """ThePornDB answers for files (a hit, None, or the error), a few at a time."""
+ADULT = ("tpdb", "r18")             # sources that match file by file (database.SOURCES)
+
+
+def _adult_many(paths: list[str], lookup, task=None) -> list:
+    """ThePornDB or r18.dev answers for files (a hit, None, or the error), a few at a time."""
     from concurrent.futures import ThreadPoolExecutor
     if task is not None:
         task.update(done=0, total=len(paths))
 
     def one(p):
         try:
-            return tpdb.lookup(p, key)
-        except tpdb.TPDBError as e:
+            return lookup(p)
+        except (tpdb.TPDBError, scraper.ScrapeError) as e:
             return e
         finally:
             if task is not None:
                 task.step(detail=Path(p).name)
     with ThreadPoolExecutor(4) as pool:
         return list(pool.map(one, paths))
+
+
+def adult_hit(item: dict, source: str, keys: dict) -> dict | None:
+    """The adult database's entry for a title: by the id it is linked to, else by its file."""
+    ident = item.get("tpdb_id") or ""
+    if ident.startswith(r18.PREFIX):
+        return r18.details(ident)
+    if ident:
+        return tpdb.details(ident, keys["tpdb"])
+    return r18.lookup(item["file_path"]) if source == "r18" else tpdb.lookup(item["file_path"], keys["tpdb"])
 
 
 def retag(directory: dict) -> int:
@@ -360,7 +376,7 @@ def fetch_missing(directory: dict, redo_images: bool = False, only: set | None =
     t = progress.Task(f"{'Downloading images again' if redo_images else 'Fetching missing details'} \u00B7 {tab}", len(groups))
     t._send(force=True)
     try:
-        updated = _fetch_groups(directory, groups, opts, keys, anime, redo_images, t, adult=source == "tpdb")
+        updated = _fetch_groups(directory, groups, opts, keys, anime, redo_images, t, adult=source if source in ADULT else None)
     except BaseException:
         t.finish(ok=False)
         raise
@@ -370,7 +386,7 @@ def fetch_missing(directory: dict, redo_images: bool = False, only: set | None =
     return updated + found
 
 
-def _fetch_groups(directory, groups, opts, keys, anime, redo_images, t, adult=False) -> int:
+def _fetch_groups(directory, groups, opts, keys, anime, redo_images, t, adult: str | None = None) -> int:
     updated = 0
     for owner, items in groups.items():
         t.step(detail=items[0]["title"])
@@ -407,7 +423,7 @@ def _fetch_groups(directory, groups, opts, keys, anime, redo_images, t, adult=Fa
         year = (first.get("release_date") or "")[:4] or None
         try:
             if adult:
-                hit = tpdb.details(first["tpdb_id"], keys["tpdb"]) if first.get("tpdb_id") else tpdb.lookup(first["file_path"], keys["tpdb"])
+                hit = adult_hit(first, adult, keys)
                 if not hit:
                     continue
                 tid = None
