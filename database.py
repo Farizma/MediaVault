@@ -113,6 +113,11 @@ CREATE TABLE IF NOT EXISTS cast_members (
     role TEXT,
     PRIMARY KEY (owner, ord)
 );
+CREATE TABLE IF NOT EXISTS person_info (      -- actor pages: what their site says (JSON), fetched once a month
+    person_id INTEGER PRIMARY KEY,
+    data TEXT NOT NULL,
+    fetched TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS custom_people (    -- actors you added yourself (their photo: data_dir/people/<id>.webp)
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     name TEXT NOT NULL UNIQUE COLLATE NOCASE
@@ -787,6 +792,35 @@ def give_person_id(name: str) -> int:
     with _tx() as c:
         c.execute("UPDATE cast_members SET person_id=? WHERE person_id IS NULL AND name=? COLLATE NOCASE", (pid, name))
     return pid
+
+
+def custom_person(pid: int) -> bool:
+    """An actor you added (not one from a site). r18.dev ids share the range, so the name must match too."""
+    r = conn().execute("SELECT name FROM custom_people WHERE id=?", (pid - CUSTOM_PERSON_OFFSET,)).fetchone()
+    if not r:
+        return False
+    names = {n.casefold() for (n,) in conn().execute("SELECT DISTINCT name FROM cast_members WHERE person_id=?", (pid,))}
+    return not names or r["name"].casefold() in names
+
+
+def owners_of(pid: int) -> list[str]:
+    """Where someone is in a cast: film uuids and 'show:<folder>' series, in the order they were added."""
+    return [r[0] for r in conn().execute("SELECT owner FROM cast_members WHERE person_id=? GROUP BY owner ORDER BY MIN(rowid)", (pid,))]
+
+
+def roles_of(pid: int) -> dict:
+    """owner -> the part they play there."""
+    return {r["owner"]: r["role"] or "" for r in conn().execute("SELECT owner, role FROM cast_members WHERE person_id=?", (pid,))}
+
+
+def person_info(pid: int) -> dict | None:
+    r = conn().execute("SELECT data, fetched FROM person_info WHERE person_id=?", (pid,)).fetchone()
+    return dict(r) if r else None
+
+
+def set_person_info(pid: int, data: str) -> None:
+    with _tx() as c:
+        c.execute("INSERT OR REPLACE INTO person_info (person_id, data, fetched) VALUES (?,?,?)", (pid, data, _now()))
 
 
 def get_cast(owner: str) -> list[dict]:

@@ -19,8 +19,8 @@ or "Install for all users" asks Windows for permission.
 The setup file is not code-signed yet, so Windows SmartScreen may say it "protected your PC": choose
 *More info* › *Run anyway*. Each release lists the file's SHA-256.
 
-Updates: Settings › About & Updates checks GitHub and installs new versions inside Media Vault, with no wizard.
-It closes, updates and opens again.
+Updates: Settings › About & Updates checks GitHub, shows what's new, and installs new versions inside Media Vault,
+with no wizard. It closes, updates, opens again and shows what changed.
 
 ## First start
 
@@ -49,6 +49,8 @@ or take it again any time from Settings › Help.
   Any Gallery image can become the whole cover, one face, or the banner.
 - Details, audience rating beside your own score, alternate titles (English, romanized, native), tags, notes,
   **cast** with photos, and a **Gallery** of stills.
+- **Actor pages:** click a face in Cast for a full-size photo, their details and biography, and every title of theirs
+  in your vault.
 - **Show in folder**, **Open .nfo**, and for JAV titles the product code (for example SONE-360) under the title.
 - Resume or start over; choose a thumbnail from the video.
 

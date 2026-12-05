@@ -83,6 +83,8 @@ class App:
         if options["associate"]:
             self.set_file_types(True)
         db.set_setting("tour_pending", "1")       # the dashboard walks a new user through it once
+        import version
+        db.set_setting("last_version", version.VERSION)   # a new install: no "What's New" window
         self.start_library()
 
     def start_library(self):
@@ -92,6 +94,7 @@ class App:
         self.engine.level = int(hw_accelerator.resolve(db.get_setting("upscale_level"), self.engine.hw.level))
         self.engine.core_pref = db.get_setting("core") or "auto"
         self.engine.auto_credits = db.get_setting("auto_credits") != "0"
+        self.engine.start_full = db.get_setting("start_fullscreen") != "0"
         try:
             scale, pos, box = (db.get_setting("sub_style") or "1.0,100,0").split(",")
             self.engine.sub = {"scale": float(scale), "pos": int(pos), "box": box == "1"}
@@ -119,6 +122,7 @@ class App:
         self.presence = Presence(db.get_setting)
         self.ready = True
         self.dashboard.start()
+        self.dashboard.whats_new_after_update()      # the first start on a newer version: what changed
         self.watcher.start()
         for d in db.list_directories():
             self.watcher.watch(d)

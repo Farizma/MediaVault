@@ -23,7 +23,7 @@ log = logging.getLogger(__name__)
 BILLBOARD_SIZE = 8  # titles in the recommended carousel
 SETTINGS = {"tour_pending", "tmdb_key", "omdb_key", "tpdb_key", "deepl_key", "translate_japanese", "folder_card_size", "night_mode", "reduce_motion", "hud_style", "upscale_level", "show_insights", "core", "theme",
             "custom_accent", "custom_highlight", "custom_page", "custom_surface", "custom_card", "custom_text",
-            "custom_muted", "custom_amber", "custom_red", "auto_credits", "auto_tags",
+            "custom_muted", "custom_amber", "custom_red", "auto_credits", "start_fullscreen", "auto_tags",
             "fanart_key", "animated_theme", "hover_preview", "detail_order", "title_language", "group_collections", "discord", "discord_detail", "discord_app_id",
             "discord_details", "discord_state", "discord_paused", "discord_hide_adult", "discord_image_text",
             "discord_folders", "discord_hide_tags", "image_quality", "gpu_high_performance", "continue_watching", "lock_scope", "opensubtitles_key", "subtitle_language",
@@ -851,6 +851,8 @@ class Dashboard(QObject):
     streamChanged = Signal()
     devicesFound = Signal("QVariantList")
     folderPicked = Signal(str, str)
+    actorReady = Signal(int, "QVariantMap")
+    whatsNew = Signal("QVariantMap")               # {mode: "preview" | "installed", version, page, versions, error}        # person id, what their site says (an actor page fills in)
     translationReady = Signal(str, str, str)     # token, English, error: a Fix Scraped Data translation preview
     artPicked = Signal(str, str, str, str)       # key, face, image url, path: View More opens its crop editor
     componentsChecked = Signal("QVariantList")   # Settings > About & Updates, after a check or an update
@@ -2330,6 +2332,97 @@ class Dashboard(QObject):
                         "photo": file_url(photo) if photo and photo.exists() else ""})
         return out
 
+    # -- what's new: before an update (preview) and once after one (Media Vault reopened on a newer version)
+    @Slot()
+    def previewUpdate(self):
+        """The changes in the newest release since this version, from its GitHub release notes."""
+        import version
+        self._whats_new("preview", version.VERSION, "")
+
+    def whats_new_after_update(self):
+        """Called at start: the first start on a newer version shows what changed since the last one.
+        A first install shows nothing (the tour does that); the version is remembered either way."""
+        import version
+        from utils import components
+        last = db.get_setting("last_version", "") or ""
+        if last != version.VERSION:
+            db.set_setting("last_version", version.VERSION)
+        if not last:                       # updated from 1.4.8 or older (they did not keep the version): this one's notes
+            self._whats_new("installed", "", version.VERSION, only=True)
+        elif components.newer(version.VERSION, last):
+            self._whats_new("installed", last, version.VERSION)
+
+    def _whats_new(self, mode: str, since: str, upto: str, only: bool = False):
+        from utils import components
+
+        def work():
+            try:
+                out = components.whats_new(since or "0", upto)
+                if only:
+                    out["versions"] = [v for v in out["versions"] if v["version"] == upto][:1]
+            except Exception as e:
+                log.warning("release notes: %s", e)
+                import version
+                out = {"version": upto, "page": version.RELEASES_PAGE, "versions": [], "error": "Could not reach GitHub for the release notes."}
+            self.whatsNew.emit({**out, "mode": mode, "since": since})
+        threading.Thread(target=work, daemon=True, name="whats-new").start()
+
+    # -- actor pages: a cast member's photo, details from their site, and the titles they are in here
+    @Slot(int, str, result="QVariantMap")
+    def actorPage(self, pid: int, name: str):
+        """What is known now (no network): {id, name, photo, face, info (cached, or {}), titles, stats}.
+        loadActor fills in the rest."""
+        from utils import people
+        pid = int(pid) or db.give_person_id(name)
+        roles = db.roles_of(pid)
+        everything = {c["key"]: c for c in db.list_library(None)}
+        files, pref, titles = FolderIndex(), self.library.title_pref, []
+        films = shows = watched = minutes = 0
+        for owner, role in roles.items():
+            c = everything.get(owner)
+            if c is None and not owner.startswith("show:") and (it := db.get_media(owner)):
+                c = {**it, "key": owner, "episodes": 0, "watched": 0, "films": 0}    # a film inside a box set
+            if c is None or c.get("parent_directory_id") in self.library.private_closed:
+                continue
+            show = owner.startswith("show:")
+            shows += show
+            films += not show
+            done = bool(c.get("is_completed")) or (show and c.get("episodes") and c.get("watched") == c.get("episodes"))
+            watched += bool(done)
+            minutes += (c.get("duration") or 0) // 60 if not show else 0
+            poster = scraper.cover_path(art_item(c), files.has)
+            titles.append({"key": owner, "title": display_titles(c, pref)[0], "year": (c.get("release_date") or "")[:4],
+                           "role": role, "poster": files.card(poster) if files.has(poster) else "", "done": bool(done),
+                           "kind": "Series" if show else "Film"})
+        titles.sort(key=lambda t: t["year"] or "0000", reverse=True)
+        info = people.cached(pid) or {}
+        full = people.photo_path(pid)
+        face = scraper.person_photo_path(pid)
+        stats = [["In your vault", f"{len(titles)} title{'s' if len(titles) != 1 else ''}"]]
+        if films and shows:
+            stats.append(["Films / series", f"{films} / {shows}"])
+        if titles:
+            stats.append(["Watched", f"{watched} of {len(titles)}"])
+        if minutes:
+            stats.append(["Running time", duration_label(minutes * 60)])
+        return {"id": pid, "name": name, "photo": file_url(full) if full.exists() else "",
+                "face": file_url(face) if face.exists() else "", "info": info, "titles": titles, "stats": stats,
+                "source": people.source_of(pid)}
+
+    @Slot(int, str, bool)
+    def loadActor(self, pid: int, name: str, force: bool = False):
+        """Look the actor up on their site when not done this month (or force): actorReady when it arrives."""
+        from utils import people
+        pid = int(pid) or db.give_person_id(name)
+        if not force and not people.is_stale(people.cached(pid)):
+            return
+
+        def work():
+            info = people.fetch(pid, name)
+            full = people.photo_path(pid)
+            self.actorReady.emit(pid, {**info, "photo": file_url(full) if full.exists() else ""})
+        threading.Thread(target=work, daemon=True, name="actor").start()
+
     # -- actors you add: to one title or many at once, with a photo you choose (shown wherever they appear)
     @Slot(str, result="QVariantList")
     def people(self, query: str):
@@ -3064,6 +3157,8 @@ class Dashboard(QObject):
             engine.core_pref = value
         elif key == "auto_credits":
             engine.auto_credits = value != "0"
+        elif key == "start_fullscreen":
+            engine.start_full = value != "0"
         elif key == "hud_style":       # "glass" or "classic": the player controls change at once
             import ui
             ui.THEME["glass"] = value != "classic"

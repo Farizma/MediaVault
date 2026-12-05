@@ -84,6 +84,7 @@ Item {
     readonly property real sheetIn: Math.max(0, Math.min(1, (f - 0.35) / 0.65))   // the sheet arrives in the second half
     signal chooseThumbnail(string key, var source)
     signal addActor(var keys, var source)       // the dashboard's Add an actor window
+    signal actorAsked(int id, string name, var source)   // a face in Cast: the actor's page
     signal resumeAsked(string key, string at)    // stopped part-way: the dashboard asks "resume or start over", then calls play()
     signal playRequested(var start)          // start() begins playback; the dashboard runs the fade to black first
 
@@ -909,12 +910,12 @@ Item {
                                     sourceSize.width: 128; sourceSize.height: 128; visible: person.photo !== ""; cache: false }   // saved round already
                                 Text { visible: person.photo === ""; anchors.centerIn: parent; color: "#B3FFFFFF"; font.pixelSize: 18; font.weight: Font.Bold
                                     text: modelData.name.split(" ").filter(function(w) { return w.length }).slice(0, 2).map(function(w) { return w[0] }).join("") }
-                                // hover: choose their photo (it shows on every title they are in)
-                                Rectangle { anchors.fill: parent; radius: 32; color: "#99000000"; opacity: faceHover.hovered ? 1 : 0
-                                    Behavior on opacity { NumberAnimation { duration: 140 * Theme.motion } }
-                                    Text { anchors.centerIn: parent; text: "Photo"; color: "#FFFFFF"; font.pixelSize: 11; font.weight: Font.DemiBold } }
+                                id: faceDisc
+                                scale: faceTap.pressed ? 0.94 : 1
+                                Behavior on scale { NumberAnimation { duration: 120 * Theme.motion; easing.type: Easing.OutCubic } }
                                 HoverHandler { id: faceHover; cursorShape: Qt.PointingHandCursor }
-                                TapHandler { onTapped: { var u = Backend.setActorPhoto(modelData.name); if (u !== "") person.photo = u } }
+                                TapHandler { id: faceTap; onTapped: root.actorAsked(modelData.id, modelData.name, faceDisc) }
+                                Tip { visible: faceHover.hovered && !xArea.containsMouse; delay: 700; text: "Their page: photo, details and titles" }
                                 // take them out of this title's cast
                                 Rectangle {
                                     width: 20; height: 20; radius: 10
@@ -930,8 +931,11 @@ Item {
                                     Tip { visible: xArea.containsMouse; delay: 500; text: "Remove from this title" }
                                 }
                             }
-                            Text { width: parent.width; text: modelData.name; color: Theme.text; font.pixelSize: 11; font.weight: Font.DemiBold
-                                horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap; maximumLineCount: 2; elide: Text.ElideRight }
+                            Text { width: parent.width; text: modelData.name; color: faceHover.hovered ? Theme.blue : Theme.text; font.pixelSize: 11; font.weight: Font.DemiBold
+                                horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap; maximumLineCount: 2; elide: Text.ElideRight
+                                Behavior on color { ColorAnimation { duration: 140 * Theme.motion } }
+                                TapHandler { onTapped: root.actorAsked(modelData.id, modelData.name, faceDisc) }
+                                HoverHandler { cursorShape: Qt.PointingHandCursor } }
                             Text { width: parent.width; text: modelData.role; color: Theme.faint; font.pixelSize: 10
                                 horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap; maximumLineCount: 2; elide: Text.ElideRight }
                         }

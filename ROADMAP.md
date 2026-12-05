@@ -30,6 +30,7 @@ _Nothing decided yet._
 
 | Version | What came in |
 |---|---|
+| 1.4.9 | Actor pages (photo, details, their titles in your vault); videos open full screen; What's New before and after updates |
 | 1.4.8 | Fresh installs start again (issue #1); first-start tour, replayable from Settings › Help |
 | 1.4.7 | .nfo files kept in step both ways; Show in folder and Open .nfo in View More; JAV code under the title; faster title scrolling; Gallery and Cast scroll bars on hover |
 | 1.4.6 | .nfo files written from scraped data; Japanese titles and synopses translated (DeepL or Google) with a preview; whole-cover DVD case in Fix Scraped Data; large r18.dev stills; Download images again per folder; Gallery images as box art |

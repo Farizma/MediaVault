@@ -35,6 +35,11 @@ Item {
     signal configureFolder(int id, var source)      // the dashboard opens the folder's Configure window
     signal openTagManager(var source)
     signal tourAsked()                                // Help › Take the tour again
+    property var whatsNewFrom: null                    // the button the update preview grows out of
+    function installApp() {                           // the What's new window's Download & install
+        if (appInfo.installed) Backend.installAppUpdate(appRow.setup || "", appRow.setup ? appRow.setup.split("/").pop() : "")
+        else Backend.openLink(appRow.page || appInfo.page)
+    }
     property string discordDetail: Backend.setting("discord_detail") || "title"
     property string discordState: Backend.discordStatus()
     property string discordPaused: Backend.setting("discord_paused") || "show"
@@ -518,6 +523,13 @@ Item {
                         onToggled: Backend.setSetting("show_missing_episodes", checked ? "1" : "0")
                     }
                     Caption { text: "STARTING A TITLE" }
+                    Toggle {
+                        Layout.fillWidth: true
+                        text: "Open videos full screen"
+                        hint: "Esc or F goes back to a window. Off: videos open in a window and F goes full screen."
+                        checked: Backend.setting("start_fullscreen") !== "0"
+                        onToggled: Backend.setSetting("start_fullscreen", checked ? "1" : "0")
+                    }
                     Toggle {
                         Layout.fillWidth: true
                         text: "Ask: resume or start over"
@@ -1621,6 +1633,9 @@ Item {
                                         Behavior on width { NumberAnimation { duration: 150 * Theme.motion } } }
                                 }
                             }
+                            GlassButton { id: previewBtn; small: true; visible: root.appRow.status === "update" && root.downloading < 0
+                                label: "What\u2019s new"; tip: "See what version " + root.appRow.latest + " brings before installing"
+                                onClicked: { root.whatsNewFrom = previewBtn; Backend.previewUpdate() } }
                             GlassButton { small: true; visible: root.appRow.status === "update" && root.downloading < 0
                                 primary: true; label: root.appInfo.installed ? "Download & install" : "Get it on GitHub"
                                 onClicked: root.appInfo.installed ? Backend.installAppUpdate(root.appRow.setup || "", root.appRow.setup ? root.appRow.setup.split("/").pop() : "")

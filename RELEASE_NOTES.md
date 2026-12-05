@@ -1,10 +1,23 @@
-## Media Vault 1.4.8
+## Media Vault 1.4.9
 
 **Install or update:** Settings › About & Updates › Download & install (it installs inside Media Vault and reopens),
-or download `MediaVault_v1.4.8_setup.exe` below.
+or download `MediaVault_v1.4.9_setup.exe` below.
 
 **Windows SmartScreen:** this build is not code-signed yet, so Windows may say it "protected your PC".
 Choose *More info* › *Run anyway*. The SHA-256 of the setup file is listed below.
+
+### 1.4.9
+- **Actor pages.** Click a face (or a name) in a title's Cast for their page:
+  - a full-size photo, their details (born, birthplace, known for, and more from their site), other names,
+    a biography, and links to their page on the web;
+  - every title of theirs in your vault, newest first, with the part they play; click one to open it;
+  - in-vault numbers at a glance: titles, how many you have watched, total running time.
+  Details come from the site the actor was found on (TMDB, AniList, ThePornDB, or r18.dev for names and photo), once a
+  month, and are kept for offline use. *Change photo* is on the page now; hovering a face no longer picks a photo.
+- **Videos open full screen.** Esc or F goes back to a window. Prefer a window? Settings › Playback ›
+  *Open videos full screen*.
+- **What's new, before and after an update.** About & Updates has a *What's new* button beside Download & install, with
+  the release notes of every version since yours. After an update, the first start shows "What's New in v…" once.
 
 ### 1.4.8
 - **Fixed: a fresh install would not open** ("no such table: settings", issue #1). Since 1.4.0 the first start read a

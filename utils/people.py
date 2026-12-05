@@ -1,0 +1,214 @@
+"""Actor pages: who someone is, from the site their id came from (TMDB, AniList, ThePornDB or r18.dev).
+
+Fetched once and kept in the database (person_info), with a full-size photo in the cache, so an actor page
+opens at once the next time and works offline. Actors you added yourself have no site: their page shows
+your photo and the titles they are in.
+"""
+import json
+import logging
+import re
+import urllib.parse
+from datetime import date, datetime, timezone
+
+import database as db
+from utils import anilist, r18, scraper, tpdb
+
+log = logging.getLogger(__name__)
+STALE_DAYS = 30                    # look again after this long (a new film, a changed biography)
+PHOTO_BOX = (900, 1350)            # the full-size photo: at most this big on disk
+
+
+def source_of(pid: int) -> str:
+    """Which site a person id came from (each keeps its ids in its own range)."""
+    if pid >= r18.PERSON_OFFSET:
+        return "custom" if db.custom_person(pid) else "r18"
+    if pid >= tpdb.PERSON_OFFSET:
+        return "tpdb"
+    if pid >= anilist.PERSON_OFFSET:
+        return "anilist"
+    return "tmdb" if pid > 0 else "custom"
+
+
+def photo_path(pid: int):
+    return db.data_dir() / "cache" / "people_full" / f"{int(pid)}.jpg"
+
+
+def age(born: str, died: str = "") -> str:
+    """'34', or '' when the birthday is not a full date."""
+    try:
+        b = date.fromisoformat(born[:10])
+        end = date.fromisoformat(died[:10]) if died else date.today()
+    except (TypeError, ValueError):
+        return ""
+    return str(end.year - b.year - ((end.month, end.day) < (b.month, b.day)))
+
+
+def nice_date(iso: str) -> str:
+    try:
+        d = date.fromisoformat(iso[:10])
+    except (TypeError, ValueError):
+        return iso or ""
+    return f"{d.day} {d.strftime('%B')} {d.year}"
+
+
+def _born(born: str, died: str = "") -> list:
+    if not born:
+        return []
+    a = age(born, died)
+    out = [["Born", nice_date(born) + (f" (age {a})" if a and not died else "")]]
+    if died:
+        out.append(["Died", nice_date(died) + (f" (aged {a})" if a else "")])
+    return out
+
+
+def _tmdb(pid: int) -> dict:
+    key = scraper.api_keys().get("tmdb")
+    if not key:
+        return {}
+    p = scraper._tmdb_json(f"person/{pid}", key, append_to_response="external_ids")
+    if not p.get("id"):
+        return {}
+    facts = [["Known for", p.get("known_for_department") or ""], *_born(p.get("birthday") or "", p.get("deathday") or ""),
+             ["Birthplace", p.get("place_of_birth") or ""]]
+    imdb = (p.get("external_ids") or {}).get("imdb_id") or p.get("imdb_id")
+    links = [["TMDB", f"https://www.themoviedb.org/person/{pid}"]] + ([["IMDb", f"https://www.imdb.com/name/{imdb}/"]] if imdb else [])
+    return {"bio": (p.get("biography") or "").strip(), "facts": facts, "aliases": (p.get("also_known_as") or [])[:6],
+            "photo_url": f"{scraper.IMG}h632{p['profile_path']}" if p.get("profile_path") else "", "links": links}
+
+
+_STAFF = """query ($id: Int) { Staff(id: $id) { name { full native alternative } image { large } description(asHtml: false)
+  primaryOccupations gender age yearsActive homeTown bloodType siteUrl
+  dateOfBirth { year month day } dateOfDeath { year month day } } }"""
+
+
+def _fuzzy(d: dict | None) -> str:
+    if not d or not d.get("year"):
+        return ""
+    if d.get("month") and d.get("day"):
+        return f"{d['year']:04d}-{d['month']:02d}-{d['day']:02d}"
+    return str(d["year"])
+
+
+def _plain_md(text: str) -> str:
+    """AniList writes biographies in Markdown: links become their text, bold and italic marks go."""
+    text = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", text or "")
+    text = re.sub(r"(\*\*|__|~!|!~)", "", text)
+    return re.sub(r"\n{3,}", "\n\n", text).strip()
+
+
+def _anilist(pid: int) -> dict:
+    s = (anilist._post(_STAFF, {"id": pid - anilist.PERSON_OFFSET}) or {}).get("Staff")
+    if not s:
+        return {}
+    born, died = _fuzzy(s.get("dateOfBirth")), _fuzzy(s.get("dateOfDeath"))
+    years = s.get("yearsActive") or []
+    facts = [["Native name", (s.get("name") or {}).get("native") or ""], ["Occupation", ", ".join(s.get("primaryOccupations") or [])],
+             *_born(born, died), ["Hometown", s.get("homeTown") or ""], ["Gender", s.get("gender") or ""],
+             ["Blood type", s.get("bloodType") or ""], ["Active since", str(years[0]) if years else ""]]
+    if born and len(born) == 4 and s.get("age"):
+        facts.append(["Age", str(s["age"])])
+    return {"bio": _plain_md(anilist._clean(s.get("description"))), "facts": facts,
+            "aliases": ((s.get("name") or {}).get("alternative") or [])[:6],
+            "photo_url": (s.get("image") or {}).get("large") or "", "links": [["AniList", s.get("siteUrl") or ""]]}
+
+
+def _tpdb_performer(pid: int, name: str, key: str) -> dict:
+    """The performer by id, else by name (an id made from a name has nothing to look up)."""
+    p = (tpdb._get(f"/performers/{pid - tpdb.PERSON_OFFSET}", key) or {}).get("data") or {}
+    if p.get("name"):
+        return p
+    found = (tpdb._get("/performers?" + urllib.parse.urlencode({"q": name}), key) or {}).get("data") or []
+    return next((f for f in found if (f.get("name") or "").casefold() == name.casefold()), {})
+
+
+def _tpdb(pid: int, name: str) -> dict:
+    key = scraper.api_keys().get("tpdb")
+    if not key:
+        return {}
+    p = _tpdb_performer(pid, name, key)
+    if not p:
+        return {}
+    x = p.get("extras") or {}
+    start, end = x.get("career_start_year"), x.get("career_end_year")
+    facts = [*_born(x.get("birthday") or "", x.get("deathday") or ""), ["Birthplace", x.get("birthplace") or ""],
+             ["Nationality", x.get("nationality") or ""], ["Ethnicity", x.get("ethnicity") or ""],
+             ["Height", x.get("height") or ""], ["Weight", x.get("weight") or ""], ["Measurements", x.get("measurements") or ""],
+             ["Cup size", x.get("cupsize") or ""], ["Hair", x.get("hair_colour") or ""], ["Eyes", x.get("eye_colour") or ""],
+             ["Career", f"{start}–{end or 'now'}" if start else ""], ["Tattoos", x.get("tattoos") or ""],
+             ["Piercings", x.get("piercings") or ""]]
+    posters = [u for q in p.get("posters") or [] if (u := tpdb._url(q))]
+    slug = p.get("slug") or p.get("id")
+    return {"bio": (p.get("bio") or "").strip(), "facts": facts, "aliases": (p.get("aliases") or [])[:6],
+            "photo_url": (posters[0] if posters else None) or tpdb._url(p.get("image")) or "",
+            "links": [["ThePornDB", f"https://theporndb.net/performers/{slug}"]] if slug else []}
+
+
+def _r18(pid: int) -> dict:
+    """r18.dev has no actress pages: her names and photo come from a title she is in."""
+    for owner in db.owners_of(pid):
+        it = db.get_media(owner) if not owner.startswith("show:") else None
+        tid = (it or {}).get("tpdb_id") or ""
+        if not tid.startswith(r18.PREFIX):
+            continue
+        d = r18._get("combined=" + urllib.parse.quote(tid[len(r18.PREFIX):])) or {}
+        for a in d.get("actresses") or []:
+            if str(a.get("id")) == str(pid - r18.PERSON_OFFSET):
+                return {"bio": "", "facts": [["Japanese name", a.get("name_kanji") or ""], ["Reading", a.get("name_kana") or ""]],
+                        "aliases": [], "links": [],
+                        "photo_url": f"https://pics.dmm.co.jp/mono/actjpgs/{a['image_url']}" if a.get("image_url") else ""}
+        break
+    return {}
+
+
+FETCH = {"tmdb": lambda pid, name: _tmdb(pid), "anilist": lambda pid, name: _anilist(pid),
+         "tpdb": _tpdb, "r18": lambda pid, name: _r18(pid)}
+
+
+def cached(pid: int) -> dict | None:
+    row = db.person_info(pid)
+    if not row:
+        return None
+    try:
+        return {**json.loads(row["data"]), "fetched": row["fetched"]}
+    except ValueError:
+        return None
+
+
+def is_stale(info: dict | None) -> bool:
+    if not info:
+        return True
+    try:
+        then = datetime.fromisoformat(info["fetched"])
+    except (KeyError, TypeError, ValueError):
+        return True
+    return (datetime.now(timezone.utc) - then).days >= STALE_DAYS
+
+
+def fetch(pid: int, name: str) -> dict:
+    """Look the person up now (network), keep it, and save the full-size photo. {} when the site has nothing
+    (or no key is set); errors are logged and also give {}, so a page never fails to open."""
+    src = source_of(pid)
+    if src not in FETCH:
+        return {}
+    try:
+        info = FETCH[src](pid, name) or {}
+    except Exception:
+        log.warning("actor details failed for %s (%s)", name, src, exc_info=True)
+        return {}
+    if not info:                       # not found, or no key yet: not kept, so adding a key works at once
+        return {}
+    info["facts"] = [f for f in info.get("facts", []) if f[1]]          # only what is known
+    info["links"] = [lk for lk in info.get("links", []) if lk[1]]
+    info["source"] = src
+    if (url := info.get("photo_url")) and scraper.safe_url(url):
+        try:
+            from PIL import ImageOps
+            img = scraper.fetch_image(url).convert("RGB")
+            img = ImageOps.contain(img, PHOTO_BOX)
+            dest = photo_path(pid)
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            img.save(dest, "JPEG", quality=88)
+        except Exception:
+            log.warning("actor photo failed for %s", name, exc_info=True)
+    db.set_person_info(pid, json.dumps(info))
+    return {**info, "fetched": datetime.now(timezone.utc).isoformat()}

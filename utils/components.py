@@ -142,6 +142,35 @@ def app_release() -> dict:
             "setupName": setup_asset.get("name") if setup_asset else ""}
 
 
+_SECTION = re.compile(r"^###\s+v?(\d+(?:\.\d+)+)\b[^\n]*$", re.M)
+
+
+def note_sections(body: str) -> dict:
+    """A release's notes split by version: {"1.4.8": "- **Fixed** ...", ...}. Each release lists every version's
+    changes under "### <version>" headings; the install text above the first one is left out."""
+    out, marks = {}, list(_SECTION.finditer(body or ""))
+    for i, m in enumerate(marks):
+        end = marks[i + 1].start() if i + 1 < len(marks) else len(body)
+        text = body[m.end():end]
+        text = text.split("\n## ", 1)[0]                   # an older release's own header below starts a new part
+        out.setdefault(m[1], text.strip())
+    return out
+
+
+def whats_new(since: str, upto: str = "") -> dict:
+    """The changes after version `since`, up to `upto` (default: the newest release), newest first:
+    {"version": newest, "page": its release page, "versions": [{"version", "notes"}]}. Notes come from the
+    release of `upto` (it carries the history), so versions you skipped are included."""
+    r = _get_json(version.RELEASES_API.rsplit("/", 1)[0] + f"/tags/v{upto}") if upto else _get_json(version.RELEASES_API)
+    tag = (r.get("tag_name") or "").lstrip("vV")
+    parts = note_sections(r.get("body") or "")
+    picked = [{"version": v, "notes": n} for v, n in parts.items() if newer(v, since) and not newer(v, tag)]
+    picked.sort(key=lambda x: _vt(x["version"]), reverse=True)
+    if not picked and r.get("body"):
+        picked = [{"version": tag, "notes": (r.get("body") or "").strip()}]
+    return {"version": tag, "page": r.get("html_url") or version.RELEASES_PAGE, "versions": picked}
+
+
 def asset_digest(url: str) -> str:
     """The SHA-256 GitHub publishes for one of this repo's release files ("" if it has none)."""
     for r in _get_json(version.RELEASES_API.rsplit("/", 1)[0] + "?per_page=30"):

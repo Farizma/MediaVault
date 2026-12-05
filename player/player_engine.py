@@ -493,6 +493,7 @@ class PlayerEngine(QObject):
         self.hud = None             # the HUD's QQuickWindow, set by the app once QML is loaded
         self.audio_delay = 0.0      # lip sync: kept from file to file (it belongs to the speakers / headphones)
         self.hdr = {"mode": "tonemap", "peak": 0, "scene": True}   # restored from settings by the app
+        self.start_full = True      # a video opens full screen (Settings > Playback can open it in a window)
         self.auto_credits = True    # series: the next-episode countdown starts where the credits start
         self.pip = False
         self._full_geo = None
@@ -580,7 +581,12 @@ class PlayerEngine(QObject):
         self.win.on_close = lambda: QTimer.singleShot(0, self.stop)     # the window's own close button
         self.win.on_focus = self._focus_hud
         self.fullscreen = False
-        self.win.show()                       # a window first; F, a double-click or the HUD button go full screen
+        self.win.show()                       # shown as a window first, so leaving full screen has a size to go back to
+        if self.start_full:
+            self.player_geo = self.win.geometry()
+            self.win.showFullScreen()
+            self.win.setGeometry(screen.geometry())
+            self.fullscreen = True
         wid = int(self.win.winId())
         if self.hud is not None:
             # a fresh native HUD window each time, owned by this video window (always above it, never behind).

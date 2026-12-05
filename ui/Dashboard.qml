@@ -1359,7 +1359,23 @@ Item {
     // ---- overlays
     DetailView { id: detail; anchors.fill: parent; onChooseThumbnail: (key, source) => picker.begin(key, source); onPlayRequested: (start) => dash.launch(start, "", 450)
         onResumeAsked: (key, at) => resumeAsk.ask(at, function(again) { detail.play(key, again) })
-        onAddActor: (keys, source) => actorSheet.begin(keys, source) }
+        onAddActor: (keys, source) => actorSheet.begin(keys, source)
+        onActorAsked: (id, name, source) => actorPage.show(id, name, source) }
+    WhatsNew { id: whatsNew; anchors.fill: parent; onInstallAsked: settings.installApp() }
+    property var whatsNewWaiting: null                 // after an update: shown once the vault has opened (and not over the tour)
+    Timer { id: whatsNewDelay; interval: 2600; onTriggered: if (dash.whatsNewWaiting) { whatsNew.show(dash.whatsNewWaiting, null); dash.whatsNewWaiting = null } }
+    Connections {
+        target: Backend
+        function onWhatsNew(d) {
+            if (d.mode === "preview") { whatsNew.show(d, settings.whatsNewFrom); return }
+            if ((d.versions || []).length === 0) return       // offline or no notes: nothing to say after an update
+            dash.whatsNewWaiting = d
+            if (!tour.visible) whatsNewDelay.restart()
+        }
+    }
+    ActorPage { id: actorPage; anchors.fill: parent; z: 37
+        onOpenTitle: (key) => detail.open(key, null, false)
+        onClosed: if (detail.visible) detail.refresh() }      // a new photo shows in Cast at once
     PickerView { id: picker; anchors.fill: parent }
     SettingsView { id: settings; anchors.fill: parent; onThemeChosen: (id) => dash.switchTheme(id)
         onTourAsked: { settings.close(); tourDelay.interval = 450; tourDelay.restart() }
@@ -1379,7 +1395,8 @@ Item {
     // first-start tour (Settings › Help can show it again)
     Tour {
         id: tour; anchors.fill: parent
-        onFinished: { Backend.setSetting("tour_pending", ""); grid.contentY = grid.originY; grid.forceActiveFocus() }
+        onFinished: { Backend.setSetting("tour_pending", ""); grid.contentY = grid.originY; grid.forceActiveFocus()
+            if (dash.whatsNewWaiting) whatsNewDelay.restart() }
         reveal: function(item) {                     // a part of the scrolling page: bring it a third of the way down
             for (var a = item; a && a !== grid; a = a.parent) {}
             if (!a) return                           // the top bar: always on screen
