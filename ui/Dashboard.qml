@@ -611,6 +611,7 @@ Item {
                         interactive: false                      // the grid's wheel passes over the row
                         SideWheel { view: continueList }
                         SideWheel { view: continueList; shift: true }
+                        SideArrows { view: continueList }
                         ScrollBar.horizontal: ScrollBar { policy: ScrollBar.AsNeeded }
                         spacing: 12
                         clip: true
@@ -690,6 +691,7 @@ Item {
                                 clip: true
                                 SideWheel { view: subFlick }
                                 SideWheel { view: subFlick; shift: true }
+                                SideArrows { view: subFlick }
                                 Rectangle {
                                     id: subPill
                                     property Item at: null

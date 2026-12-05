@@ -460,6 +460,7 @@ Item {
                                 interactive: false
                                 SideWheel { view: offerList }
                                 SideWheel { view: offerList; shift: true }
+                                SideArrows { view: offerList }
                                 spacing: 10
                                 clip: true
                                 boundsBehavior: Flickable.StopAtBounds

@@ -124,3 +124,18 @@ class WindowsOpenAtTheTopTests(unittest.TestCase):
         self.assertEqual(detail.count("flick.contentY = 0"), 3)            # open, next film, back to the set
         cfg = (ROOT / "ui" / "FolderConfig.qml").read_text(encoding="utf-8")
         self.assertIn("var y = root.subs.length ? subList.contentY : 0", cfg)
+
+
+class SideRowTests(unittest.TestCase):
+    """1.4.6: sideways rows work with a plain mouse: drag them, or the ‹ › buttons."""
+
+    def test_every_sideways_row_has_arrows(self):
+        import re
+        for f in ("DetailView.qml", "Dashboard.qml", "FixMatch.qml"):
+            src = (ROOT / "ui" / f).read_text(encoding="utf-8")
+            rows = re.findall(r"SideWheel \{ view: (\w+) \}", src)
+            self.assertTrue(rows, f)
+            for r in rows:
+                self.assertIn(f"SideArrows {{ view: {r} }}", src, f"{f}: {r}")
+        arrows = (ROOT / "ui" / "SideArrows.qml").read_text(encoding="utf-8")
+        self.assertIn("yAxis.enabled: false", arrows)              # an up/down drag or wheel is the page's

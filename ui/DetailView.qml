@@ -840,6 +840,7 @@ Item {
                         interactive: false                      // the page's wheel passes over it (SideWheel scrolls it)
                         SideWheel { view: castList }
                         SideWheel { view: castList; shift: true }
+                        SideArrows { view: castList }
                         spacing: 12
                         clip: true
                         boundsBehavior: Flickable.StopAtBounds
@@ -954,6 +955,7 @@ Item {
                         interactive: false
                         SideWheel { view: galleryList }
                         SideWheel { view: galleryList; shift: true }
+                        SideArrows { view: galleryList }
                         spacing: 10
                         clip: true
                         boundsBehavior: Flickable.StopAtBounds

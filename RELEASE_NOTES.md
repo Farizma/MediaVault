@@ -7,6 +7,9 @@ or download `MediaVault_v1.4.6_setup.exe` below.
 Choose *More info* › *Run anyway*. The SHA-256 of the setup file is listed below.
 
 ### 1.4.6
+- **Cast, Gallery, Continue Watching and other sideways rows scroll with a plain mouse.** Drag them, or use the ‹ ›
+  buttons that show at their ends on hover. A click on an actor or an image still opens it; the up/down wheel still
+  scrolls the page.
 - **Windows open at their top.** View More (for each title, and each film of a box set), Configure, Settings and the
   other windows no longer open scrolled to wherever they were left. Configure's subfolder list still keeps its place
   while you tick and untick.
