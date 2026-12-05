@@ -1884,6 +1884,11 @@ class Dashboard(QObject):
             "canMatch": item["media_type"] != "clip", "title": shown[0] if not films else item["title"],
             # one file (not a series or a box set): View More offers its .nfo (read it, open it, or make one)
             "nfo": "" if eps or films else ("has" if nfo.find(item["file_path"]) else "none"),
+            "filePath": "" if films else item["file_path"],          # Show in folder
+            # a JAV film: its code (SONE-360), under the title
+            "code": "" if eps or films or not ((item.get("tpdb_id") or "").startswith(r18.PREFIX)
+                                                 or (db.get_directory(item["parent_directory_id"]) or {}).get("source") == "r18")
+                    else (r18.code_of(item["file_path"]) or r18.cid_code((item.get("tpdb_id") or "")[len(r18.PREFIX):]) or ""),
             "subtitle": shown[1] if not films else "",
             "synopsis": (own if films else in_set if in_set is not None else item["synopsis"]) or "",
             # a film in a box set: its own episode name and synopsis (an OVA's "#2" is an episode of a series)
@@ -2311,6 +2316,7 @@ class Dashboard(QObject):
                 tagrules.retag_all([d])
         except Exception:
             log.warning("retag after fix match", exc_info=True)
+        self._sync_nfo(new_key)                  # Save .nfo files: what you chose goes into the .nfo
         self.libraryChanged.emit()
         self.boxArtChanged.emit(key)
         self.matchApplied.emit(key, new_key)
@@ -2588,6 +2594,7 @@ class Dashboard(QObject):
             db.rename_collection(key[4:], text)
         else:
             db.update_media(key, title=text)
+        self._sync_nfo(key)
 
     @Slot(str, str)
     def setSynopsis(self, key: str, text: str):
@@ -2595,6 +2602,21 @@ class Dashboard(QObject):
             db.set_collection_synopsis(key[4:], text)
             return
         db.set_synopsis_many(db.uuids_for(key), text)
+        self._sync_nfo(key)
+
+    def _sync_nfo(self, key: str):
+        """A folder with Save .nfo files ticked: an edit in Media Vault goes into the title's .nfo straight away (only
+        the tags Media Vault keeps; the rest of the file stays)."""
+        item = self._one_file(key)
+        if not item or item.get("media_type") != "movie":
+            return
+        d = db.get_directory(item["parent_directory_id"])
+        if not d or "nfo" not in db.scrape_opts(d):
+            return
+        try:
+            nfo.update(item := db.get_media(item["uuid"]), self._nfo_details(key, item))
+        except (OSError, SyntaxError) as e:     # SyntaxError: an .nfo that is not XML (left as it is)
+            log.warning(".nfo not updated for %s: %s", item.get("title"), e)
 
     @Slot(str)
     def translateSynopsis(self, key: str):
@@ -2668,8 +2690,8 @@ class Dashboard(QObject):
         if not item:
             return
         try:
-            dest = nfo.write_for(item, replace=True, info=self._nfo_details(key, item))
-        except OSError as e:
+            dest = nfo.update(item, self._nfo_details(key, item))
+        except (OSError, SyntaxError) as e:
             self.toast.emit(f"Could not write the .nfo: {e}")
             return
         self.toast.emit(f"{dest.name} updated with these details")
@@ -2701,27 +2723,7 @@ class Dashboard(QObject):
             return
 
         def work():
-            plot = n["plot"]
-            if not plot and n["original_plot"]:
-                plot = n["original_plot"]
-                if translate.enabled() and translate.is_japanese(plot):
-                    try:
-                        plot = translate.to_english(plot)
-                    except translate.TranslateError as e:
-                        self.toast.emit(f"Kept the Japanese description: {e}")
-            uids = db.uuids_for(key)
-            with db._tx() as c:
-                c.executemany("UPDATE media_items SET original_title=COALESCE(?, original_title), "
-                              "release_date=COALESCE(?, release_date), certification=COALESCE(?, certification) WHERE uuid=?",
-                              [(n["original_title"] or None, n["release_date"] or None, n["certification"] or None, u) for u in uids])
-            if plot:
-                db.set_synopsis_many(uids, plot)
-            if n["genres"]:
-                db.set_tag_group(uids, "genre:", n["genres"])
-            if n["studios"]:
-                db.set_tag_group(uids, "studio:", n["studios"])
-            if n["title"]:
-                self.setTitle(key, n["title"])
+            nfo.apply(db.uuids_for(key), n)
             self.toast.emit("Details read from the .nfo")
             self.boxArtChanged.emit(key)
             self.libraryChanged.emit()
@@ -2742,12 +2744,16 @@ class Dashboard(QObject):
         for u in db.uuids_for(key):
             db.add_tag(u, name)
         self._refresh_insights()
+        if name.startswith(("genre:", "studio:")):
+            self._sync_nfo(key)
 
     @Slot(str, str)
     def removeTag(self, key: str, name: str):
         uids = db.uuids_for(key)
         db.remove_tag_many(uids, name)
         self._refresh_insights()
+        if name.startswith(("genre:", "studio:")):
+            self._sync_nfo(key)
         shown = name.split(":", 1)[1] if name.startswith("auto:") else name
         self._offer_undo(f"Removed the tag {shown}", lambda: (db.add_tag_many(uids, name), self.boxArtChanged.emit(key)))
 

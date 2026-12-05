@@ -505,6 +505,12 @@ Item {
                         }
                         GlassButton { small: true; visible: root.setSlide; label: "Ungroup"; tip: "Split this box set back into separate films"
                             onClicked: { Backend.ungroupSet(root.itemKey); root.close() } }
+                        GlassButton { small: true; visible: (root.info.filePath || "") !== ""; label: "Show in folder"
+                            tip: "Open the video's folder in File Explorer, with the file selected"
+                            onClicked: Backend.showInFolder(root.info.filePath) }
+                        GlassButton { small: true; visible: (root.info.nfo || "") !== ""; label: root.info.nfo === "has" ? "Open .nfo" : "Create .nfo"
+                            tip: root.info.nfo === "has" ? "The .nfo beside the video, in your text editor" : "A .nfo beside the video, filled with these details, opened for you to edit"
+                            onClicked: root.info.nfo === "has" ? Backend.openNfo(root.infoKey) : Backend.createNfo(root.infoKey) }
                         GlassButton { id: matchBtn; small: true; visible: root.info.canMatch === true; label: "Fix Scraped Data\u2026"
                             tip: "Wrong title, cover or details? Search every site and pick what to use"; onClicked: root.fixData() }
                     }
@@ -644,6 +650,26 @@ Item {
                     text: root.info.subtitle || ""
                     color: Theme.muted; font.pixelSize: 15; font.weight: Font.Medium
                     elide: Text.ElideRight
+                }
+                // a JAV film: its code (SONE-360); a click copies it
+                RowLayout {
+                    visible: (root.info.code || "") !== ""
+                    Layout.fillWidth: true
+                    Layout.topMargin: 6
+                    spacing: 12
+                    Text { Layout.preferredWidth: 104; text: "CODE"; color: Theme.faint; font.family: Theme.mono; font.pixelSize: 10 }
+                    Rectangle {
+                        implicitWidth: codeText.implicitWidth + 16; implicitHeight: 22; radius: 6
+                        color: codeArea.containsMouse ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(1, 1, 1, 0.07)
+                        border.color: Qt.rgba(1, 1, 1, 0.14)
+                        Behavior on color { ColorAnimation { duration: 120 * Theme.motion } }
+                        Text { id: codeText; anchors.centerIn: parent; text: root.info.code || ""; color: Theme.text
+                            font.family: Theme.mono; font.pixelSize: 12; font.weight: Font.Bold }
+                        MouseArea { id: codeArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                            onClicked: Backend.copyText(root.info.code) }
+                        Tip { visible: codeArea.containsMouse; delay: 400; text: "Copy" }
+                    }
+                    Item { Layout.fillWidth: true }
                 }
                 // every other title: English, Romanized, Native, then other languages (folded away until asked for)
                 ColumnLayout {
@@ -790,7 +816,7 @@ Item {
                         }
                         // the title or the description in Japanese
                         readonly property bool japanese: ja(root.info.synopsis) || ja(root.info.title)
-                        visible: !parent.episodeOnly && (japanese || (root.info.nfo || "") !== "")
+                        visible: !parent.episodeOnly && (japanese || root.info.nfo === "has")
                         spacing: 8
                         GlassButton { small: true; visible: parent.japanese; label: "Translate to English"
                             tip: "The title and description, whichever is in Japanese (the Japanese title is kept as the original). DeepL with a key in Settings \u203A Integrations & APIs, else Google Translate"
@@ -798,15 +824,9 @@ Item {
                         GlassButton { small: true; visible: root.info.nfo === "has"; label: "Read .nfo"
                             tip: "Use the title, description, date, genres and studios from the .nfo beside the video"
                             onClicked: Backend.readNfo(root.infoKey) }
-                        GlassButton { small: true; visible: root.info.nfo === "has"; label: "Open .nfo"
-                            tip: "Edit it in your text editor, save, then Read .nfo"
-                            onClicked: Backend.openNfo(root.infoKey) }
                         GlassButton { small: true; visible: root.info.nfo === "has"; label: "Update .nfo"
                             tip: "Write the details shown here into the .nfo (what you changed in Media Vault)"
                             onClicked: Backend.updateNfo(root.infoKey) }
-                        GlassButton { small: true; visible: root.info.nfo === "none"; label: "Create .nfo"
-                            tip: "A template beside the video, filled with these details, opened for you to edit"
-                            onClicked: Backend.createNfo(root.infoKey) }
                     }
                     // a film in a box set (an OVA's "#2"): its own episode name and what happens in it
                     Caption { visible: root.info.inSet === true; text: "EPISODE"; Layout.topMargin: parent.episodeOnly ? 0 : 6 }

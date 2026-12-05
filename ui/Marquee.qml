@@ -9,6 +9,7 @@ Item {
     property alias color: label.color
     property alias font: label.font
     property bool active: false
+    property real speed: 110             // pixels a second while it glides
     // natural width from TextMetrics: an eliding Text reports its clipped width, not the full one
     readonly property real natural: metrics.advanceWidth
     readonly property bool overflows: natural > width + 1
@@ -26,12 +27,12 @@ Item {
     SequentialAnimation {
         running: root.scrolling
         loops: Animation.Infinite
-        PauseAnimation { duration: 600 }
-        // ~45 px a second: readable, like the Apple TV app's long titles
+        PauseAnimation { duration: 250 }
+        // ~110 px a second: the end of a long title (a JAV one runs to 150 characters) comes into view quickly
         NumberAnimation { target: label; property: "x"; to: root.width - root.natural
-            duration: Math.max(700, (root.natural - root.width) / 45 * 1000); easing.type: Easing.InOutSine }
-        PauseAnimation { duration: 1400 }
-        NumberAnimation { target: label; property: "x"; to: 0; duration: 500; easing.type: Easing.InOutCubic }
+            duration: Math.max(450, (root.natural - root.width) / root.speed * 1000); easing.type: Easing.InOutSine }
+        PauseAnimation { duration: 1000 }
+        NumberAnimation { target: label; property: "x"; to: 0; duration: 400; easing.type: Easing.InOutCubic }
     }
     onScrollingChanged: if (!scrolling) label.x = 0
     Tip { visible: root.active && root.overflows && Theme.motion === 0; delay: 300; text: label.text }

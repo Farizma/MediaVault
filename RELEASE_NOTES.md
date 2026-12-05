@@ -7,6 +7,14 @@ or download `MediaVault_v1.4.7_setup.exe` below.
 Choose *More info* › *Run anyway*. The SHA-256 of the setup file is listed below.
 
 ### 1.4.7
+- **.nfo files kept in step, both ways.** In a folder with *Save .nfo files beside the videos* ticked:
+  - an edit in Media Vault (title, description, genres, studios, or Fix Scraped Data) goes into the title's .nfo at once;
+  - a .nfo you add or edit is read in as soon as you save it (Media Vault's own writes are not read back);
+  - only the tags Media Vault keeps change: actors, ratings, ids and anything else in the file stay as they are.
+- **View More: Show in folder** opens File Explorer with the video selected, and **Open .nfo** (or **Create .nfo**)
+  sits beside it at the top. Read .nfo and Update .nfo stay under the description.
+- **JAV films show their code** (SONE-360) under the title; a click copies it.
+- **Long titles scroll faster on hover** (about twice as fast, with shorter pauses).
 - **Fixed: Gallery images open again when clicked, and Fix Scraped Data's tiles can be picked again.** 1.4.6's
   drag-to-scroll layer sat over those rows and took the clicks. Dragging a row is gone; the ‹ › buttons stay.
 - **The Gallery and Cast rows show their scroll bar while you hover them** (Continue Watching and Fix Scraped Data's

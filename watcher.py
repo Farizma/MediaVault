@@ -542,6 +542,27 @@ def scan_directory(directory: dict) -> int:
 
 # ------------------------------------------------------------------ watcher
 
+def read_nfos(directory: dict, paths) -> int:
+    """.nfo files that changed on disk, read into their titles (a folder with Save .nfo files ticked). Media Vault's
+    own writes are skipped, so its edits do not come back round. Returns how many titles changed."""
+    if "nfo" not in db.scrape_opts(directory):
+        return 0
+    n_done = 0
+    for p in paths:
+        if nfo.ours(p) or not os.path.isfile(p):
+            continue
+        for video in nfo.videos_for(p):
+            item = db.get_media(db.file_id(db.norm(video)))
+            if not item or item["parent_directory_id"] != directory["id"]:
+                continue
+            n = nfo.read(video)
+            if n:
+                nfo.apply([item["uuid"]], n)
+                n_done += 1
+                log.info("read %s", os.path.basename(p))
+    return n_done
+
+
 class _Handler(FileSystemEventHandler):
     def __init__(self, watcher, dir_id):
         self.w, self.dir_id = watcher, dir_id
@@ -555,6 +576,8 @@ class _Handler(FileSystemEventHandler):
             self.w.queue(self.dir_id, scan=[path])
         elif is_video(path):
             self.w.queue(self.dir_id, add=[path])
+        elif path.lower().endswith(".nfo"):        # an .nfo you made or edited: read when the folder syncs them
+            self.w.queue(self.dir_id, nfos=[path])
 
     def on_created(self, e):
         self._add(e.src_path, e.is_directory)
@@ -604,12 +627,13 @@ class Watcher:
         if w := self._watches.pop(dir_id, None):
             self._obs.unschedule(w)
 
-    def queue(self, dir_id, add=(), delete=(), scan=()):
+    def queue(self, dir_id, add=(), delete=(), scan=(), nfos=()):
         with self._lock:
-            q = self._pending.setdefault(dir_id, {"add": set(), "delete": set(), "scan": set()})
+            q = self._pending.setdefault(dir_id, {"add": set(), "delete": set(), "scan": set(), "nfos": set()})
             q["add"].update(add)
             q["delete"].update(delete)
             q["scan"].update(scan)
+            q["nfos"].update(nfos)
             if self._timer:
                 self._timer.cancel()
             self._timer = threading.Timer(self.quiet, self._flush)
@@ -632,6 +656,8 @@ class Watcher:
                     for folder in q["scan"]:
                         paths.update(scan_paths(folder))
                     index_paths(directory, paths)
+                    if q["nfos"] and read_nfos(directory, q["nfos"]):
+                        changed.add(dir_id)
                     changed.add(dir_id)
                 except Exception:
                     log.exception("batch failed for directory %s", dir_id)

@@ -14,6 +14,32 @@ from xml.sax.saxutils import escape
 log = logging.getLogger(__name__)
 
 MAX_BYTES = 2 << 20               # an .nfo is a few kB; anything larger is not one
+_written: dict[str, int] = {}     # .nfo path -> its modified time right after Media Vault wrote it
+
+
+def _remember(path: Path) -> None:
+    try:
+        _written[os.path.normcase(str(path))] = path.stat().st_mtime_ns
+    except OSError:
+        pass
+
+
+def ours(path) -> bool:
+    """The file is as Media Vault last wrote it: the watcher must not read it back as a change of yours."""
+    try:
+        return _written.get(os.path.normcase(str(path))) == Path(path).stat().st_mtime_ns
+    except OSError:
+        return False
+
+
+def videos_for(path) -> list[str]:
+    """The videos an .nfo belongs to: "<name>.nfo" -> "<name>.<video>"; "movie.nfo" -> the folder's one video."""
+    from watcher import VIDEO_EXTS
+    p = Path(path)
+    if p.name.lower() == "movie.nfo":
+        vids = [str(v) for v in p.parent.iterdir() if v.suffix.lower() in VIDEO_EXTS]
+        return vids if len(vids) == 1 else []
+    return [str(v) for v in p.parent.glob(p.stem + ".*") if v.suffix.lower() in VIDEO_EXTS]
 
 
 def find(video: str) -> Path | None:
@@ -126,6 +152,80 @@ def write_many(items: list[dict]) -> int:
     return n
 
 
+def update(item: dict, info: dict | None = None) -> Path:
+    """The .nfo beside a title brought up to date with its details: only the tags Media Vault keeps (title, original
+    title, description, date, age rating, genres, studios, box set) change; everything else in it (actors, ratings,
+    ids, your notes) stays as it is. No .nfo yet: a new one."""
+    info = info or details_of(item)
+    path = find(item["file_path"])
+    if not path:
+        dest = Path(item["file_path"]).with_suffix(".nfo")
+        write(item, dest, info)
+        return dest
+    root = ET.fromstring(path.read_bytes(), parser=ET.XMLParser(target=ET.TreeBuilder(insert_comments=True)))
+
+    def put(names, value):
+        e = next((root.find(n) for n in names if root.find(n) is not None), None)
+        if e is None:
+            if not value:
+                return
+            e = ET.SubElement(root, names[0])
+        e.text = str(value or "")
+    put(("title",), info.get("title"))
+    put(("originaltitle", "original_title"), info.get("original_title"))
+    put(("plot",), info.get("synopsis"))
+    put(("premiered", "releasedate"), info.get("release_date"))
+    put(("mpaa",), info.get("certification"))
+    for name, values in (("genre", info.get("genres") or []), ("studio", info.get("studios") or [])):
+        for e in root.findall(name):
+            root.remove(e)
+        for v in values:
+            ET.SubElement(root, name).text = v
+    if info.get("set"):
+        s = root.find("set")
+        if s is None:
+            s = ET.SubElement(root, "set")
+        n = s.find("name")
+        if n is None and not (s.text or "").strip():
+            n = ET.SubElement(s, "name")
+        if n is not None:
+            n.text = info["set"]
+        else:
+            s.text = info["set"]
+    ET.indent(root, "  ")
+    path.write_bytes(b'<?xml version="1.0" encoding="utf-8" standalone="yes"?>\n' + ET.tostring(root, encoding="utf-8") + b"\n")
+    _remember(path)
+    return path
+
+
+def apply(uids: list[str], n: dict) -> None:
+    """What an .nfo says becomes the titles' details (title, original title, description, date, age rating, genres,
+    studios), over what was there. A Japanese-only description is translated when that is on."""
+    import database as db
+    from utils import translate
+    plot = n["plot"]
+    if not plot and n["original_plot"]:
+        plot = n["original_plot"]
+        if translate.enabled() and translate.is_japanese(plot):
+            try:
+                plot = translate.to_english(plot)
+            except translate.TranslateError as e:
+                log.warning("kept the Japanese description: %s", e)
+    with db._tx() as c:
+        c.executemany("UPDATE media_items SET original_title=COALESCE(?, original_title), "
+                      "release_date=COALESCE(?, release_date), certification=COALESCE(?, certification) WHERE uuid=?",
+                      [(n["original_title"] or None, n["release_date"] or None, n["certification"] or None, u) for u in uids])
+    if plot:
+        db.set_synopsis_many(uids, plot)
+    if n["genres"]:
+        db.set_tag_group(uids, "genre:", n["genres"])
+    if n["studios"]:
+        db.set_tag_group(uids, "studio:", n["studios"])
+    if n["title"]:
+        for u in uids:
+            db.update_media(u, title=n["title"])
+
+
 def write(item: dict, dest: Path, info: dict) -> None:
     """A template .nfo for a title, filled with what Media Vault knows (info: title, original_title, synopsis,
     release_date, genres, studios, certification, set, code). Edit it, then View More > Read .nfo."""
@@ -145,3 +245,4 @@ def write(item: dict, dest: Path, info: dict) -> None:
         body.append(f"  <uniqueid type=\"code\" default=\"true\">{escape(info['code'])}</uniqueid>\n")
     body.append("</movie>\n")
     dest.write_text("".join(body), encoding="utf-8")
+    _remember(dest)
