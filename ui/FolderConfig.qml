@@ -137,9 +137,14 @@ Sheet {
                 RowLayout {
                     Layout.fillWidth: true
                     spacing: 12
-                    Note { text: "New files follow these choices. For titles already here, Fetch missing adds what they lack (age ratings, original titles, actors, covers, discs, box sets, genres, Gallery) and leaves titles and your edits alone." }
-                    GlassButton { small: true; label: "Fetch missing"; enabled: scrapeOn.checked; opacity: enabled ? 1 : 0.4
-                        onClicked: Backend.fetchMissing(root.folderId) }
+                    Note { text: "New files follow these choices. For titles already here, Fetch missing adds what they lack (age ratings, original titles, actors, covers, discs, box sets, genres, Gallery) and leaves titles and your edits alone. Download images again replaces this folder's scraped covers and Gallery; yours are kept." }
+                    ColumnLayout {
+                        spacing: 6
+                        GlassButton { small: true; label: "Fetch missing"; enabled: scrapeOn.checked; opacity: enabled ? 1 : 0.4
+                            Layout.alignment: Qt.AlignRight; onClicked: Backend.fetchMissing(root.folderId) }
+                        GlassButton { small: true; label: "Download images again"; enabled: scrapeOn.checked; opacity: enabled ? 1 : 0.4
+                            Layout.alignment: Qt.AlignRight; onClicked: Backend.redownloadFolderImages(root.folderId) }
+                    }
                 }
 
                 Caption { text: "TAGGING" }

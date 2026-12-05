@@ -3092,10 +3092,20 @@ class Dashboard(QObject):
     def redownloadImages(self):
         """Settings > Library > Image resolution: download every folder's scraped covers and Gallery again at the
         chosen resolution. Your own box art, Gallery images and banners are kept."""
+        self._redownload(db.list_directories())
+
+    @Slot(int)
+    def redownloadFolderImages(self, dir_id: int):
+        """A folder's Configure window: its scraped covers and Gallery again (yours are kept)."""
+        d = db.get_directory(dir_id)
+        if d:
+            self._redownload([d])
+
+    def _redownload(self, dirs: list[dict]):
         def work():
             from watcher import fetch_missing
             n = 0
-            for d in db.list_directories():
+            for d in dirs:
                 if not d["should_scrape"]:
                     continue
                 try:

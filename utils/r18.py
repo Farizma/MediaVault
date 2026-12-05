@@ -9,6 +9,8 @@ Answers come back in the same shape as a TMDB hit (scraper._lookup), with the id
 """
 import os
 import re
+import threading
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -31,8 +33,25 @@ _NOT_CODES = {"x", "h", "hevc", "fhd", "uhd", "hd", "dts", "aac", "ac", "mp", "d
 _CID = re.compile(r"(?:[a-z0-9]{1,6}_)?(\d{0,4})([a-z]{2,10})(\d{2,6})([a-z]?)")
 
 
+PACE = 1.0                         # seconds between r18.dev requests: a burst (Fetch missing on 50 titles) gets HTTP 429
+RETRIES = 4                        # a 429 is waited out (Retry-After, else 5, 10, 20 s) this many times
+_lock = threading.Lock()
+_next = 0.0
+
+
 class R18Error(scraper.ScrapeError):
     pass
+
+
+def _wait_turn() -> None:
+    """One r18.dev request at a time, PACE apart, whichever thread asks."""
+    global _next
+    with _lock:
+        now = time.monotonic()
+        at = max(now, _next)
+        _next = at + PACE
+    if at > now:
+        time.sleep(at - now)
 
 
 def code_of(text: str) -> str | None:
@@ -60,17 +79,32 @@ def cid_code(cid: str) -> str | None:
 
 def _get(path: str) -> dict | None:
     """One r18.dev answer; None when it does not have that title."""
+    import json
     req = urllib.request.Request(f"{API}/{path}/json", headers={"User-Agent": "MediaVault/1.0", "Accept": "application/json"})
-    try:
-        import json
-        with urllib.request.urlopen(req, timeout=12) as r:
-            return json.loads(r.read(scraper.MAX_JSON + 1)[:scraper.MAX_JSON]) or None
-    except urllib.error.HTTPError as e:
-        if e.code == 404:
-            return None
-        raise R18Error(f"r18.dev: HTTP {e.code}") from None
-    except Exception as e:
-        raise R18Error(f"r18.dev: {e}") from None
+    for attempt in range(RETRIES + 1):
+        _wait_turn()
+        try:
+            with urllib.request.urlopen(req, timeout=12) as r:
+                return json.loads(r.read(scraper.MAX_JSON + 1)[:scraper.MAX_JSON]) or None
+        except urllib.error.HTTPError as e:
+            if e.code == 404:
+                return None
+            if e.code == 429 and attempt < RETRIES:          # too many requests: wait it out, then ask again
+                after = (e.headers or {}).get("Retry-After", "")
+                time.sleep(min(60, int(after)) if after.isdigit() else 5 * 2 ** attempt)
+                continue
+            raise R18Error(f"r18.dev: HTTP {e.code}") from None
+        except Exception as e:
+            raise R18Error(f"r18.dev: {e}") from None
+    return None
+
+
+def _full_still(url: str | None) -> str | None:
+    """The large sample still: DVD editions list the 120 x 90 thumbnail ("sone00689-1.jpg") as their full image;
+    the large one is "sone00689jp-1.jpg"."""
+    if not url:
+        return url
+    return re.sub(r"/(\w+?)-(\d+)\.jpg$", r"/\1jp-\2.jpg", url) if not re.search(r"jp-\d+\.jpg$", url) else url
 
 
 def _hi_res(url: str | None) -> str | None:
@@ -98,7 +132,7 @@ def _shape(d: dict, code: str | None = None, series: str | None = None) -> dict:
     code = d.get("dvd_id") or code or cid_code(cid) or cid.upper()
     name = d.get("title_en") or d.get("title_ja") or ""
     sleeve = _hi_res(scraper.safe_url(d.get("jacket_full_url")))
-    shots = [u for g in d.get("gallery") or [] if (u := scraper.safe_url(g.get("image_full") or g.get("image_thumb")))]
+    shots = [u for g in d.get("gallery") or [] if (u := scraper.safe_url(_full_still(g.get("image_full") or g.get("image_thumb"))))]
     studios = [n for n in (d.get("maker_name_en"), d.get("label_name_en")) if n]
     cast = [{"id": PERSON_OFFSET + int(a["id"]) if str(a.get("id", "")).isdigit() else None,
              "name": a.get("name_romaji") or a.get("name_kanji") or "", "role": "",

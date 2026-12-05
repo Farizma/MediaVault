@@ -150,3 +150,67 @@ class FolderTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PoliteTests(unittest.TestCase):
+    """1.4.6: r18.dev answers a burst with HTTP 429; DVD editions list thumbnails as their stills."""
+
+    def test_large_stills(self):
+        self.assertEqual(r18._full_still("https://pics.dmm.co.jp/digital/video/sone00689/sone00689-3.jpg"),
+                         "https://pics.dmm.co.jp/digital/video/sone00689/sone00689jp-3.jpg")
+        keep = "https://pics.dmm.co.jp/digital/video/cawb00070/cawb00070jp-1.jpg"
+        self.assertEqual(r18._full_still(keep), keep)
+
+    def test_too_many_requests_is_waited_out(self):
+        import urllib.error
+        calls, slept = [], []
+
+        class Ok(io.BytesIO):
+            __enter__ = lambda s: s           # noqa: E731
+            __exit__ = lambda s, *a: None     # noqa: E731
+
+        def urlopen(req, timeout):
+            calls.append(req.full_url)
+            if len(calls) < 3:
+                raise urllib.error.HTTPError(req.full_url, 429, "Too Many Requests", {"Retry-After": "7"} if len(calls) == 2 else {}, None)
+            return Ok(b'{"content_id": "abc00123"}')
+        with mock.patch("urllib.request.urlopen", urlopen), mock.patch.object(r18.time, "sleep", slept.append), \
+                mock.patch.object(r18, "PACE", 0):
+            self.assertEqual(r18._get("combined=abc00123"), {"content_id": "abc00123"})
+        self.assertEqual(len(calls), 3)
+        self.assertEqual(slept, [5, 7])                                   # 5 s, then what Retry-After said
+
+    def test_gives_up_after_the_retries(self):
+        import urllib.error
+
+        def urlopen(req, timeout):
+            raise urllib.error.HTTPError(req.full_url, 429, "Too Many Requests", {}, None)
+        with mock.patch("urllib.request.urlopen", urlopen), mock.patch.object(r18.time, "sleep", lambda s: None), \
+                mock.patch.object(r18, "PACE", 0):
+            with self.assertRaises(r18.R18Error):
+                r18._get("combined=abc00123")
+
+    def test_requests_are_spaced(self):
+        slept = []
+        with mock.patch.object(r18.time, "sleep", slept.append), mock.patch.object(r18.time, "monotonic", lambda: 100.0):
+            r18._next = 0.0
+            r18._wait_turn()
+            r18._wait_turn()
+            r18._wait_turn()
+        self.assertEqual(slept, [r18.PACE, 2 * r18.PACE])
+
+
+class FolderImagesTests(unittest.TestCase):
+    def test_one_folder_only(self):
+        from types import SimpleNamespace
+        from ui import dashboard
+        db.init_db()
+        d = db.add_directory(tempfile.mkdtemp(), "JAV", True, None, "r18")
+        db.add_directory(tempfile.mkdtemp(), "Other", True)
+        fake = SimpleNamespace(toast=mock.Mock(), libraryChanged=mock.Mock())
+        fake._redownload = lambda dirs: dashboard.Dashboard._redownload(fake, dirs)
+        with mock.patch("watcher.fetch_missing", return_value=3) as fm, \
+                mock.patch("threading.Thread", side_effect=lambda target, daemon, name: SimpleNamespace(start=target)):
+            dashboard.Dashboard.redownloadFolderImages(fake, d)
+        self.assertEqual([c.args[0]["id"] for c in fm.call_args_list], [d])
+        self.assertTrue(all(c.kwargs == {"redo_images": True} for c in fm.call_args_list))

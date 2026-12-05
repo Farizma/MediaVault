@@ -10,9 +10,13 @@ Choose *More info* › *Run anyway*. The SHA-256 of the setup file is listed bel
 - **Gallery images can be box art.** In View More, open an image in the Gallery and choose **Use as box art**:
   - **Whole cover**: a sleeve with back, spine and front side by side is cut into all three faces of the DVD case.
   - **Front, Back, Spine or Disc**: the crop editor opens on the image so you can frame that face.
-- **JAV titles from r18.dev get the whole DVD sleeve in their Gallery**, first, so *Use as box art › Whole cover* gives
-  the case its real back and spine. For JAV titles already scraped, use **Settings › Library › Download images again**
-  (your own images are kept).
+- **Sharper JAV images from r18.dev.** DVD editions' Gallery stills were 120 x 90 thumbnails; they are now the large
+  stills (about 800 px, the most DMM publishes). The whole DVD sleeve (2184 px) comes first in the Gallery, so
+  *Use as box art › Whole cover* gives the case its real back and spine.
+- **r18.dev no longer skips titles with "HTTP 429".** Media Vault asks it one title at a time, about a second apart, and
+  waits and asks again when it says it is busy. Fetch missing on a big JAV folder takes a couple of minutes.
+- **Download images again for one folder**, in its Configure window next to Fetch missing (Settings › Library still
+  does every folder). Use it on a JAV folder scraped before this update to replace its small images; yours are kept.
 
 ### 1.4.5
 - **A tab inside another tab's folder now gets its videos.** Adding `IRL\JAV` as its own tab used to say it scanned
