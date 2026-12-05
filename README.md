@@ -1,5 +1,9 @@
 # Media Vault
 
+[![Release](https://img.shields.io/github/v/release/Farizma/MediaVault?label=release&color=blue)](https://github.com/Farizma/MediaVault/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/Farizma/MediaVault/total?label=downloads&color=yellowgreen)](https://github.com/Farizma/MediaVault/releases)
+[![License: MIT](https://img.shields.io/github/license/Farizma/MediaVault?label=license&color=green)](LICENSE)
+
 A Windows media library and player. Point it at your folders and it keeps the library up to date by itself:
 it finds new videos, looks up covers and details, and plays everything in a full-screen player with glass controls.
 PySide6 + QML front end, Python back end, mpv or VLC for playback.
