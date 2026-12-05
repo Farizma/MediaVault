@@ -172,7 +172,10 @@ def db_path() -> Path:
 
 
 def db_exists() -> bool:
-    return db_path().exists()
+    """Set up already: the file has its tables (1.4.0-1.4.7 could leave an empty one behind on a first start)."""
+    if not db_path().exists():
+        return False
+    return conn().execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='settings'").fetchone() is not None
 
 
 def norm(path) -> str:
@@ -1101,7 +1104,12 @@ SECRET_SETTINGS = {"tmdb_key", "omdb_key", "fanart_key", "opensubtitles_key", "t
 
 
 def get_setting(key: str, default=None):
-    r = conn().execute("SELECT value FROM settings WHERE key=?", (key,)).fetchone()
+    try:
+        r = conn().execute("SELECT value FROM settings WHERE key=?", (key,)).fetchone()
+    except sqlite3.OperationalError:       # before setup there is no settings table yet: everything is the default
+        if db_exists():
+            raise
+        return default
     if not r:
         return default
     if key in SECRET_SETTINGS:

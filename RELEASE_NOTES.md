@@ -1,10 +1,15 @@
-## Media Vault 1.4.7
+## Media Vault 1.4.8
 
 **Install or update:** Settings › About & Updates › Download & install (it installs inside Media Vault and reopens),
-or download `MediaVault_v1.4.7_setup.exe` below.
+or download `MediaVault_v1.4.8_setup.exe` below.
 
 **Windows SmartScreen:** this build is not code-signed yet, so Windows may say it "protected your PC".
 Choose *More info* › *Run anyway*. The SHA-256 of the setup file is listed below.
+
+### 1.4.8
+- **Fixed: a fresh install would not open** ("no such table: settings", issue #1). Since 1.4.0 the first start read a
+  setting before the library database was set up. It now starts on the setup screen, including on a PC where an
+  earlier version already failed once.
 
 ### 1.4.7
 - **.nfo files kept in step, both ways.** In a folder with *Save .nfo files beside the videos* ticked:
