@@ -2853,6 +2853,20 @@ class Dashboard(QObject):
             self.boxArtChanged.emit(changed)
         self.billboardChanged.emit()
 
+    @Slot(str, str, str)
+    def galleryAsBoxArt(self, key: str, name: str, face: str):
+        """View More > Gallery > an image > "Use as box art": "wrap" (a whole cover: cut into back, spine and front),
+        or one face (front, back, spine, disc): the crop editor opens on the image to frame it."""
+        item = self._target(key)
+        if not item or not re.fullmatch(r"[cs]-[\w.-]+\.webp", name) or face not in ("wrap", *CUSTOM_ART):
+            return
+        src = scraper.gallery_dir(item) / name
+        if not src.is_file():
+            return
+        if face == "wrap" and self._apply_wrap(key, str(src), True):
+            return
+        self.artPicked.emit(key, "front" if face == "wrap" else face, file_url(src, bust=False), str(src))
+
     @Slot(str, str)
     def removeGalleryImage(self, key: str, name: str):
         item = self._target(key)

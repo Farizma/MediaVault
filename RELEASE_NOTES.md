@@ -1,10 +1,17 @@
-## Media Vault 1.4.5
+## Media Vault 1.4.6
 
 **Install or update:** Settings › About & Updates › Download & install (it installs inside Media Vault and reopens),
-or download `MediaVault_v1.4.5_setup.exe` below.
+or download `MediaVault_v1.4.6_setup.exe` below.
 
 **Windows SmartScreen:** this build is not code-signed yet, so Windows may say it "protected your PC".
 Choose *More info* › *Run anyway*. The SHA-256 of the setup file is listed below.
+
+### 1.4.6
+- **Gallery images can be box art.** In View More, open an image in the Gallery and choose **Use as box art**:
+  - **Whole cover**: a sleeve with back, spine and front side by side is cut into all three faces of the DVD case.
+  - **Front, Back, Spine or Disc**: the crop editor opens on the image so you can frame that face.
+- **JAV titles from r18.dev get the whole DVD sleeve in their Gallery**, first, so *Use as box art › Whole cover* gives
+  the case its real back and spine. Titles already scraped get it with Fetch missing (Gallery).
 
 ### 1.4.5
 - **A tab inside another tab's folder now gets its videos.** Adding `IRL\JAV` as its own tab used to say it scanned

@@ -1405,7 +1405,8 @@ Item {
         readonly property var shots: root.info.gallery || []
         property real shown: 0
         function open(i) { index = i; shown = 1; forceActiveFocus() }
-        function close() { shown = 0; root.forceActiveFocus() }
+        function close() { shown = 0; boxMenu = false; root.forceActiveFocus() }
+        property bool boxMenu: false        // the "Use as box art" choices are showing
         anchors.fill: parent
         z: 44
         visible: shown > 0.001
@@ -1422,7 +1423,8 @@ Item {
         Rectangle { anchors.fill: parent; color: "#F0000000" }
         MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons; onClicked: (m) => { if (m.button === Qt.LeftButton) lightbox.close() }; onWheel: (w) => w.accepted = true }
         Image {
-            anchors { fill: parent; margins: 64 }
+            anchors { fill: parent; margins: 64; topMargin: lightbox.boxMenu ? 108 : 64 }   // room for the box art choices
+            Behavior on anchors.topMargin { NumberAnimation { duration: 160 * Theme.motion; easing.type: Easing.OutCubic } }
             source: lightbox.shots.length ? lightbox.shots[Math.min(lightbox.index, lightbox.shots.length - 1)].url : ""
             fillMode: Image.PreserveAspectFit; asynchronous: true; smooth: true
             scale: 0.96 + 0.04 * lightbox.shown
@@ -1438,6 +1440,27 @@ Item {
             GlassButton { small: true; label: "Set as box set banner"; visible: !!parent.shot && root.info.inSet === true
                 tip: "Use this image for " + ((root.info.boxSet && root.info.boxSet.name) || "the box set")
                 onClicked: Backend.setBannerFromGallery(root.infoKey, parent.shot.name, true) }
+            GlassButton { small: true; label: "Use as box art"; visible: !!parent.shot; active: lightbox.boxMenu
+                tip: "Make this image the DVD case's cover, back, spine or disc"
+                onClicked: lightbox.boxMenu = !lightbox.boxMenu }
+        }
+        // where the image goes on the case: a whole cover is cut into its faces, one face opens the crop editor
+        Row {
+            id: boxChoices
+            readonly property var shot: lightbox.shots.length ? lightbox.shots[Math.min(lightbox.index, lightbox.shots.length - 1)] : null
+            anchors { top: parent.top; horizontalCenter: parent.horizontalCenter; topMargin: 60 }
+            spacing: 6
+            visible: lightbox.boxMenu && !!shot
+            opacity: visible ? 1 : 0
+            Behavior on opacity { NumberAnimation { duration: 160 * Theme.motion; easing.type: Easing.OutCubic } }
+            Repeater {
+                model: [["wrap", "Whole cover", "Back, spine and front side by side: cut into all three"],
+                        ["front", "Front", "Frame the front cover"], ["back", "Back", "Frame the back cover"],
+                        ["spine", "Spine", "Frame the spine (a lying-down spine is turned upright)"],
+                        ["disc", "Disc", "Frame the disc"]]
+                GlassButton { small: true; label: modelData[1]; tip: modelData[2]
+                    onClicked: { var n = boxChoices.shot.name; lightbox.close(); Backend.galleryAsBoxArt(root.infoKey, n, modelData[0]) } }
+            }
         }
         Text { anchors { bottom: parent.bottom; horizontalCenter: parent.horizontalCenter; bottomMargin: 24 }
             text: (lightbox.index + 1) + " / " + lightbox.shots.length + "   \u00B7   \u2190 \u2192 to page, Esc to close"

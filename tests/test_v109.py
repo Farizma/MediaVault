@@ -135,6 +135,34 @@ class DataTests(unittest.TestCase):
         self.d.setBannerFromGallery(self.b, "../../evil.webp", False)          # only a Gallery file name
         self.assertEqual(sorted(p.name for p in scraper.banner_path(item).parent.iterdir()), before)
 
+    def test_gallery_image_becomes_box_art(self):
+        from PIL import Image
+        from ui.dashboard import CUSTOM_ART
+        item = db.get_media(self.b)
+        gdir = scraper.gallery_dir(item)
+        gdir.mkdir(parents=True, exist_ok=True)
+        sleeve = Image.new("RGB", (1500, 1000), (30, 60, 200))          # back | spine | front, about 1.5 : 1
+        sleeve.paste((240, 240, 240), (700, 0, 790, 1000))
+        sleeve.save(gdir / "s-01.webp")
+        Image.new("RGB", (1280, 720), "red").save(gdir / "s-02.webp")
+        picked, changed = [], []
+        self.d.artPicked.connect(lambda *a: picked.append(a))
+        self.d.boxArtChanged.connect(changed.append)
+        self.d.galleryAsBoxArt(self.b, "s-01.webp", "wrap")               # a whole cover: all three faces at once
+        self.assertTrue(all(CUSTOM_ART[f](item).exists() for f in ("front", "back", "spine")))
+        self.assertEqual((picked, changed), ([], [self.b]))
+        self.d.galleryAsBoxArt(self.b, "s-02.webp", "back")               # one face: the crop editor opens on it
+        self.assertEqual(picked[-1][:2], (self.b, "back"))
+        self.assertEqual(picked[-1][3], str(gdir / "s-02.webp"))
+        Image.new("RGB", (600, 900), "green").save(gdir / "c-1-00.webp")
+        self.d.galleryAsBoxArt(self.b, "c-1-00.webp", "wrap")             # too narrow for a whole cover: the front, in the editor
+        self.assertEqual(picked[-1][1:2], ("front",))
+        n = len(picked)
+        self.d.galleryAsBoxArt(self.b, "../../evil.webp", "front")          # only a Gallery file name
+        self.d.galleryAsBoxArt(self.b, "s-02.webp", "poster")               # only a face of the case
+        self.assertEqual(len(picked), n)
+
+
 class GridSettleTests(unittest.TestCase):
     def test_second_change_while_animating_rebuilds(self):
         from PySide6.QtGui import QGuiApplication

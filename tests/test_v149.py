@@ -57,7 +57,7 @@ class ShapeTests(unittest.TestCase):
         self.assertEqual((h["tpdb_id"], h["title"], h["original_title"], h["release_date"]),
                          ("r18:abc00123", "ABC-123 A Quiet Afternoon", "静かな午後", "2025-06-20"))
         self.assertEqual(h["poster_url"], FULL["jacket_full_url"] + "#front")
-        self.assertEqual(h["gallery_urls"], [FULL["gallery"][0]["image_full"]])     # HTTPS only
+        self.assertEqual(h["gallery_urls"], [FULL["jacket_full_url"], FULL["gallery"][0]["image_full"]])   # sleeve, then HTTPS stills only
         self.assertEqual(h["genres"], ["Drama", "Romance"])                          # not "Hi-Def"
         self.assertEqual(h["studios"], ["Example Maker", "Example Label"])
         self.assertEqual(h["cast"], [{"id": r18.PERSON_OFFSET + 42, "name": "Rin Example", "role": "",
