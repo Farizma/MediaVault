@@ -1,8 +1,9 @@
-// A sideways row (cast, Gallery, Continue Watching...) with a plain mouse: drag it with the mouse, or use the ‹ ›
-// buttons at its ends (shown while you hover and there is more that way). A click on a tile still opens it: the drag
-// takes over only once the mouse has moved. Put one inside the row's ListView, next to its SideWheels:
+// A sideways row (cast, Gallery, Continue Watching...) with a plain mouse: ‹ › buttons at its ends while you hover it
+// and there is more that way, and `hovered` for showing the row's scroll bar. Nothing here covers the tiles: only the
+// two small buttons take clicks, so a click on a tile still opens or picks it. Put one inside the row's ListView:
 //   ListView { id: row; orientation: ListView.Horizontal; interactive: false
-//              SideWheel { view: row }  SideWheel { view: row; shift: true }  SideArrows { view: row } }
+//              SideWheel { view: row }  SideWheel { view: row; shift: true }  SideArrows { id: rowArrows; view: row }
+//              ScrollBar.horizontal: ScrollBar { policy: rowArrows.hovered && rowArrows.more ? ScrollBar.AlwaysOn : ScrollBar.AsNeeded } }
 import QtQuick
 
 Item {
@@ -11,6 +12,7 @@ Item {
     parent: view                     // over the row, not inside its moving content
     anchors.fill: parent
     z: 5
+    readonly property bool hovered: hover.hovered
     readonly property real endX: view.originX + Math.max(0, view.contentWidth - view.width)
     readonly property bool more: view.contentWidth > view.width + 1
     function clamp(x) { return Math.max(view.originX, Math.min(endX, x)) }
@@ -21,17 +23,7 @@ Item {
     }
     NumberAnimation { id: glide; target: root.view; property: "contentX"; duration: 420 * Theme.motion; easing.type: Easing.OutCubic }
 
-    HoverHandler { id: hover }
-    DragHandler {
-        id: drag
-        target: null
-        xAxis.enabled: true
-        yAxis.enabled: false
-        cursorShape: active ? Qt.ClosedHandCursor : Qt.ArrowCursor
-        property real startX: 0
-        onActiveChanged: if (active) { glide.stop(); startX = root.view.contentX }
-        onTranslationChanged: if (active) root.view.contentX = root.clamp(startX - translation.x)
-    }
+    HoverHandler { id: hover }       // only watches: hover and clicks still reach the tiles underneath
 
     Repeater {
         model: [-1, 1]
@@ -45,8 +37,8 @@ Item {
             x: modelData < 0 ? 4 : root.width - width - 4
             color: tap.pressed ? Qt.rgba(0, 0, 0, 0.85) : Qt.rgba(0, 0, 0, 0.7)
             border.color: Qt.rgba(1, 1, 1, arrowHover.hovered ? 0.4 : 0.2)
-            visible: opacity > 0.01
-            opacity: root.more && room && (hover.hovered || arrowHover.hovered) && !drag.active ? 1 : 0
+            visible: opacity > 0.01          // hidden: it takes no clicks at all
+            opacity: root.more && room && (hover.hovered || arrowHover.hovered) ? 1 : 0
             Behavior on opacity { NumberAnimation { duration: 140 * Theme.motion } }
             scale: tap.pressed ? 0.92 : 1
             Behavior on scale { NumberAnimation { duration: 100 * Theme.motion; easing.type: Easing.OutCubic } }

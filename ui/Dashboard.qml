@@ -611,8 +611,8 @@ Item {
                         interactive: false                      // the grid's wheel passes over the row
                         SideWheel { view: continueList }
                         SideWheel { view: continueList; shift: true }
-                        SideArrows { view: continueList }
-                        ScrollBar.horizontal: ScrollBar { policy: ScrollBar.AsNeeded }
+                        SideArrows { id: continueListArrows; view: continueList }
+                        ScrollBar.horizontal: ScrollBar { policy: continueListArrows.hovered && continueListArrows.more ? ScrollBar.AlwaysOn : ScrollBar.AsNeeded }
                         spacing: 12
                         clip: true
                         boundsBehavior: Flickable.StopAtBounds
@@ -691,7 +691,7 @@ Item {
                                 clip: true
                                 SideWheel { view: subFlick }
                                 SideWheel { view: subFlick; shift: true }
-                                SideArrows { view: subFlick }
+                                SideArrows { id: subFlickArrows; view: subFlick }
                                 Rectangle {
                                     id: subPill
                                     property Item at: null

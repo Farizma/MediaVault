@@ -844,12 +844,12 @@ Item {
                         interactive: false                      // the page's wheel passes over it (SideWheel scrolls it)
                         SideWheel { view: castList }
                         SideWheel { view: castList; shift: true }
-                        SideArrows { view: castList }
+                        SideArrows { id: castListArrows; view: castList }
                         spacing: 12
                         clip: true
                         boundsBehavior: Flickable.StopAtBounds
                         model: root.info.cast || []
-                        ScrollBar.horizontal: ScrollBar { policy: ScrollBar.AsNeeded }
+                        ScrollBar.horizontal: ScrollBar { policy: castListArrows.hovered && castListArrows.more ? ScrollBar.AlwaysOn : ScrollBar.AsNeeded }
                         // the last tile adds someone (to this title; a selection on the dashboard adds to many)
                         footer: Item {
                             width: 76 + (castList.count ? 12 : 0); height: 120
@@ -959,12 +959,12 @@ Item {
                         interactive: false
                         SideWheel { view: galleryList }
                         SideWheel { view: galleryList; shift: true }
-                        SideArrows { view: galleryList }
+                        SideArrows { id: galleryListArrows; view: galleryList }
                         spacing: 10
                         clip: true
                         boundsBehavior: Flickable.StopAtBounds
                         model: root.info.gallery || []
-                        ScrollBar.horizontal: ScrollBar { policy: ScrollBar.AsNeeded }
+                        ScrollBar.horizontal: ScrollBar { policy: galleryListArrows.hovered && galleryListArrows.more ? ScrollBar.AlwaysOn : ScrollBar.AsNeeded }
                         delegate: Rectangle {
                             width: 160; height: 90; radius: 8; color: Theme.slate; border.color: shotArea.containsMouse ? "#66FFFFFF" : Theme.line
                             Text {      // its resolution, small and light, under the picture

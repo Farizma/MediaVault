@@ -1,10 +1,16 @@
-## Media Vault 1.4.6
+## Media Vault 1.4.7
 
 **Install or update:** Settings › About & Updates › Download & install (it installs inside Media Vault and reopens),
-or download `MediaVault_v1.4.6_setup.exe` below.
+or download `MediaVault_v1.4.7_setup.exe` below.
 
 **Windows SmartScreen:** this build is not code-signed yet, so Windows may say it "protected your PC".
 Choose *More info* › *Run anyway*. The SHA-256 of the setup file is listed below.
+
+### 1.4.7
+- **Fixed: Gallery images open again when clicked, and Fix Scraped Data's tiles can be picked again.** 1.4.6's
+  drag-to-scroll layer sat over those rows and took the clicks. Dragging a row is gone; the ‹ › buttons stay.
+- **The Gallery and Cast rows show their scroll bar while you hover them** (Continue Watching and Fix Scraped Data's
+  rows too), when there is more to see.
 
 ### 1.4.6
 - **.nfo files from your scraped data.** Tick *Save .nfo files beside the videos* in a folder's What to scrape, and every
@@ -19,9 +25,8 @@ Choose *More info* › *Run anyway*. The SHA-256 of the setup file is listed bel
 - **DVD case from the whole cover.** Fix Scraped Data has a *DVD case (whole cover)* row for r18.dev results: pick it
   and the sleeve becomes the case's front, spine and back. The Poster row now shows the front, as it is saved, not
   the whole sleeve.
-- **Cast, Gallery, Continue Watching and other sideways rows scroll with a plain mouse.** Drag them, or use the ‹ ›
-  buttons that show at their ends on hover. A click on an actor or an image still opens it; the up/down wheel still
-  scrolls the page.
+- **Cast, Gallery, Continue Watching and other sideways rows scroll with a plain mouse:** the ‹ › buttons that show at
+  their ends on hover. The up/down wheel still scrolls the page.
 - **Windows open at their top.** View More (for each title, and each film of a box set), Configure, Settings and the
   other windows no longer open scrolled to wherever they were left. Configure's subfolder list still keeps its place
   while you tick and untick.

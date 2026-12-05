@@ -136,6 +136,11 @@ class SideRowTests(unittest.TestCase):
             rows = re.findall(r"SideWheel \{ view: (\w+) \}", src)
             self.assertTrue(rows, f)
             for r in rows:
-                self.assertIn(f"SideArrows {{ view: {r} }}", src, f"{f}: {r}")
+                self.assertIn(f"SideArrows {{ id: {r}Arrows; view: {r} }}", src, f"{f}: {r}")
+            for r in (x for x in rows if x != "subFlick"):           # 1.4.7: its scroll bar shows while you hover the row
+                self.assertIn(f"policy: {r}Arrows.hovered && {r}Arrows.more ? ScrollBar.AlwaysOn", src, f"{f}: {r}")
         arrows = (ROOT / "ui" / "SideArrows.qml").read_text(encoding="utf-8")
-        self.assertIn("yAxis.enabled: false", arrows)              # an up/down drag or wheel is the page's
+        # 1.4.7: nothing over the row takes clicks (a drag handler there stopped Gallery images opening and Fix Scraped
+        # Data tiles being picked): only the two small buttons do
+        for blocker in ("DragHandler", "MouseArea"):
+            self.assertNotIn(blocker, arrows)

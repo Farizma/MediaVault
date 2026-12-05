@@ -491,14 +491,14 @@ Item {
                                 interactive: false
                                 SideWheel { view: offerList }
                                 SideWheel { view: offerList; shift: true }
-                                SideArrows { view: offerList }
+                                SideArrows { id: offerListArrows; view: offerList }
                                 spacing: 10
                                 clip: true
                                 boundsBehavior: Flickable.StopAtBounds
                                 // "keep yours" first, then each result that has this field, your files, and "Upload file"
                                 model: [{ pid: "", source: "", fields: root.current }].concat(fieldRow.offers)
                                        .concat(fieldRow.canUpload ? [{ pid: "__upload", source: "", fields: {} }] : [])
-                                ScrollBar.horizontal: ScrollBar { policy: ScrollBar.AsNeeded }
+                                ScrollBar.horizontal: ScrollBar { policy: offerListArrows.hovered && offerListArrows.more ? ScrollBar.AlwaysOn : ScrollBar.AsNeeded }
                                 delegate: Rectangle {
                                     id: tile
                                     readonly property bool add: modelData.pid === "__upload"
