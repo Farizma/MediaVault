@@ -11,7 +11,8 @@ Choose *More info* › *Run anyway*. The SHA-256 of the setup file is listed bel
   - **Whole cover**: a sleeve with back, spine and front side by side is cut into all three faces of the DVD case.
   - **Front, Back, Spine or Disc**: the crop editor opens on the image so you can frame that face.
 - **JAV titles from r18.dev get the whole DVD sleeve in their Gallery**, first, so *Use as box art › Whole cover* gives
-  the case its real back and spine. Titles already scraped get it with Fetch missing (Gallery).
+  the case its real back and spine. For JAV titles already scraped, use **Settings › Library › Download images again**
+  (your own images are kept).
 
 ### 1.4.5
 - **A tab inside another tab's folder now gets its videos.** Adding `IRL\JAV` as its own tab used to say it scanned
