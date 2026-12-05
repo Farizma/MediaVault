@@ -27,6 +27,10 @@ _CODE = re.compile(r"(?<![A-Za-z0-9])(\d{0,4}[A-Za-z]{2,8})[-_]?(\d{2,6})(?![0-9
 _NOT_CODES = {"x", "h", "hevc", "fhd", "uhd", "hd", "dts", "aac", "ac", "mp", "ddp", "dd", "av", "vp", "ep", "part", "cd", "s", "e"}
 
 
+# DMM content ids, as Javinizer and similar tools name files: "sone00763", "bigc00005", "h_1292coa00001", "1sdde00672"
+_CID = re.compile(r"(?:[a-z0-9]{1,6}_)?(\d{0,4})([a-z]{2,10})(\d{2,6})([a-z]?)")
+
+
 class R18Error(scraper.ScrapeError):
     pass
 
@@ -35,12 +39,23 @@ def code_of(text: str) -> str | None:
     """The JAV code in a file name or a query, as "SONE-763"; None when there is none."""
     stem = os.path.splitext(os.path.basename(text or ""))[0]
     hyphen = [m for m in _CODE.finditer(stem) if stem[m.end(1):m.start(2)] in ("-", "_")]
-    for m in hyphen or list(_CODE.finditer(stem)):
+    # without a hyphen ("sone763") the number must end the word: "fcz0202d" is not FCZ-202
+    loose = [m for m in _CODE.finditer(stem) if not stem[m.end():m.end() + 1].isalpha()]
+    for m in hyphen or loose:
         prefix = m.group(1)
         if prefix.lower().lstrip("0123456789") in _NOT_CODES or prefix.isdigit():
             continue
         return f"{prefix.upper()}-{int(m.group(2)):03d}"
     return None
+
+
+def cid_code(cid: str) -> str | None:
+    """The code of a content id: "h_1292coa00001" -> "COA-001", "sone00763" -> "SONE-763"."""
+    m = _CID.fullmatch((cid or "").lower())
+    if not m:
+        return None
+    lead = "" if "_" in cid else m.group(1)       # "h_1292": a label prefix; "300mium": part of the code
+    return f"{(lead + m.group(2)).upper()}-{int(m.group(3)):03d}"
 
 
 def _get(path: str) -> dict | None:
@@ -80,7 +95,7 @@ def _hi_res(url: str | None) -> str | None:
 def _shape(d: dict, code: str | None = None, series: str | None = None) -> dict:
     """An r18.dev entry in the shape of a TMDB hit."""
     cid = d.get("content_id") or ""
-    code = d.get("dvd_id") or code or code_of(cid) or cid.upper()
+    code = d.get("dvd_id") or code or cid_code(cid) or cid.upper()
     name = d.get("title_en") or d.get("title_ja") or ""
     sleeve = _hi_res(scraper.safe_url(d.get("jacket_full_url")))
     shots = [u for g in d.get("gallery") or [] if (u := scraper.safe_url(g.get("image_full") or g.get("image_thumb")))]
@@ -115,9 +130,19 @@ def by_code(code: str) -> dict | None:
 
 
 def lookup(path: str) -> dict | None:
-    """The entry for a file, by the code in its name; None when the name has no code or r18.dev has no such title."""
-    code = code_of(path)
-    return by_code(code) if code else None
+    """The entry for a file; None when r18.dev has no such title. Tried in turn: the file name as a content id
+    ("BIGC00005.mkv", as Javinizer names files), the code in the file name ("SONE-763.mp4"), then the code in the
+    folder's name ("BIGC-005 - Riasu Mizutani - .../video.mkv")."""
+    stem = os.path.splitext(os.path.basename(path))[0].lower()
+    if _CID.fullmatch(stem) and (d := _get("combined=" + urllib.parse.quote(stem))):
+        return _shape(d)
+    tried = set()
+    for code in (code_of(path), code_of(os.path.basename(os.path.dirname(path)))):
+        if code and code not in tried:
+            tried.add(code)
+            if hit := by_code(code):
+                return hit
+    return None
 
 
 def details(ident: str) -> dict:

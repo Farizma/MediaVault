@@ -354,11 +354,13 @@ def remove_directory(dir_id: int) -> None:
 
 # ---------------------------------------------------------------- media items
 
-def add_items(rows: list[dict], tags=()) -> None:
+def add_items(rows: list[dict], tags=(), replace=()) -> None:
     """Insert new files and their tags in ONE transaction (the delta-queue write).
 
     A rescan of a known file refreshes only the read-only technical columns;
     title, synopsis and release date the user may have edited are kept.
+    replace: uuids of known files whose details are this scrape's (a tab took them over): every column the scrape
+    filled is written, the rest kept.
     """
     if not rows and not tags:
         return
@@ -369,6 +371,10 @@ def add_items(rows: list[dict], tags=()) -> None:
         c.executemany(f"INSERT INTO media_items ({cols}, added_at) VALUES ({marks}, ?) "
                       f"ON CONFLICT(uuid) DO UPDATE SET {update}",
                       [tuple(r.get(k) for k in _COLS) + (_now(),) for r in rows])
+        if replace:
+            cols = [k for k in _COLS if k != "uuid"]
+            c.executemany(f"UPDATE media_items SET {','.join(f'{k}=COALESCE(?,{k})' for k in cols)} WHERE uuid=?",
+                          [tuple(r.get(k) for k in cols) + (r["uuid"],) for r in rows if r["uuid"] in replace])
         c.executemany("INSERT INTO tags (media_uuid, tag_name) SELECT ?,? "
                       "WHERE NOT EXISTS (SELECT 1 FROM tags WHERE media_uuid=? AND tag_name=?)",
                       [(u, t, u, t) for u, t in tags])
@@ -431,16 +437,36 @@ def set_excluded_subfolders(dir_id: int, rels) -> None:
 
 
 def excluded_prefixes() -> dict[int, list[str]]:
-    """{folder id: [absolute path + separator, ...]} of every subfolder left out."""
+    """{folder id: [absolute path + separator, ...]} of every subfolder left out: the ones you unticked, and any
+    folder that is a tab of its own (JAV inside IRL: its files are the JAV tab's, the deepest tab wins)."""
     try:
         raw = json.loads(get_setting("excluded_subfolders", "{}") or "{}")
     except (TypeError, ValueError):
-        return {}
-    if not raw:
-        return {}
+        raw = {}
     roots = {d["id"]: d["folder_path"] for d in list_directories()}
-    return {int(k): [norm(os.path.join(roots[int(k)], r)) + os.sep for r in v]
-            for k, v in raw.items() if int(k) in roots and v}
+    out = {int(k): [norm(os.path.join(roots[int(k)], r)) + os.sep for r in v]
+           for k, v in (raw or {}).items() if int(k) in roots and v}
+    tops = {k: norm(v) + os.sep for k, v in roots.items()}
+    for a, ra in tops.items():
+        for b, rb in tops.items():
+            if a != b and rb != ra and rb.startswith(ra):
+                out.setdefault(a, []).append(rb)
+    return out
+
+
+def adopt(dir_id: int, paths) -> set[str]:
+    """Files another tab already has, taken by this one (a tab added for a folder inside another tab's folder).
+    Their tags, notes and watch history go with them. Returns their uuids."""
+    paths, got = list(paths), set()
+    with _tx() as c:
+        for i in range(0, len(paths), 500):
+            part = paths[i:i + 500]
+            marks = ",".join("?" * len(part))
+            got |= {r[0] for r in c.execute(f"SELECT uuid FROM media_items WHERE parent_directory_id!=? AND file_path IN ({marks})",
+                                            (dir_id, *part))}
+            c.execute(f"UPDATE media_items SET parent_directory_id=? WHERE parent_directory_id!=? AND file_path IN ({marks})",
+                      (dir_id, dir_id, *part))
+    return got
 
 
 def is_excluded(dir_id: int, path: str) -> bool:

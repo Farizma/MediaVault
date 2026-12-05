@@ -25,7 +25,15 @@ Sheet {
     function loadSubs() { subsBusy = true; Backend.listSubfolders(folderId) }
     Connections {
         target: Backend
-        function onSubfoldersReady(id, rows) { if (id === root.folderId) { root.subs = rows; root.subsBusy = false } }
+        function onSubfoldersReady(id, rows) {
+            if (id !== root.folderId)
+                return
+            // a tick or untick reads the list again: keep the place you were at instead of jumping to the top
+            var y = root.subs.length ? subList.contentY : 0
+            root.subs = rows
+            root.subsBusy = false
+            Qt.callLater(function() { subList.contentY = Math.max(0, Math.min(y, subList.contentHeight - subList.height)) })
+        }
     }
     function show(id, source) { folderId = id; subs = []; load(); open(source); loadSubs() }
     function after() { load(); changed() }

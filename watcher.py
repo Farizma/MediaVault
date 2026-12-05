@@ -55,12 +55,15 @@ def index_paths(directory: dict, paths) -> int:
     new = sorted({p for p in found if not any(p.startswith(x) for x in skip)} - known)
     if not new:
         return 0
+    taken = db.adopt(directory["id"], new)     # already another tab's (this folder is inside that tab's folder)
+    if taken:
+        log.info("%s: took over %d files another tab had", directory.get("tab_name"), len(taken))
     with progress.task(f"Adding {len(new)} file{'s' if len(new) != 1 else ''} \u00B7 {directory.get('tab_name') or 'library'}",
                        total=len(new)) as t:
-        return _index(directory, new, t)
+        return _index(directory, new, t, taken)
 
 
-def _index(directory: dict, new: list, t) -> int:
+def _index(directory: dict, new: list, t, taken=frozenset()) -> int:
     scrape = bool(directory["should_scrape"])
     source = directory.get("source") or "tmdb"
     adult = source in ADULT                    # scenes and movies (ThePornDB), JAV (r18.dev): each file is its own title
@@ -99,7 +102,9 @@ def _index(directory: dict, new: list, t) -> int:
                 "tags": [t for u, t in tags if u == row["uuid"] and ":" not in t]}
         tags.extend((row["uuid"], autotag.PREFIX + t)
                     for t in tagrules.computed_tags(row, info, directory["folder_path"], rules, auto))
-    db.add_items([r for r, _ in rows], tags)  # the one collective write
+    # files taken from another tab get this tab's details where its database found them
+    found = {r["uuid"] for r, _ in rows if r["uuid"] in taken and (r.get("tmdb_id") or r.get("anilist_id") or r.get("tpdb_id"))}
+    db.add_items([r for r, _ in rows], tags, found)  # the one collective write
     if parts:
         db.group_parts(directory["id"])
     if scrape and "poster" in db.scrape_opts(directory):      # a DVD / Blu-ray scan kept beside the new files

@@ -33,7 +33,7 @@ class SubfolderTests(unittest.TestCase):
         self.d = db.get_directory(self.dir)
 
     def scan(self):
-        with mock.patch.object(watcher, "_index", lambda d, new, t: db.add_items(
+        with mock.patch.object(watcher, "_index", lambda d, new, t, taken=(): db.add_items(
                 [{"uuid": db.file_id(p), "file_path": p, "parent_directory_id": d["id"], "title": Path(p).stem,
                   "media_type": "movie"} for p in new])):
             watcher.scan_directory(self.d)

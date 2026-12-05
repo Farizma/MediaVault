@@ -1,10 +1,19 @@
-## Media Vault 1.4.4
+## Media Vault 1.4.5
 
 **Install or update:** Settings › About & Updates › Download & install (it installs inside Media Vault and reopens),
-or download `MediaVault_v1.4.4_setup.exe` below.
+or download `MediaVault_v1.4.5_setup.exe` below.
 
 **Windows SmartScreen:** this build is not code-signed yet, so Windows may say it "protected your PC".
 Choose *More info* › *Run anyway*. The SHA-256 of the setup file is listed below.
+
+### 1.4.5
+- **A tab inside another tab's folder now gets its videos.** Adding `IRL\JAV` as its own tab used to say it scanned
+  the files but show nothing, because they still belonged to the IRL tab. Now the inner tab takes them over, with their
+  tags, notes and watch history, and fills in their details from its own source. The outer tab leaves that folder alone.
+- **r18.dev understands Javinizer-style names.** Files named by DMM content id (`BIGC00005.mkv`, `h_1292coa00001.mkv`)
+  are matched directly, and a file without a code in its name is matched by its folder's (`BIGC-005 - Riasu Mizutani -
+  .../video.mkv`). A name like `fcz0202d` is no longer guessed at.
+- **Configure:** ticking or unticking a subfolder keeps the list where you were instead of jumping to the top.
 
 ### 1.4.4: JAV details from r18.dev
 - **A new details source: JAV · r18.dev.** Set a folder to it in its Configure window. No account or key is needed.
