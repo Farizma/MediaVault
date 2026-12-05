@@ -1,4 +1,5 @@
-"""Weekly JSON export of titles, tags, notes and history (keeps the newest 8) and restore from one."""
+"""Weekly JSON export of titles, tags, notes and history (keeps the newest 8) and restore from one.
+A backup you name is yours: it is kept however many new ones come (names live in names.json beside them)."""
 import json
 import logging
 import threading
@@ -22,13 +23,69 @@ def run_backup() -> Path:
     out = folder / f"vault-{datetime.now():%Y%m%d-%H%M%S}.json"
     out.write_text(json.dumps(db.export_user_data(), indent=1), encoding="utf-8")
     db.set_setting("last_backup", datetime.now(timezone.utc).isoformat())
-    for old in sorted(folder.glob("vault-*.json"))[:-KEEP]:
+    named = names()
+    for old in [p for p in sorted(folder.glob("vault-*.json")) if p.name not in named][:-KEEP]:
         old.unlink()
     return out
 
 
 def list_backups() -> list[Path]:
     return sorted(backup_dir().glob("vault-*.json"), reverse=True)
+
+
+def _names_file() -> Path:
+    return backup_dir() / "names.json"
+
+
+def names() -> dict:
+    """file name -> the name you gave it."""
+    try:
+        out = json.loads(_names_file().read_text(encoding="utf-8"))
+        return out if isinstance(out, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _own(name: str) -> Path:
+    """A backup in the backups folder by its file name, or ValueError (no paths from outside)."""
+    p = backup_dir() / name
+    if p.parent != backup_dir() or not p.name.startswith("vault-") or p.suffix != ".json" or not p.is_file():
+        raise ValueError(f"no backup called {name}")
+    return p
+
+
+def rename(name: str, label: str) -> None:
+    """Give a backup a name ("Before the big cleanup"); an empty name takes it away (it can be pruned again)."""
+    _own(name)
+    label = " ".join((label or "").split())[:80]
+    all_ = names()
+    if label:
+        all_[name] = label
+    else:
+        all_.pop(name, None)
+    _names_file().write_text(json.dumps(all_, indent=1, ensure_ascii=False), encoding="utf-8")
+
+
+def delete(name: str) -> None:
+    _own(name).unlink()
+    all_ = names()
+    if all_.pop(name, None) is not None:
+        _names_file().write_text(json.dumps(all_, indent=1, ensure_ascii=False), encoding="utf-8")
+
+
+def describe() -> list[dict]:
+    """The backups for Settings: {file, name (yours, or ""), when ("5 Dec 2026, 11:31"), size ("412 KB")}, newest first."""
+    named, out = names(), []
+    for p in list_backups():
+        try:
+            when = datetime.strptime(p.stem[6:], "%Y%m%d-%H%M%S")
+            label = f"{when.day} {when:%b %Y, %H:%M}"
+        except ValueError:
+            label = p.stem
+        kb = p.stat().st_size / 1024
+        out.append({"file": p.name, "name": named.get(p.name, ""), "when": label,
+                    "size": f"{kb / 1024:.1f} MB" if kb >= 1024 else f"{max(1, round(kb))} KB"})
+    return out
 
 
 def restore_backup(path) -> dict:

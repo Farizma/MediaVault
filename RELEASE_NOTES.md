@@ -1,10 +1,17 @@
-## Media Vault 1.5.1
+## Media Vault 1.5.2
 
 **Install or update:** Settings › About & Updates › Download & install (it installs inside Media Vault and reopens),
-or download `MediaVault_v1.5.1_setup.exe` below.
+or download `MediaVault_v1.5.2_setup.exe` below.
 
 **Windows SmartScreen:** this build is not code-signed yet, so Windows may say it "protected your PC".
 Choose *More info* › *Run anyway*. The SHA-256 of the setup file is listed below.
+
+### 1.5.2
+- **One What's new button.** Release notes is folded into it: with an update waiting it shows what the update brings,
+  otherwise what your version brought, with a link to the release page.
+- **Backups can be renamed and deleted.** Name a backup ("Before the big cleanup") to keep it for good: only unnamed
+  ones make way for new ones. Delete asks once more before it removes a backup. Every backup is listed now, with its
+  date and size.
 
 ### 1.5.1
 - **Fewer, better automatic tags.** Folders that sort by date (2017, 1 Jan, 2017-03, March 2017), folders named by a

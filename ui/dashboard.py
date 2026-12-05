@@ -2363,6 +2363,12 @@ class Dashboard(QObject):
         import version
         self._whats_new("preview", version.VERSION, "")
 
+    @Slot()
+    def currentNotes(self):
+        """What's new for the version you have (no update waiting): its own release notes."""
+        import version
+        self._whats_new("current", "", version.VERSION, only=True)
+
     def whats_new_after_update(self):
         """Called at start: the first start on a newer version shows what changed since the last one.
         A first install shows nothing (the tour does that); the version is remembered either way."""
@@ -3525,7 +3531,26 @@ class Dashboard(QObject):
 
     @Slot(result="QVariantList")
     def backups(self):
-        return [p.name for p in backup_manager.list_backups()]
+        return backup_manager.describe()
+
+    @Slot(str, str, result=bool)
+    def renameBackup(self, name: str, label: str) -> bool:
+        try:
+            backup_manager.rename(name, label)
+            return True
+        except (OSError, ValueError) as e:
+            self.toast.emit(f"Could not rename: {e}")
+            return False
+
+    @Slot(str, result=bool)
+    def deleteBackup(self, name: str) -> bool:
+        try:
+            backup_manager.delete(name)
+            self.toast.emit("Backup deleted")
+            return True
+        except (OSError, ValueError) as e:
+            self.toast.emit(f"Could not delete: {e}")
+            return False
 
     @Slot()
     def backupNow(self):

@@ -16,6 +16,7 @@ Sheet {
     title: preview ? "What’s new in v" + (info.version || "") : "What’s New in v" + (info.version || "")
     sub: preview ? (versions.length > 1 ? "Everything since your version, " + info.since + ": " + versions.length + " updates."
                                         : "Here is what the update brings.")
+                 : info.mode === "current" ? "The version you have. Release page has every version\u2019s notes."
                  : (versions.length > 1 ? "Media Vault was updated from " + info.since + ". Here is everything that changed."
                                         : "Media Vault was updated. Here is what changed.")
 

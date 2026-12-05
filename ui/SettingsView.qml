@@ -1633,9 +1633,13 @@ Item {
                                         Behavior on width { NumberAnimation { duration: 150 * Theme.motion } } }
                                 }
                             }
-                            GlassButton { id: previewBtn; small: true; visible: root.appRow.status === "update" && root.downloading < 0
-                                label: "What\u2019s new"; tip: "See what version " + root.appRow.latest + " brings before installing"
-                                onClicked: { root.whatsNewFrom = previewBtn; Backend.previewUpdate() } }
+                            // one button for the notes: what an update brings, or what your version brought
+                            GlassButton { id: previewBtn; small: true; visible: root.downloading < 0
+                                label: "What\u2019s new"
+                                tip: root.appRow.status === "update" ? "See what version " + root.appRow.latest + " brings before installing"
+                                                                     : "What changed in the version you have, with a link to every release"
+                                onClicked: { root.whatsNewFrom = previewBtn
+                                    if (root.appRow.status === "update") Backend.previewUpdate(); else Backend.currentNotes() } }
                             GlassButton { small: true; visible: root.appRow.status === "update" && root.downloading < 0
                                 primary: true; label: root.appInfo.installed ? "Download & install" : "Get it on GitHub"
                                 onClicked: root.appInfo.installed ? Backend.installAppUpdate(root.appRow.setup || "", root.appRow.setup ? root.appRow.setup.split("/").pop() : "")
@@ -1655,7 +1659,6 @@ Item {
                                 }
                                 Timer { id: appBackReset; interval: 4000; onTriggered: appBack.asking = false }
                             }
-                            GlassButton { small: true; label: "Release notes"; onClicked: Backend.openLink(root.appRow.page || root.appInfo.page) }
                         }
                     }
 
@@ -1740,17 +1743,63 @@ Item {
                         GlassButton { small: true; label: "Export portable backup\u2026"; glyph: "\u2191"; onClicked: Backend.exportPortable() }
                         GlassButton { small: true; label: "Restore portable backup\u2026"; glyph: "\u2193"; onClicked: Backend.importPortable() }
                     }
-                    Caption { text: "RECENT BACKUPS" }
+                    Caption { text: "BACKUPS" }
+                    Text { Layout.fillWidth: true; wrapMode: Text.Wrap; color: Theme.faint; font.pixelSize: 12
+                        text: "The newest 8 are kept. Name one to keep it for good." }
                     Repeater {
-                        model: root.backups.slice(0, 5)
+                        model: root.backups
                         Rectangle {
+                            id: bk
                             Layout.fillWidth: true
-                            implicitHeight: 48
-                            radius: 10; color: Theme.slate; border.color: Theme.line
+                            implicitHeight: 56
+                            radius: 10; color: Theme.slate; border.color: editing ? Theme.blue : Theme.line
+                            property bool editing: false
+                            property bool asking: false              // Delete takes two clicks
+                            function save() { if (Backend.renameBackup(modelData.file, nameEdit.text)) root.backups = Backend.backups(); editing = false }
                             RowLayout {
                                 anchors { fill: parent; leftMargin: 14; rightMargin: 8 }
-                                Text { text: modelData; color: Theme.text; font.family: Theme.mono; font.pixelSize: 11; Layout.fillWidth: true; elide: Text.ElideMiddle }
-                                GlassButton { small: true; label: "Restore"; onClicked: Backend.restoreBackup(modelData) }
+                                spacing: 8
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 2
+                                    visible: !bk.editing
+                                    Row {
+                                        id: nameRow
+                                        Layout.fillWidth: true
+                                        spacing: 6
+                                        Text { text: modelData.name || modelData.when; color: Theme.text; font.pixelSize: 13; font.weight: Font.DemiBold
+                                            width: Math.min(implicitWidth, nameRow.width - 50); elide: Text.ElideRight }
+                                        Rectangle { visible: modelData.name !== ""; width: keptText.implicitWidth + 10; height: 16; radius: 4
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            color: "transparent"; border.color: Theme.green
+                                            Text { id: keptText; anchors.centerIn: parent; text: "KEPT"; color: Theme.green; font.family: Theme.mono; font.pixelSize: 8; font.weight: Font.Bold } }
+                                    }
+                                    Text { text: (modelData.name ? modelData.when + "  \u00B7  " : "") + modelData.size; color: Theme.faint; font.pixelSize: 11 }
+                                }
+                                Field {
+                                    id: nameEdit
+                                    visible: bk.editing
+                                    Layout.fillWidth: true
+                                    placeholderText: "A name, like Before the cleanup (empty: no name)"
+                                    onAccepted: bk.save()
+                                    Keys.onEscapePressed: bk.editing = false
+                                }
+                                Row {                      // a Row: hidden buttons take no room
+                                    spacing: 8
+                                    GlassButton { small: true; visible: bk.editing; primary: true; label: "Save"; onClicked: bk.save() }
+                                    GlassButton { small: true; visible: bk.editing; label: "Cancel"; onClicked: bk.editing = false }
+                                    GlassButton { small: true; visible: !bk.editing; label: "Rename"
+                                        onClicked: { nameEdit.text = modelData.name; bk.editing = true; nameEdit.forceActiveFocus(); nameEdit.selectAll() } }
+                                    GlassButton { small: true; visible: !bk.editing; label: "Restore"; onClicked: Backend.restoreBackup(modelData.file) }
+                                    GlassButton { small: true; visible: !bk.editing; label: bk.asking ? "Delete it?" : "Delete"; glyphColor: Theme.red
+                                        tip: "Delete this backup from disk"
+                                        onClicked: {
+                                            if (!bk.asking) { bk.asking = true; askReset.restart(); return }
+                                            bk.asking = false
+                                            if (Backend.deleteBackup(modelData.file)) root.backups = Backend.backups()
+                                        }
+                                        Timer { id: askReset; interval: 4000; onTriggered: bk.asking = false } }
+                                }
                             }
                         }
                     }

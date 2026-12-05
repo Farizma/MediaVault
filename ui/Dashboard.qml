@@ -1367,7 +1367,7 @@ Item {
     Connections {
         target: Backend
         function onWhatsNew(d) {
-            if (d.mode === "preview") { whatsNew.show(d, settings.whatsNewFrom); return }
+            if (d.mode === "preview" || d.mode === "current") { whatsNew.show(d, settings.whatsNewFrom); return }
             if ((d.versions || []).length === 0) return       // offline or no notes: nothing to say after an update
             dash.whatsNewWaiting = d
             if (!tour.visible) whatsNewDelay.restart()
