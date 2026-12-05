@@ -21,8 +21,18 @@ Item {
     function open(source) {
         if (source) { var p = source.mapToItem(root, 0, 0); from = Qt.rect(p.x, p.y, source.width, source.height) }
         else from = Qt.rect(width / 2, height / 2, 0, 0)
+        toTop(panel)                    // a window opens at its top, not where it was scrolled to last time
         shown = 1
         panel.forceActiveFocus()
+    }
+    // every scroll area inside (the window's own, and lists in it) back to its start
+    function toTop(item) {
+        for (var i = 0; i < item.children.length; i++) {
+            var c = item.children[i]
+            if (c.flickableDirection !== undefined)      // Flickable, ListView, GridView
+                c.contentY = c.originY
+            toTop(c)
+        }
     }
     function close() { if (shown > 0) { shown = 0; closed() } }
     readonly property bool isOpen: shown > 0.001

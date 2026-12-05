@@ -110,3 +110,17 @@ class JavinizerNameTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class WindowsOpenAtTheTopTests(unittest.TestCase):
+    """1.4.6: a window (and View More, for each title) opens at its top; only Configure's subfolder list keeps its
+    place, and only while you tick and untick."""
+
+    def test_sources(self):
+        sheet = (ROOT / "ui" / "Sheet.qml").read_text(encoding="utf-8")
+        self.assertIn("toTop(panel)", sheet)
+        self.assertIn("c.contentY = c.originY", sheet)
+        detail = (ROOT / "ui" / "DetailView.qml").read_text(encoding="utf-8")
+        self.assertEqual(detail.count("flick.contentY = 0"), 3)            # open, next film, back to the set
+        cfg = (ROOT / "ui" / "FolderConfig.qml").read_text(encoding="utf-8")
+        self.assertIn("var y = root.subs.length ? subList.contentY : 0", cfg)

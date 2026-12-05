@@ -7,6 +7,9 @@ or download `MediaVault_v1.4.6_setup.exe` below.
 Choose *More info* › *Run anyway*. The SHA-256 of the setup file is listed below.
 
 ### 1.4.6
+- **Windows open at their top.** View More (for each title, and each film of a box set), Configure, Settings and the
+  other windows no longer open scrolled to wherever they were left. Configure's subfolder list still keeps its place
+  while you tick and untick.
 - **Descriptions from .nfo files.** A `.nfo` beside a video (`<video name>.nfo`, or `movie.nfo` in its folder; the
   Kodi / Jellyfin / Javinizer format) is read when the folder is scanned or with Fetch missing. Its description wins over
   the scraped one, it fills whatever the online source left empty, and a file no source knows (an FC2 video, say) takes

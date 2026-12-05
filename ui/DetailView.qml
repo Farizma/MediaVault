@@ -112,6 +112,7 @@ Item {
         box.zoom = 1
         box.yaw = startYaw                   // front-on (poster) or side-on (spine): looks exactly like what it came from
         visible = true
+        flick.contentY = 0                   // each title opens at its top, not where the last one was scrolled to
         forceActiveFocus()
         flyOut.stop()
         flyIn.restart()
@@ -293,6 +294,7 @@ Item {
     }
     function finishTurn() {
         slide = turnTarget
+        flick.contentY = 0                   // another film of the set: from its top
         if (count === 2) twoSide = -turnDir      // the film that left is now on that side
         box.yaw = -20 * turnDir                  // where the incoming film landed: facing you, turned a little
         turnP = 0
@@ -316,7 +318,7 @@ Item {
         NumberAnimation { target: root; property: "spread"; to: 0; duration: 170 * Theme.motion; easing.type: Easing.InCubic }
         NumberAnimation { id: packYaw; target: box; property: "yaw"; duration: 170 * Theme.motion; easing.type: Easing.InCubic }
         onFinished: {
-            if (turnHome) { root.slide = 0; box.yaw = -90 }   // swapped while edge-on: the set's own box flies home
+            if (turnHome) { root.slide = 0; flick.contentY = 0; box.yaw = -90 }   // swapped while edge-on: the set's own box flies home
             root.flyHome()
         }
     }
