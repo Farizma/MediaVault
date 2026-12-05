@@ -10,6 +10,22 @@ Choose *More info* › *Run anyway*. The SHA-256 of the setup file is listed bel
 - **No more subtab row of single films.** A tab whose subfolders each hold one video (a folder per film, like
   Movies/Avatar (2026)/) no longer shows a row with one subtab per film. Subfolders that group videos (English,
   Japanese; series; artists) keep their subtabs.
+- **One actor, one page.** Sites give the same actress different ids (r18.dev, TMDB, one you added), so her page
+  and the titles count missed some of her films. Now every id under the same name (any case or word order) counts
+  as one person: the right number of titles, everywhere.
+- **Fix actor.** On an actor's page, *Fix* searches TMDB, AniList and ThePornDB at once (plus the ids they already
+  have in your vault) and you pick who they are. Every title of theirs is linked to that person for good, also when
+  titles are scraped again later, and their details and photo come from the site you picked.
+- **Add actor searches every site too.** As you type a name, matches from TMDB, AniList and ThePornDB appear under
+  your own library's, with their photo. Picking one adds them with that site's details.
+- **Gallery images and cast faces show they can be clicked.** On hover a picture leans in with a *View* mark, and a
+  face lifts with its ring lit.
+- **Fix Scraped Data reads in full on hover.** A long title glides sideways like the cards do, and a long synopsis
+  scrolls down through the rest at reading speed, then returns. With reduce motion on, a tooltip shows it whole.
+- **Fix Scraped Data: the picked results have their own band** above Cancel and Next, wrapping onto more lines, so
+  they no longer run under the buttons.
+- **Fixed: IMDb years read "04 J".** OMDb gives dates as "04 Jun 2004"; they are now read as dates (titles already
+  saved that way are corrected).
 - **The Box sets pill is kept per tab.** Turning box sets off in one tab leaves the others as they were, and each tab
   remembers its choice. Settings › Library › Box sets is the default for tabs you have not changed.
 

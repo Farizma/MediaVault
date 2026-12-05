@@ -560,15 +560,16 @@ Item {
                                             Text { anchors.centerIn: parent; visible: !tile.v.disc; text: "None"; color: Theme.faint; font.pixelSize: 11 }
                                         }
                                         // text
-                                        Text {
+                                        // hover shows all of it: a title glides sideways, a synopsis scrolls down
+                                        HoverText {
                                             visible: fieldRow.kind === "text" || fieldRow.kind === "long"
                                             anchors { fill: parent; bottomMargin: tile.canTranslate ? 18 : 0 }
                                             text: tile.english !== "" ? tile.english : (tile.v[fieldRow.f] || (tile.mine ? "(none)" : "")) + ""
                                             color: tile.mine && !tile.v[fieldRow.f] ? Theme.faint : Theme.text
-                                            font.pixelSize: fieldRow.f === "title" ? 14 : 12
-                                            font.weight: fieldRow.f === "title" ? Font.DemiBold : Font.Normal
-                                            wrapMode: Text.Wrap; elide: Text.ElideRight
-                                            maximumLineCount: fieldRow.kind === "long" ? 6 : tile.canTranslate ? 1 : 2    // room for Translate
+                                            pixelSize: fieldRow.f === "title" ? 14 : 12
+                                            weight: fieldRow.f === "title" ? Font.DemiBold : Font.Normal
+                                            lines: fieldRow.kind === "long" ? 6 : 1
+                                            active: tileArea.containsMouse
                                         }
                                         // poster / banner
                                         Rectangle {
@@ -631,13 +632,18 @@ Item {
         Item {
             id: foot
             anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
-            height: 72
+            // step 1 with picks: the chips get their own band (they wrap), the buttons a row of their own under it
+            readonly property bool chips: root.step === "search" && root.picks.length > 0
+            height: chips ? pickFlow.height + 28 + 56 : 72
+            Behavior on height { NumberAnimation { duration: 200 * Theme.motion; easing.type: Easing.OutCubic } }
             Rectangle { width: parent.width; height: 1; color: Theme.line }
-            Row {       // step 1: the picks so far, as small chips (click one to drop it)
+            Flow {      // step 1: the picks so far, as small chips (click one to drop it)
+                id: pickFlow
                 visible: root.step === "search"
-                anchors { left: parent.left; leftMargin: 24; verticalCenter: parent.verticalCenter }
+                anchors { left: parent.left; right: parent.right; leftMargin: 24; rightMargin: 24 }
+                y: foot.chips ? 14 : (foot.height - height) / 2
                 spacing: 6
-                Text { anchors.verticalCenter: parent.verticalCenter; text: root.picks.length === 0 ? "Nothing picked yet" : root.picks.length + " picked:"
+                Text { height: 30; verticalAlignment: Text.AlignVCenter; text: root.picks.length === 0 ? "Nothing picked yet" : root.picks.length + " picked:"
                     color: Theme.faint; font.pixelSize: 12 }
                 Repeater {
                     model: root.picks
@@ -645,16 +651,17 @@ Item {
                         onClicked: root.toggle(modelData) }
                 }
             }
-            Spinner { id: applySpin; anchors { left: parent.left; leftMargin: 24; verticalCenter: parent.verticalCenter }
+            Item { id: btnBand; anchors { left: parent.left; right: parent.right; bottom: parent.bottom } height: 72 - (foot.chips ? 16 : 0) }
+            Spinner { id: applySpin; anchors { left: parent.left; leftMargin: 24; verticalCenter: btnBand.verticalCenter }
                 size: 14; color: Theme.blue; running: root.phase === "applying" }
             Text {
                 visible: root.step === "choose"
-                anchors { left: applySpin.running ? applySpin.right : parent.left; leftMargin: applySpin.running ? 10 : 24; verticalCenter: parent.verticalCenter }
+                anchors { left: applySpin.running ? applySpin.right : parent.left; leftMargin: applySpin.running ? 10 : 24; verticalCenter: btnBand.verticalCenter }
                 text: root.phase === "applying" ? "Applying\u2026" : "Only the fields you choose change. A file you upload becomes your own art; tags and notes always stay."
                 color: Theme.faint; font.pixelSize: 12
             }
             Row {
-                anchors { right: parent.right; rightMargin: 24; verticalCenter: parent.verticalCenter }
+                anchors { right: parent.right; rightMargin: 24; verticalCenter: btnBand.verticalCenter }
                 spacing: 8
                 GlassButton { small: true; label: root.step === "search" ? "Cancel" : "Back"
                     onClicked: if (root.step === "search") root.close(); else { root.step = "search"; root.phase = "" } }

@@ -212,3 +212,74 @@ def fetch(pid: int, name: str) -> dict:
             log.warning("actor photo failed for %s", name, exc_info=True)
     db.set_person_info(pid, json.dumps(info))
     return {**info, "fetched": datetime.now(timezone.utc).isoformat()}
+
+
+LABEL = {"tmdb": "TMDB", "anilist": "AniList", "tpdb": "ThePornDB", "r18": "r18.dev", "custom": "Added by you"}
+
+_STAFF_SEARCH = """query ($q: String) { Page(perPage: 6) { staff(search: $q) {
+  id name { full native } image { large } primaryOccupations dateOfBirth { year month day } } } }"""
+
+
+def _search_tmdb(name: str) -> list[dict]:
+    key = scraper.api_keys().get("tmdb")
+    if not key:
+        return []
+    out = []
+    for p in (scraper._tmdb_json("search/person", key, query=name).get("results") or [])[:8]:
+        known = ", ".join(k.get("title") or k.get("name") or "" for k in (p.get("known_for") or [])[:3])
+        out.append({"pid": int(p["id"]), "name": p.get("name") or "", "source": "tmdb",
+                    "photo": f"{scraper.IMG}w185{p['profile_path']}" if p.get("profile_path") else "",
+                    "detail": " · ".join(x for x in (p.get("known_for_department") or "", known) if x)})
+    return out
+
+
+def _search_anilist(name: str) -> list[dict]:
+    out = []
+    for s in ((anilist._post(_STAFF_SEARCH, {"q": name}) or {}).get("Page") or {}).get("staff") or []:
+        nm = s.get("name") or {}
+        born = _fuzzy(s.get("dateOfBirth"))
+        out.append({"pid": anilist.PERSON_OFFSET + int(s["id"]), "name": nm.get("full") or "", "source": "anilist",
+                    "photo": (s.get("image") or {}).get("large") or "",
+                    "detail": " · ".join(x for x in (nm.get("native") or "", ", ".join(s.get("primaryOccupations") or []),
+                                                          f"born {born}" if born else "") if x)})
+    return out
+
+
+def _search_tpdb(name: str) -> list[dict]:
+    key = scraper.api_keys().get("tpdb")
+    if not key:
+        return []
+    out = []
+    for p in ((tpdb._get("/performers?" + urllib.parse.urlencode({"q": name}), key) or {}).get("data") or [])[:8]:
+        x = p.get("extras") or {}
+        out.append({"pid": tpdb._person_id(p), "name": p.get("name") or "", "source": "tpdb",
+                    "photo": tpdb._url(p.get("face")) or tpdb._url(p.get("image")) or "",
+                    "detail": " · ".join(v for v in (x.get("nationality") or "", f"born {x['birthday']}" if x.get("birthday") else "",
+                                                          ", ".join((p.get("aliases") or [])[:2])) if v)})
+    return out
+
+
+SEARCH = {"tmdb": _search_tmdb, "anilist": _search_anilist, "tpdb": _search_tpdb}
+
+
+def search_all(name: str) -> dict:
+    """The same name on every site at once: {"results": [...], "errors": ["ThePornDB: ..."]}. A site without a key
+    is skipped. r18.dev has no actress search: her r18.dev entries come from your own titles (see Backend)."""
+    from concurrent.futures import ThreadPoolExecutor
+    name = " ".join((name or "").split())
+    if not name:
+        return {"results": [], "errors": []}
+    results, errors = [], []
+    with ThreadPoolExecutor(len(SEARCH)) as pool:
+        jobs = {src: pool.submit(fn, name) for src, fn in SEARCH.items()}
+        for src, job in jobs.items():
+            try:
+                results += job.result(timeout=30)
+            except Exception as e:
+                log.warning("actor search on %s failed: %s", src, e)
+                errors.append(f"{LABEL[src]}: {e}")
+    key = db.name_key(name)
+    results.sort(key=lambda r: db.name_key(r["name"]) != key)     # exact names first, each site's order kept
+    for r in results:
+        r["label"] = LABEL[r["source"]]
+    return {"results": [r for r in results if r["name"]], "errors": errors}

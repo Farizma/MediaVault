@@ -113,6 +113,10 @@ CREATE TABLE IF NOT EXISTS cast_members (
     role TEXT,
     PRIMARY KEY (owner, ord)
 );
+CREATE TABLE IF NOT EXISTS person_alias (     -- an actor linked to another id (Fix actor): from_id now means to_id
+    from_id INTEGER PRIMARY KEY,
+    to_id INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS person_info (      -- actor pages: what their site says (JSON), fetched once a month
     person_id INTEGER PRIMARY KEY,
     data TEXT NOT NULL,
@@ -254,6 +258,14 @@ def init_db() -> None:
                       ("alt_titles", "TEXT"), ("tpdb_id", "TEXT"), ("episode_title", "TEXT"), ("episode_synopsis", "TEXT"), ("score_source", "TEXT")):
         if col not in cols:
             c.execute(f"ALTER TABLE media_items ADD COLUMN {col} {kind}")
+    # OMDb dates saved as written ("04 Jun 2004") before 1.4.10: ISO, so the year reads right
+    from datetime import datetime
+    for uid, d in c.execute("SELECT uuid, release_date FROM media_items WHERE release_date GLOB "
+                            "'[0-9][0-9] [A-Z][a-z][a-z] [0-9][0-9][0-9][0-9]'").fetchall():
+        try:
+            c.execute("UPDATE media_items SET release_date=? WHERE uuid=?", (datetime.strptime(d, "%d %b %Y").date().isoformat(), uid))
+        except ValueError:
+            pass
     # box set lookups (after the column exists in a database from an older version)
     c.execute("CREATE INDEX IF NOT EXISTS idx_media_collection ON media_items(collection_id)")
     c.commit()
@@ -750,12 +762,67 @@ def remove_from_set(uids) -> None:
         c.executemany("UPDATE media_items SET collection_id=NULL, collection_name=NULL WHERE uuid=?", [(u,) for u in uids])
 
 
+def name_key(name: str) -> str:
+    """One person's name however it is written: case and word order apart (Saika Kawakita = KAWAKITA Saika)."""
+    return " ".join(sorted((name or "").casefold().split()))
+
+
+def canonical(pid):
+    """The id an actor was linked to (Fix actor), else the id itself."""
+    for _ in range(5):
+        r = conn().execute("SELECT to_id FROM person_alias WHERE from_id=?", (pid,)).fetchone() if pid is not None else None
+        if not r or r[0] == pid:
+            break
+        pid = r[0]
+    return pid
+
+
+def _linked_names() -> dict:
+    """name key -> the id its actor was linked to, for cast lists scraped again later under another id."""
+    return {name_key(n): t for n, t in conn().execute(
+        "SELECT cm.name, a.to_id FROM person_alias a JOIN cast_members cm ON cm.person_id = a.to_id GROUP BY a.to_id, cm.name")}
+
+
 def set_cast(owner: str, people: list[dict]) -> None:
-    """people: [{"id", "name", "role"}] in billing order (replaces what was there)."""
+    """people: [{"id", "name", "role"}] in billing order (replaces what was there). Someone you linked (Fix actor)
+    keeps the id you chose, whatever id this source gives them."""
+    linked = _linked_names()
+    rows = [(owner, i, linked.get(name_key(p["name"])) or canonical(p.get("id")), p["name"], p.get("role") or "")
+            for i, p in enumerate(people) if p.get("name")]
     with _tx() as c:
         c.execute("DELETE FROM cast_members WHERE owner=?", (owner,))
-        c.executemany("INSERT INTO cast_members (owner, ord, person_id, name, role) VALUES (?,?,?,?,?)",
-                      [(owner, i, p.get("id"), p["name"], p.get("role") or "") for i, p in enumerate(people) if p.get("name")])
+        c.executemany("INSERT INTO cast_members (owner, ord, person_id, name, role) VALUES (?,?,?,?,?)", rows)
+
+
+def same_person(pid: int, name: str) -> set:
+    """Every id the same actor has in your cast lists: this one, the ones linked to it, and any under the same
+    name (sources give one actress several ids: r18.dev, TMDB, one you added)."""
+    key, ids = name_key(name), {pid}
+    for n, p in conn().execute("SELECT DISTINCT name, person_id FROM cast_members WHERE person_id IS NOT NULL"):
+        if name_key(n) == key:
+            ids.add(p)
+    ids |= {r[0] for r in conn().execute("SELECT from_id FROM person_alias WHERE to_id=?", (pid,))}
+    return ids
+
+
+def merge_people(to_pid: int, name: str, from_ids) -> int:
+    """Fix actor: every id in from_ids (and cast entries of the same name without one) becomes to_pid, named name.
+    Later scrapes keep it (person_alias). Returns cast entries changed."""
+    key, n = name_key(name), 0
+    olds = [f for f in set(from_ids) if f is not None and f != to_pid]
+    with _tx() as c:
+        for f in olds:
+            c.execute("INSERT OR REPLACE INTO person_alias (from_id, to_id) VALUES (?,?)", (f, to_pid))
+            c.execute("UPDATE person_alias SET to_id=? WHERE to_id=?", (to_pid, f))
+            n += c.execute("UPDATE cast_members SET person_id=?, name=? WHERE person_id=?", (to_pid, name, f)).rowcount
+            c.execute("DELETE FROM person_info WHERE person_id=?", (f,))
+        c.execute("DELETE FROM person_alias WHERE from_id=?", (to_pid,))
+        for owner, ord_, nm in c.execute("SELECT owner, ord, name FROM cast_members WHERE person_id IS NULL").fetchall():
+            if name_key(nm) == key:
+                n += c.execute("UPDATE cast_members SET person_id=?, name=? WHERE owner=? AND ord=?", (to_pid, name, owner, ord_)).rowcount
+        c.execute("UPDATE cast_members SET name=? WHERE person_id=?", (name, to_pid))
+        c.execute("DELETE FROM person_info WHERE person_id=?", (to_pid,))     # looked up again from the chosen site
+    return n
 
 
 CUSTOM_PERSON_OFFSET = 4_000_000_000      # person ids of actors you added, apart from TMDB, AniList and ThePornDB
@@ -778,11 +845,18 @@ def people(query: str = "", limit: int = 12) -> list[dict]:
     """Actors whose name contains query: everyone in a cast list and the ones you added. [{id, name, titles}],
     most credited first."""
     q = f"%{query.strip()}%"
-    rows = _rows(conn().execute(
+    raw = _rows(conn().execute(
         "SELECT person_id AS id, MAX(name) AS name, COUNT(DISTINCT owner) AS titles FROM cast_members "
-        "WHERE person_id IS NOT NULL AND name LIKE ? GROUP BY person_id ORDER BY titles DESC, name COLLATE NOCASE LIMIT ?",
-        (q, limit)))
-    seen = {r["id"] for r in rows}
+        "WHERE person_id IS NOT NULL AND name LIKE ? GROUP BY person_id ORDER BY titles DESC, name COLLATE NOCASE", (q,)))
+    rows, at = [], {}
+    for r in raw:                      # one actor under several ids (r18.dev, TMDB, yours): one row, titles added up
+        k = name_key(r["name"])
+        if k in at:
+            at[k]["titles"] += r["titles"]
+        elif len(rows) < limit:
+            at[k] = r
+            rows.append(r)
+    seen = {r["id"] for r in raw}
     for r in conn().execute("SELECT id, name FROM custom_people WHERE name LIKE ? ORDER BY name COLLATE NOCASE", (q,)):
         if CUSTOM_PERSON_OFFSET + r["id"] not in seen and len(rows) < limit:
             rows.append({"id": CUSTOM_PERSON_OFFSET + r["id"], "name": r["name"], "titles": 0})
@@ -791,6 +865,7 @@ def people(query: str = "", limit: int = 12) -> list[dict]:
 
 def add_cast_member(owner: str, person_id: int, name: str, role: str = "") -> bool:
     """Put someone at the end of a title's cast. False when they are in it already."""
+    person_id = canonical(person_id)
     with _tx() as c:
         if c.execute("SELECT 1 FROM cast_members WHERE owner=? AND (person_id=? OR name=? COLLATE NOCASE)",
                      (owner, person_id, name)).fetchone():
@@ -823,14 +898,21 @@ def custom_person(pid: int) -> bool:
     return not names or r["name"].casefold() in names
 
 
-def owners_of(pid: int) -> list[str]:
-    """Where someone is in a cast: film uuids and 'show:<folder>' series, in the order they were added."""
-    return [r[0] for r in conn().execute("SELECT owner FROM cast_members WHERE person_id=? GROUP BY owner ORDER BY MIN(rowid)", (pid,))]
+def owners_of(pid) -> list[str]:
+    """Where someone is in a cast (one id, or a set of the same actor's ids): film uuids and 'show:<folder>'."""
+    ids = list(pid) if isinstance(pid, (set, list, tuple)) else [pid]
+    marks = ",".join("?" * len(ids))
+    return [r[0] for r in conn().execute(f"SELECT owner FROM cast_members WHERE person_id IN ({marks}) GROUP BY owner ORDER BY MIN(rowid)", ids)]
 
 
-def roles_of(pid: int) -> dict:
-    """owner -> the part they play there."""
-    return {r["owner"]: r["role"] or "" for r in conn().execute("SELECT owner, role FROM cast_members WHERE person_id=?", (pid,))}
+def roles_of(pid) -> dict:
+    """owner -> the part they play there (one id, or a set of the same actor's ids)."""
+    ids = list(pid) if isinstance(pid, (set, list, tuple)) else [pid]
+    marks = ",".join("?" * len(ids))
+    out = {}
+    for r in conn().execute(f"SELECT owner, role FROM cast_members WHERE person_id IN ({marks})", ids):
+        out[r["owner"]] = out.get(r["owner"]) or r["role"] or ""
+    return out
 
 
 def person_info(pid: int) -> dict | None:

@@ -476,6 +476,18 @@ def _omdb(kind: str, p: Parsed, key: str) -> dict | None:
     return _omdb_shape(r)
 
 
+def _omdb_date(r: dict) -> str | None:
+    """OMDb writes "04 Jun 2004" (and a Year of "2004" or "2004–2008"): an ISO date like the other sources."""
+    from datetime import datetime
+    released = (r.get("Released") or "").strip()
+    try:
+        return datetime.strptime(released, "%d %b %Y").date().isoformat()
+    except ValueError:
+        pass
+    m = re.match(r"\d{4}", (r.get("Year") or "").strip())
+    return m[0] if m else None
+
+
 @_plain
 def _omdb_shape(r: dict) -> dict:
     poster = r.get("Poster")
@@ -485,7 +497,7 @@ def _omdb_shape(r: dict) -> dict:
         imdb = None
     rated = (r.get("Rated") or "").strip()
     return {"certification": rated if rated and rated not in ("N/A", "Not Rated", "Unrated") else None,
-            "original_title": None, "romaji_title": None, "score": imdb, "title": r.get("Title"), "release_date": r.get("Released") if r.get("Released") != "N/A" else r.get("Year"),
+            "original_title": None, "romaji_title": None, "score": imdb, "title": r.get("Title"), "release_date": _omdb_date(r),
             "synopsis": r.get("Plot") if r.get("Plot") != "N/A" else None,
             "poster_url": poster if poster and poster != "N/A" else None,
             "genres": [g.strip() for g in (r.get("Genre") or "").split(",") if g.strip() and g != "N/A"],

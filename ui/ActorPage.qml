@@ -21,10 +21,32 @@ Sheet {
     property string photo: ""
     property bool loading: false
     property bool bioOpen: false
+    // Fix actor: the same name on every site, and the ids they already have here; pick the right person
+    property bool fixing: false
+    property bool searching: false
+    property var found: []
+    property var searchErrors: []
+    property string token: ""
+    function startFix() {
+        fixing = true
+        fixField.text = page.name
+        search()
+    }
+    function search() {
+        token = String(Date.now()); searching = true; found = []; searchErrors = []
+        Backend.actorSearch(token, fixField.text, page.id)
+    }
+    function pickFix(r) {
+        page = Backend.linkActor(page.id, page.name, r.pid, r.name, r.local ? "" : (r.photo || ""))
+        photo = page.photo || ""
+        fixing = false
+        loading = page.source !== "custom"
+    }
     signal openTitle(string key)
     component Caption: Text { color: Theme.faint; font.family: Theme.mono; font.pixelSize: 11; font.letterSpacing: 0.8 }
 
     function show(id, name, source) {
+        fixing = false
         page = Backend.actorPage(id, name)
         photo = page.photo || ""
         bioOpen = false
@@ -35,6 +57,12 @@ Sheet {
     }
     Connections {
         target: Backend
+        function onActorSearchReady(token, out) {
+            if (token !== root.token) return
+            root.searching = false
+            root.found = out.results || []
+            root.searchErrors = out.errors || []
+        }
         function onActorReady(id, data) {
             if (id !== root.page.id) return
             root.loading = false
@@ -94,10 +122,72 @@ Sheet {
                 spacing: 8
                 GlassButton { Layout.fillWidth: true; small: true; label: "Change photo"
                     tip: "Your own picture of them, on every title they are in"
-                    onClicked: { var u = Backend.setActorPhoto(root.page.name); if (u !== "") root.page = Object.assign({}, root.page, { face: u }) } }
+                    onClicked: { var u = Backend.setActorPhotoFor(root.page.id, root.page.name); if (u !== "") root.page = Object.assign({}, root.page, { face: u }) } }
+                GlassButton { small: true; label: "Fix"; tip: "Wrong person, or details missing? Search every site and pick the right one"
+                    active: root.fixing; onClicked: root.fixing ? root.fixing = false : root.startFix() }
                 GlassButton { small: true; label: "↻"; tip: "Look up their details again"
                     visible: root.page.source !== "custom"
                     onClicked: { root.loading = true; Backend.loadActor(root.page.id, root.page.name, true) } }
+            }
+        }
+
+        // ---- Fix actor: search every site, pick who they are (in place of the details while open)
+        ColumnLayout {
+            Layout.fillWidth: true
+            Layout.alignment: Qt.AlignTop
+            visible: root.fixing
+            spacing: 10
+            Text { text: "Who is this?"; color: Theme.text; font.pixelSize: 15; font.weight: Font.Bold }
+            Text { Layout.fillWidth: true; wrapMode: Text.Wrap; color: Theme.faint; font.pixelSize: 12
+                text: "Pick the right person. Every title they are in here is linked to them, also after later scrapes, and their details come from that site." }
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+                Field { id: fixField; Layout.fillWidth: true; placeholderText: "Name"; onAccepted: root.search() }
+                GlassButton { small: true; label: "Search"; onClicked: root.search() }
+            }
+            Text { visible: root.searching; text: "Searching TMDB, AniList and ThePornDB…"; color: Theme.faint; font.pixelSize: 12 }
+            Text { Layout.fillWidth: true; visible: !root.searching && root.searchErrors.length > 0; wrapMode: Text.Wrap
+                text: root.searchErrors.join("\n"); color: Theme.amber; font.pixelSize: 11 }
+            Text { visible: !root.searching && root.found.length === 0 && root.token !== ""; text: "Nobody found. Try another spelling."
+                color: Theme.faint; font.pixelSize: 12 }
+            Repeater {
+                model: root.found
+                Rectangle {
+                    Layout.fillWidth: true
+                    implicitHeight: 64
+                    radius: 12
+                    color: hitHover.hovered ? Theme.fillHover : Theme.fill
+                    border.color: hitHover.hovered ? Theme.blue : Theme.line
+                    scale: hitTap.pressed ? 0.98 : 1
+                    Behavior on scale { NumberAnimation { duration: 120 * Theme.motion; easing.type: Easing.OutCubic } }
+                    Behavior on border.color { ColorAnimation { duration: 140 * Theme.motion } }
+                    Rectangle {
+                        id: hitFace
+                        x: 10; anchors.verticalCenter: parent.verticalCenter
+                        width: 44; height: 44; radius: 22; color: Theme.slate; clip: true
+                        Image { anchors.fill: parent; source: modelData.photo; fillMode: Image.PreserveAspectCrop; asynchronous: true
+                            sourceSize: Qt.size(88, 88); visible: modelData.photo !== ""; verticalAlignment: Image.AlignTop }
+                        Text { anchors.centerIn: parent; visible: modelData.photo === ""; color: "#99FFFFFF"; font.pixelSize: 14; font.weight: Font.Bold
+                            text: modelData.name.split(" ").filter(function(w) { return w.length }).slice(0, 2).map(function(w) { return w[0] }).join("") }
+                    }
+                    Column {
+                        anchors { left: hitFace.right; leftMargin: 12; right: srcTag.left; rightMargin: 10; verticalCenter: parent.verticalCenter }
+                        spacing: 3
+                        Text { width: parent.width; text: modelData.name; color: Theme.text; font.pixelSize: 13; font.weight: Font.DemiBold; elide: Text.ElideRight }
+                        Text { width: parent.width; text: modelData.detail || ""; color: Theme.faint; font.pixelSize: 11; elide: Text.ElideRight }
+                    }
+                    Rectangle {
+                        id: srcTag
+                        anchors { right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter }
+                        width: srcText.implicitWidth + 12; height: 20; radius: 5
+                        color: "transparent"; border.color: modelData.local ? Theme.green : Theme.line
+                        Text { id: srcText; anchors.centerIn: parent; text: (modelData.local ? "HERE · " : "") + modelData.label.toUpperCase()
+                            color: modelData.local ? Theme.green : Theme.muted; font.family: Theme.mono; font.pixelSize: 9; font.weight: Font.Bold }
+                    }
+                    HoverHandler { id: hitHover; cursorShape: Qt.PointingHandCursor }
+                    TapHandler { id: hitTap; onTapped: root.pickFix(modelData) }
+                }
             }
         }
 
@@ -105,6 +195,7 @@ Sheet {
         ColumnLayout {
             Layout.fillWidth: true
             Layout.alignment: Qt.AlignTop
+            visible: !root.fixing
             spacing: 14
 
             Flow {                                          // in your vault: counts at a glance

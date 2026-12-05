@@ -14,6 +14,17 @@ Sheet {
     property var found: []
     property string photo: ""          // a picture you chose (file:/// URL), or the picked actor's own
     property bool ownPhoto: false      // the photo above is a file you chose just now
+    property var online: []            // the same name on TMDB, AniList and ThePornDB (arrives a moment later)
+    property string token: ""
+    property int chosenPid: 0          // picked from a site: added with that site's id (their page and photo from there)
+    property string chosenName: ""
+    property string chosenPhoto: ""
+    readonly property var rows: found.concat(online)
+    Timer { id: onlineDelay; interval: 450; onTriggered: { root.token = String(Date.now()); Backend.actorSearch(root.token, nameField.text, 0) } }
+    Connections {
+        target: Backend
+        function onActorSearchReady(token, out) { if (token === root.token) root.online = out.results || [] }
+    }
     title: "Add an actor"
     sub: keys.length > 1 ? "To all " + keys.length + " selected titles. Anyone already in a cast is skipped there."
                          : "To this title's cast."
@@ -21,18 +32,22 @@ Sheet {
 
     function begin(k, source) {
         keys = k; nameField.text = ""; roleField.text = ""; photo = ""; ownPhoto = false; found = Backend.people("")
+        online = []; chosenPid = 0; chosenName = ""; chosenPhoto = ""
         open(source)
         nameField.forceActiveFocus()
     }
     function pick(p) {
         nameField.text = p.name
         if (!ownPhoto) photo = p.photo
-        found = []
+        chosenPid = p.source ? p.pid : 0; chosenName = p.name; chosenPhoto = p.source ? (p.photo || "") : ""
+        found = []; online = []; onlineDelay.stop()
         roleField.forceActiveFocus()
     }
     function commit() {
         if (nameField.text.trim() === "") return
-        if (Backend.addActor(keys, nameField.text, roleField.text, ownPhoto ? photo : "") >= 0) { added(); close() }
+        var site = chosenPid && nameField.text.trim() === chosenName      // still the person picked from a site
+        if ((site ? Backend.addActorAs(keys, nameField.text, roleField.text, ownPhoto ? photo : "", chosenPid, chosenPhoto)
+                  : Backend.addActor(keys, nameField.text, roleField.text, ownPhoto ? photo : "")) >= 0) { added(); close() }
     }
     readonly property bool known: found.some(function(p) { return p.name.toLowerCase() === nameField.text.trim().toLowerCase() })
 
@@ -83,7 +98,8 @@ Sheet {
                     id: nameField
                     Layout.fillWidth: true
                     placeholderText: "Name"
-                    onTextEdited: root.found = Backend.people(text)
+                    onTextEdited: { root.found = Backend.people(text); root.online = []
+                        if (text.trim().length >= 3) onlineDelay.restart(); else onlineDelay.stop() }
                     onAccepted: root.found.length && !root.known ? root.pick(root.found[0]) : roleField.forceActiveFocus()
                     Keys.onDownPressed: if (root.found.length) suggestions.forceActiveFocus()
                 }
@@ -101,10 +117,10 @@ Sheet {
             Layout.fillHeight: true
             clip: true
             spacing: 2
-            model: root.found
+            model: root.rows
             boundsBehavior: Flickable.StopAtBounds
             keyNavigationEnabled: true
-            Keys.onReturnPressed: if (currentIndex >= 0) root.pick(root.found[currentIndex])
+            Keys.onReturnPressed: if (currentIndex >= 0) root.pick(root.rows[currentIndex])
             delegate: Rectangle {
                 id: sug
                 required property var modelData
@@ -121,14 +137,16 @@ Sheet {
                         text: sug.modelData.name.split(" ").filter(function(w) { return w.length }).slice(0, 2).map(function(w) { return w[0] }).join("") }
                 }
                 Text { anchors { left: mini.right; leftMargin: 10; right: n.left; rightMargin: 10; verticalCenter: parent.verticalCenter }
-                    text: sug.modelData.name; color: Theme.text; font.pixelSize: 13; elide: Text.ElideRight }
+                    text: sug.modelData.name + (sug.modelData.detail ? "  \u00B7  " + sug.modelData.detail : "")
+                    color: Theme.text; font.pixelSize: 13; elide: Text.ElideRight; textFormat: Text.PlainText }
                 Text { id: n; anchors { right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter }
-                    text: sug.modelData.titles === 0 ? "added by you" : sug.modelData.titles === 1 ? "1 title" : sug.modelData.titles + " titles"
+                    text: sug.modelData.source ? sug.modelData.label.toUpperCase()
+                        : sug.modelData.titles === 0 ? "added by you" : sug.modelData.titles === 1 ? "1 title" : sug.modelData.titles + " titles"
                     color: Theme.faint; font.family: Theme.mono; font.pixelSize: 10 }
                 HoverHandler { id: sugHover; cursorShape: Qt.PointingHandCursor }
                 TapHandler { onTapped: root.pick(sug.modelData) }
             }
-            Text { anchors.centerIn: parent; visible: root.found.length === 0 && nameField.text.trim() !== ""
+            Text { anchors.centerIn: parent; visible: root.rows.length === 0 && nameField.text.trim() !== ""
                 text: "New actor: “" + nameField.text.trim() + "”"; color: Theme.faint; font.pixelSize: 12 }
         }
 

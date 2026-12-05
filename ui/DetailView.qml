@@ -911,8 +911,10 @@ Item {
                                 Text { visible: person.photo === ""; anchors.centerIn: parent; color: "#B3FFFFFF"; font.pixelSize: 18; font.weight: Font.Bold
                                     text: modelData.name.split(" ").filter(function(w) { return w.length }).slice(0, 2).map(function(w) { return w[0] }).join("") }
                                 id: faceDisc
-                                scale: faceTap.pressed ? 0.94 : 1
-                                Behavior on scale { NumberAnimation { duration: 120 * Theme.motion; easing.type: Easing.OutCubic } }
+                                // hover: the face lifts a little and its ring lights, so it reads as something to click
+                                scale: faceTap.pressed ? 0.95 : faceHover.hovered ? 1.08 : 1
+                                border.width: faceHover.hovered ? 2 : 1
+                                Behavior on scale { NumberAnimation { duration: 180 * Theme.motion; easing.type: Easing.OutCubic } }
                                 HoverHandler { id: faceHover; cursorShape: Qt.PointingHandCursor }
                                 TapHandler { id: faceTap; onTapped: root.actorAsked(modelData.id, modelData.name, faceDisc) }
                                 Tip { visible: faceHover.hovered && !xArea.containsMouse; delay: 700; text: "Their page: photo, details and titles" }
@@ -995,8 +997,20 @@ Item {
                                 anchors { top: parent.bottom; topMargin: 4; left: parent.left }
                                 text: modelData.size || ""; color: Theme.faint; font.family: Theme.mono; font.pixelSize: 10 }
                             Item { anchors.fill: parent; clip: true
+                            // hover: the picture leans in and an "open" mark shows, so it reads as something to click
                             Image { anchors.fill: parent; source: modelData.url; fillMode: Image.PreserveAspectCrop; asynchronous: true
-                                sourceSize.width: 320; sourceSize.height: 180 }
+                                sourceSize.width: 320; sourceSize.height: 180
+                                scale: shotArea.containsMouse ? 1.07 : 1
+                                Behavior on scale { NumberAnimation { duration: 260 * Theme.motion; easing.type: Easing.OutCubic } } }
+                            Rectangle { anchors.fill: parent; opacity: shotArea.containsMouse ? 1 : 0
+                                gradient: Gradient { GradientStop { position: 0.45; color: "#00000000" } GradientStop { position: 1; color: "#B3000000" } }
+                                Behavior on opacity { NumberAnimation { duration: 200 * Theme.motion } }
+                                Row { anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 7 }
+                                    spacing: 5
+                                    transform: Translate { y: shotArea.containsMouse ? 0 : 6
+                                        Behavior on y { NumberAnimation { duration: 220 * Theme.motion; easing.type: Easing.OutCubic } } }
+                                    Text { text: "\u2922"; color: "#FFFFFF"; font.pixelSize: 11 }
+                                    Text { text: "View"; color: "#FFFFFF"; font.pixelSize: 11; font.weight: Font.DemiBold } } }
                             MouseArea { id: shotArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: lightbox.open(index) }
                             Rectangle {      // remove
                                 visible: shotArea.containsMouse || xArea.containsMouse

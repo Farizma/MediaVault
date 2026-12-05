@@ -2394,8 +2394,9 @@ class Dashboard(QObject):
         """What is known now (no network): {id, name, photo, face, info (cached, or {}), titles, stats}.
         loadActor fills in the rest."""
         from utils import people
-        pid = int(pid) or db.give_person_id(name)
-        roles = db.roles_of(pid)
+        pid = db.canonical(int(pid) or db.give_person_id(name))
+        ids = db.same_person(pid, name)                 # one actor under several ids (r18.dev, TMDB, yours): all of them
+        roles = db.roles_of(ids)
         everything = {c["key"]: c for c in db.list_library(None)}
         files, pref, titles = FolderIndex(), self.library.title_pref, []
         films = shows = watched = minutes = 0
@@ -2428,13 +2429,56 @@ class Dashboard(QObject):
             stats.append(["Running time", duration_label(minutes * 60)])
         return {"id": pid, "name": name, "photo": file_url(full) if full.exists() else "",
                 "face": file_url(face) if face.exists() else "", "info": info, "titles": titles, "stats": stats,
-                "source": people.source_of(pid)}
+                "source": people.source_of(pid), "ids": len(ids)}
+
+    actorSearchReady = Signal(str, "QVariantMap")   # token, {results, errors}: Fix actor and Add actor
+
+    @Slot(str, str, int)
+    def actorSearch(self, token: str, name: str, pid: int = 0):
+        """Look the name up on every site at once (TMDB, AniList, ThePornDB). With pid: the ids this actor already
+        has in your library come first (an r18.dev actress can only be picked from there)."""
+        from utils import people
+        local = []
+        if pid:
+            for other in sorted(db.same_person(db.canonical(pid), name)):
+                n = len(db.owners_of(other))
+                face = scraper.person_photo_path(other)
+                src = people.source_of(other)
+                local.append({"pid": other, "name": name, "source": src, "label": people.LABEL.get(src, src),
+                              "photo": file_url(face) if face.exists() else "", "local": True,
+                              "detail": f"In your vault: {n} title{'s' if n != 1 else ''}"})
+
+        def work():
+            out = people.search_all(name)
+            self.actorSearchReady.emit(token, {"results": local + out["results"], "errors": out["errors"]})
+        threading.Thread(target=work, daemon=True, name="actor-search").start()
+
+    @Slot(int, str, int, str, str, result="QVariantMap")
+    def linkActor(self, pid: int, name: str, to_pid: int, to_name: str, photo_url: str):
+        """Fix actor: this actor (every id they have here) is the person you picked from now on, also after
+        later scrapes. Their details and photo come from that site. Returns the new page."""
+        from utils import people
+        pid = db.canonical(int(pid) or db.give_person_id(name))
+        to_name = " ".join((to_name or name).split())
+        moved = db.merge_people(int(to_pid), to_name, db.same_person(pid, name) | {pid})
+        own = scraper.custom_person_photo_path(pid)
+        if own.exists() and not scraper.custom_person_photo_path(to_pid).exists() and pid != to_pid:
+            own.replace(scraper.custom_person_photo_path(to_pid))          # a photo you chose stays theirs
+        people.photo_path(to_pid).unlink(missing_ok=True)
+        if photo_url.startswith("https://") and not scraper.person_photo_path(to_pid).exists():
+            threading.Thread(target=lambda: (scraper.save_person_photos([{"id": to_pid, "name": to_name, "photo_url": photo_url}]),
+                                             self.libraryChanged.emit()), daemon=True, name="actor-photo").start()
+        log.info("linked actor %s (%s) to %s (%s): %d cast entries", name, pid, to_name, to_pid, moved)
+        self.toast.emit(f"{to_name} linked to {people.LABEL.get(people.source_of(int(to_pid)), 'their site')}")
+        self.libraryChanged.emit()
+        self.loadActor(int(to_pid), to_name, True)
+        return self.actorPage(int(to_pid), to_name)
 
     @Slot(int, str, bool)
     def loadActor(self, pid: int, name: str, force: bool = False):
         """Look the actor up on their site when not done this month (or force): actorReady when it arrives."""
         from utils import people
-        pid = int(pid) or db.give_person_id(name)
+        pid = db.canonical(int(pid) or db.give_person_id(name))
         if not force and not people.is_stale(people.cached(pid)):
             return
 
@@ -2459,6 +2503,32 @@ class Dashboard(QObject):
         """A picture file for an actor, before adding them: its file:/// URL (shown as the preview), "" when cancelled."""
         path = pick_image("", "Choose a photo of the actor")
         return file_url(path, bust=False) if path else ""
+
+    @Slot("QVariantList", str, str, str, int, str, result=int)
+    def addActorAs(self, keys, name: str, role: str, photo: str, pid: int, photo_url: str) -> int:
+        """Add actor with someone picked from a site (their id, so their page and photo come from there)."""
+        name = " ".join((name or "").split())[:120]
+        if not name or not pid:
+            return self.addActor(keys, name, role, photo)
+        pid = db.canonical(int(pid))
+        if photo_url.startswith("https://") and not photo:
+            threading.Thread(target=lambda: (scraper.save_person_photos([{"id": pid, "name": name, "photo_url": photo_url}]),
+                                             self.libraryChanged.emit()), daemon=True, name="actor-photo").start()
+        owners = []
+        for k in keys or []:
+            for u in db.uuids_for(str(k)):
+                it = db.get_media(u)
+                if it and (o := db.cast_owner(it)) not in owners:
+                    owners.append(o)
+        if photo.startswith("file:"):
+            photo = QUrl(photo).toLocalFile()
+        if photo and os.path.isfile(photo) and not self._save_actor_photo(pid, photo):
+            return 0
+        added = sum(db.add_cast_member(o, pid, name, (role or "").strip()[:120]) for o in owners)
+        n = len(keys or [])
+        self.toast.emit(f"Added {name} to {n} title{'s' if n != 1 else ''}" if added else f"{name} is already in the cast")
+        self.libraryChanged.emit()
+        return added
 
     @Slot("QVariantList", str, str, str, result=int)
     def addActor(self, keys, name: str, role: str, photo: str) -> int:
@@ -2492,6 +2562,18 @@ class Dashboard(QObject):
             if it:
                 db.remove_cast_member(db.cast_owner(it), name)
         self.libraryChanged.emit()
+
+    @Slot(int, str, result=str)
+    def setActorPhotoFor(self, pid: int, name: str) -> str:
+        """The actor page's Change photo: for this actor's own id."""
+        path = pick_image("", f"Choose a photo of {name}")
+        if not path:
+            return ""
+        pid = db.canonical(int(pid) or db.give_person_id(name))
+        if not self._save_actor_photo(pid, path):
+            return ""
+        self.libraryChanged.emit()
+        return file_url(scraper.person_photo_path(pid))
 
     @Slot(str, result=str)
     def setActorPhoto(self, name: str) -> str:
