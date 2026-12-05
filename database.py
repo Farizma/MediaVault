@@ -258,7 +258,7 @@ def init_db() -> None:
                       ("alt_titles", "TEXT"), ("tpdb_id", "TEXT"), ("episode_title", "TEXT"), ("episode_synopsis", "TEXT"), ("score_source", "TEXT")):
         if col not in cols:
             c.execute(f"ALTER TABLE media_items ADD COLUMN {col} {kind}")
-    # OMDb dates saved as written ("04 Jun 2004") before 1.4.10: ISO, so the year reads right
+    # OMDb dates saved as written ("04 Jun 2004") before 1.5.0: ISO, so the year reads right
     from datetime import datetime
     for uid, d in c.execute("SELECT uuid, release_date FROM media_items WHERE release_date GLOB "
                             "'[0-9][0-9] [A-Z][a-z][a-z] [0-9][0-9][0-9][0-9]'").fetchall():

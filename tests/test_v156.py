@@ -1,4 +1,4 @@
-"""1.4.10: one identity per actor (ids merged by name, Fix actor links them for good), search every site,
+"""1.5.0: one identity per actor (ids merged by name, Fix actor links them for good), search every site,
 text that reads in full on hover, OMDb dates, the picked chips' own band."""
 import os
 import sys

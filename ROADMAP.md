@@ -30,7 +30,7 @@ _Nothing decided yet._
 
 | Version | What came in |
 |---|---|
-| 1.4.10 | One page per actor across sources; Fix actor and Add actor search every site; hover marks on gallery and cast; Fix Scraped Data text reads in full on hover; IMDb dates; no subtab row for a folder per film; Box sets pill per tab |
+| 1.5.0 | One page per actor across sources; Fix actor and Add actor search every site; hover marks on gallery and cast; Fix Scraped Data text reads in full on hover; IMDb dates; no subtab row for a folder per film; Box sets pill per tab |
 | 1.4.9 | Actor pages (photo, details, their titles in your vault); videos open full screen; What's New before and after updates |
 | 1.4.8 | Fresh installs start again (issue #1); first-start tour, replayable from Settings › Help |
 | 1.4.7 | .nfo files kept in step both ways; Show in folder and Open .nfo in View More; JAV code under the title; faster title scrolling; Gallery and Cast scroll bars on hover |

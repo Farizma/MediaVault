@@ -1,4 +1,4 @@
-"""1.4.10: no subtab row for a folder per film; the Box sets pill is kept per tab."""
+"""1.5.0: no subtab row for a folder per film; the Box sets pill is kept per tab."""
 import os
 import sys
 import tempfile

@@ -1,12 +1,12 @@
-## Media Vault 1.4.10
+## Media Vault 1.5.0
 
 **Install or update:** Settings › About & Updates › Download & install (it installs inside Media Vault and reopens),
-or download `MediaVault_v1.4.10_setup.exe` below.
+or download `MediaVault_v1.5.0_setup.exe` below.
 
 **Windows SmartScreen:** this build is not code-signed yet, so Windows may say it "protected your PC".
 Choose *More info* › *Run anyway*. The SHA-256 of the setup file is listed below.
 
-### 1.4.10
+### 1.5.0
 - **No more subtab row of single films.** A tab whose subfolders each hold one video (a folder per film, like
   Movies/Avatar (2026)/) no longer shows a row with one subtab per film. Subfolders that group videos (English,
   Japanese; series; artists) keep their subtabs.
