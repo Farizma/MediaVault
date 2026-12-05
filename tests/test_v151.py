@@ -227,4 +227,99 @@ class ViewMoreTests(unittest.TestCase):
         toasts = []
         self.d.toast.connect(toasts.append)
         self.d.translateSynopsis(self.uid)                                # already English: nothing sent
-        self.assertEqual(toasts[-1], "This description is not in Japanese")
+        self.assertEqual(toasts[-1], "Nothing here is in Japanese")
+
+
+class TitlesAndNfoFilesTests(unittest.TestCase):
+    """Titles translated too; .nfo files written from scraped data (never over yours); Fix Scraped Data's English
+    preview and whole DVD cover."""
+
+    def setUp(self):
+        db.init_db()
+        db.set_setting("translate_japanese", "1")
+
+    def test_title_translated_original_kept(self):
+        with mock.patch.object(translate, "to_english", side_effect=lambda t: "Quiet Afternoon" if "午後" in t else "English text"):
+            h = translate.english_text({"title": "静かな午後", "synopsis": JA, "original_title": None})
+        self.assertEqual((h["title"], h["original_title"], h["synopsis"]), ("Quiet Afternoon", "静かな午後", "English text"))
+
+    def test_nfo_part_is_off_unless_ticked(self):
+        d = db.get_directory(db.add_directory(tempfile.mkdtemp(), "N", True))
+        self.assertNotIn("nfo", db.scrape_opts(d))
+        db.set_scrape_opts(d["id"], ["titles", "nfo"])
+        self.assertEqual(db.scrape_opts(db.get_directory(d["id"])), {"titles", "nfo"})
+
+    def test_write_for_and_many(self):
+        root = Path(tempfile.mkdtemp())
+        did = db.add_directory(str(root), "W", True)
+        rows = []
+        for name, kind in (("ABC-123.mp4", "movie"), ("Mine.mp4", "movie"), ("Show S01E01.mkv", "show")):
+            p = root / name
+            p.write_bytes(b"")
+            rows.append({"uuid": db.file_id(p), "file_path": db.norm(p), "parent_directory_id": did, "title": name[:-4],
+                         "media_type": kind, "synopsis": "Text", "release_date": "2025-01-02"})
+        db.add_items(rows, [(rows[0]["uuid"], "genre:Drama")])
+        (root / "Mine.nfo").write_text("<movie><title>My own</title></movie>", encoding="utf-8")
+        self.assertEqual(nfo.write_many(db.list_media(did)), 1)                    # not yours, not an episode
+        made = nfo.read(str(root / "ABC-123.mp4"))
+        self.assertEqual((made["title"], made["plot"], made["genres"]), ("ABC-123", "Text", ["Drama"]))
+        self.assertEqual(nfo.read(str(root / "Mine.mp4"))["title"], "My own")
+        self.assertFalse((root / "Show S01E01.nfo").exists())
+        nfo.write_for(db.get_media(rows[1]["uuid"]), replace=True)                  # Update .nfo: yours, replaced
+        self.assertEqual(nfo.read(str(root / "Mine.mp4"))["title"], "Mine")
+
+    def test_scan_writes_nfo_when_ticked(self):
+        root = Path(tempfile.mkdtemp())
+        (root / "ABC-123.mp4").write_bytes(b"")
+        d = db.get_directory(db.add_directory(str(root), "JAVN", True, ["titles", "synopsis", "nfo"], "r18"))
+        hit = dict(nfo.EMPTY_HIT, tpdb_id="r18:abc00123", title="ABC-123 A Quiet Afternoon", synopsis="Online text")
+        with mock.patch.object(r18, "lookup", return_value=hit), mock.patch.object(watcher, "_headless", lambda: None):
+            watcher.scan_directory(d)
+        n = nfo.read(str(root / "ABC-123.mp4"))
+        self.assertEqual((n["title"], n["plot"]), ("ABC-123 A Quiet Afternoon", "Online text"))
+
+
+class FixScrapedDataTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        import types
+        from PySide6.QtGui import QGuiApplication
+        cls.qapp = QGuiApplication.instance() or QGuiApplication([])
+        from ui.dashboard import Dashboard, LibraryModel, TabsModel
+        from ui.dvd_box import FrameProvider
+        db.init_db()
+        cls.root = Path(tempfile.mkdtemp())
+        did = db.add_directory(str(cls.root), "FSD", True)
+        p = cls.root / "ABC-123.mp4"
+        p.write_bytes(b"")
+        cls.uid = db.file_id(p)
+        db.add_items([{"uuid": cls.uid, "file_path": db.norm(p), "parent_directory_id": did, "title": "ABC-123",
+                       "media_type": "movie"}])
+        app = types.SimpleNamespace(engine=types.SimpleNamespace(hw=None), presence=None, play=lambda *a: None)
+        cls.d = Dashboard(app, LibraryModel(), TabsModel(), FrameProvider())
+
+    def test_english_preview_and_whole_cover(self):
+        from PIL import Image
+        from ui.dashboard import CUSTOM_ART, match_preview as _offer
+        from utils import scraper
+        sleeve = Image.new("RGB", (1500, 1000), "navy")
+        hit = dict(nfo.EMPTY_HIT, tpdb_id="r18:abc00123", title="ABC-123 静かな午後", synopsis=JA,
+                   sleeve_url="https://pics.example/abcpl.jpg", poster_url="https://pics.example/abcpl.jpg#front")
+        self.assertEqual(_offer(hit)["boxart"], "https://pics.example/abcpl.jpg")
+        self.d._match_hits[self.uid] = {"r18|r18:abc00123": hit}
+        choices = {"title": "r18|r18:abc00123", "titleText": "ABC-123 A Quiet Afternoon",
+                   "synopsis": "r18|r18:abc00123", "synopsisText": "She is an intern.", "boxart": "r18|r18:abc00123"}
+        with mock.patch.object(scraper, "fetch_image", return_value=sleeve), mock.patch.object(scraper, "save_person_photos"):
+            self.d._apply_parts(self.uid, choices, "r18|r18:abc00123")
+        item = db.get_media(self.uid)
+        self.assertEqual((item["title"], item["original_title"], item["synopsis"]),
+                         ("ABC-123 A Quiet Afternoon", "ABC-123 静かな午後", "She is an intern."))
+        self.assertTrue(all(CUSTOM_ART[f](item).exists() for f in ("front", "back", "spine")))
+
+    def test_preview_signal(self):
+        got = []
+        self.d.translationReady.connect(lambda *a: got.append(a))
+        with mock.patch.object(translate, "to_english", return_value="Hello"), \
+                mock.patch("threading.Thread", side_effect=lambda target, daemon, name: __import__("types").SimpleNamespace(start=target)):
+            self.d.previewTranslation("title|r18|x", JA)
+        self.assertEqual(got, [("title|r18|x", "Hello", "")])

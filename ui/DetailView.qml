@@ -783,16 +783,17 @@ Item {
                     }
                     // a Japanese description into English; this file's .nfo (read it, open it, or make one)
                     RowLayout {
-                        readonly property string text: root.info.synopsis || ""
-                        readonly property bool japanese: {
-                            var ja = (text.match(/[\u3040-\u30ff\u3400-\u9fff]/g) || []).length
-                            var all = text.replace(/\s/g, "").length
-                            return all >= 4 && ja / all > 0.3
+                        function ja(t) {
+                            t = t || ""
+                            var n = (t.match(/[\u3040-\u30ff\u3400-\u9fff]/g) || []).length, all = t.replace(/\s/g, "").length
+                            return all >= 4 && n / all > 0.3
                         }
+                        // the title or the description in Japanese
+                        readonly property bool japanese: ja(root.info.synopsis) || ja(root.info.title)
                         visible: !parent.episodeOnly && (japanese || (root.info.nfo || "") !== "")
                         spacing: 8
                         GlassButton { small: true; visible: parent.japanese; label: "Translate to English"
-                            tip: "DeepL with a key in Settings \u203A Integrations & APIs, else Google Translate"
+                            tip: "The title and description, whichever is in Japanese (the Japanese title is kept as the original). DeepL with a key in Settings \u203A Integrations & APIs, else Google Translate"
                             onClicked: Backend.translateSynopsis(root.infoKey) }
                         GlassButton { small: true; visible: root.info.nfo === "has"; label: "Read .nfo"
                             tip: "Use the title, description, date, genres and studios from the .nfo beside the video"
@@ -800,6 +801,9 @@ Item {
                         GlassButton { small: true; visible: root.info.nfo === "has"; label: "Open .nfo"
                             tip: "Edit it in your text editor, save, then Read .nfo"
                             onClicked: Backend.openNfo(root.infoKey) }
+                        GlassButton { small: true; visible: root.info.nfo === "has"; label: "Update .nfo"
+                            tip: "Write the details shown here into the .nfo (what you changed in Media Vault)"
+                            onClicked: Backend.updateNfo(root.infoKey) }
                         GlassButton { small: true; visible: root.info.nfo === "none"; label: "Create .nfo"
                             tip: "A template beside the video, filled with these details, opened for you to edit"
                             onClicked: Backend.createNfo(root.infoKey) }

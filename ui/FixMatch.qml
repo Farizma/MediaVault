@@ -35,13 +35,15 @@ Item {
 
     readonly property var fields: [
         ["title", "Title", "text"], ["year", "Year", "text"], ["synopsis", "Synopsis", "long"],
-        ["poster", "Poster", "poster"], ["banner", "Banner", "banner"], ["disc", "Disc art", "disc"], ["gallery", "Gallery images", "gallery"],
+        ["poster", "Poster", "poster"], ["banner", "Banner", "banner"], ["disc", "Disc art", "disc"],
+        ["boxart", "DVD case (whole cover)", "banner"], ["gallery", "Gallery images", "gallery"],
         ["genres", "Genres", "text"], ["score", "Score", "text"], ["rating", "Age rating", "text"],
         ["titles", "Other titles", "text"], ["cast", "Cast", "text"], ["boxset", "Box set", "text"]]
 
     function open(itemKey, title, year, show, now) {
         key = itemKey; isShow = show; current = now || ({})
         step = "search"; phase = ""; waiting = []; results = []; picks = []; details = []; choices = ({}); primary = ""; uploads = ({}); gallerySel = ({})
+        translations = ({})
         q.text = (title || "").replace(/\s*\(\d{4}\)$/, ""); yr.text = show ? "" : (year || "")
         shown = 1
         q.forceActiveFocus(); q.selectAll()
@@ -73,6 +75,8 @@ Item {
                 var g = details.filter(function(d) { return root.has(d, "gallery") })
                 if (g.length) g[0].fields.gallery.forEach(function(u) { sel[u] = true })
                 gallerySel = sel
+            } else if (f[0] === "boxart") {
+                c.boxart = ""                       // replaces your case's front, spine and back: only when you pick it
             } else {
                 var d = details.find(function(d) { return root.has(d, f[0]) })
                 c[f[0]] = d ? d.pid : ""
@@ -94,6 +98,22 @@ Item {
         uploads = u
     }
     function choose(f, p) { var c = Object.assign({}, choices); c[f] = p; choices = c }
+    // a Japanese title or description: its English, to look at first ("field|pid" -> {en, err, busy, on})
+    property var translations: ({})
+    function tr(f, p) { return translations[f + "|" + p] || null }
+    function setTr(k, v) { var t = Object.assign({}, translations); t[k] = v; translations = t }
+    function isJapanese(t) {
+        t = t || ""
+        var ja = (t.match(/[\u3040-\u30ff\u3400-\u9fff]/g) || []).length, all = t.replace(/\s/g, "").length
+        return all >= 4 && ja / all > 0.3
+    }
+    function translateTile(f, p, text) {
+        var k = f + "|" + p, cur = translations[k]
+        if (cur && cur.busy) return
+        if (cur && cur.en) { setTr(k, Object.assign({}, cur, { on: !cur.on })); return }     // English <-> original
+        setTr(k, { busy: true })
+        Backend.previewTranslation(k, text)
+    }
     function chosen(f, p) { return choices[f] === p }
     // Gallery: include or leave out each image, from any source (and the ones the title has now)
     function gSet(keys, on) { var g = Object.assign({}, gallerySel); keys.forEach(function(k) { if (on) g[k] = true; else delete g[k] }); gallerySel = g }
@@ -113,6 +133,10 @@ Item {
         var c = Object.assign({}, choices), add = [], keep = []
         Object.keys(gallerySel).forEach(function(k) { if (k.indexOf("keep:") === 0) keep.push(k.substring(5)); else add.push(k) })
         c.gallery = add; c.galleryKeep = keep
+        ;["title", "synopsis"].forEach(function(f) {           // the English you were shown, for the tile you chose
+            var t = root.tr(f, c[f])
+            c[f + "Text"] = t && t.on && t.en ? t.en : ""
+        })
         if (only !== null) {                 // a box set: nothing but its own fields
             Object.keys(c).forEach(function(f) { if (only.indexOf(f) < 0) delete c[f] })
         }
@@ -131,6 +155,12 @@ Item {
         function onMatchDetailsReady(k, list) { if (k === root.key) { root.details = list; root.phase = ""; root.defaults() } }
         function onMatchApplied(k, newKey) { if (k === root.key) { root.phase = ""; root.close() } }
         function onMatchFilesPicked(k, f, files) { if (k === root.key) root.addUploads(f, files) }
+        function onTranslationReady(token, en, err) {
+            if (!root.translations[token]) return
+            root.setTr(token, { en: en, err: err, busy: false, on: en !== "" })
+            var i = token.indexOf("|")
+            if (en !== "") root.choose(token.substring(0, i), token.substring(i + 1))    // what you asked to see, chosen
+        }
     }
 
     Keys.onEscapePressed: close()
@@ -455,7 +485,8 @@ Item {
                                 visible: fieldRow.kind !== "gallery"
                                 Layout.fillWidth: true
                                 Layout.preferredHeight: fieldRow.kind === "poster" ? 214 : fieldRow.kind === "banner" ? 170 : fieldRow.kind === "disc" ? 176
-                                                      : fieldRow.kind === "gallery" ? 0 : fieldRow.kind === "long" ? 150 : 74
+                                                      : fieldRow.kind === "gallery" ? 0 : fieldRow.kind === "long" ? 150
+                                                      : fieldRow.f === "title" && fieldRow.offers.some(function(o) { return root.isJapanese((o.fields || {}).title) }) ? 92 : 74
                                 orientation: ListView.Horizontal
                                 interactive: false
                                 SideWheel { view: offerList }
@@ -474,6 +505,11 @@ Item {
                                     readonly property bool mine: modelData.pid === ""
                                     readonly property bool on: root.chosen(fieldRow.f, modelData.pid)
                                     readonly property var v: modelData.fields || ({})
+                                    // a Japanese title or description: Translate shows its English here first
+                                    readonly property bool canTranslate: !mine && !add && (fieldRow.f === "title" || fieldRow.f === "synopsis")
+                                                                         && root.isJapanese(v[fieldRow.f])
+                                    readonly property var trans: canTranslate ? root.tr(fieldRow.f, modelData.pid) : null
+                                    readonly property string english: trans && trans.on && trans.en ? trans.en : ""
                                     width: add ? 132 : fieldRow.kind === "poster" ? 132 : fieldRow.kind === "banner" ? 262 : fieldRow.kind === "gallery" ? 262
                                          : fieldRow.kind === "disc" ? 150 : fieldRow.kind === "long" ? 340 : 230
                                     height: offerList.height - 8
@@ -526,20 +562,22 @@ Item {
                                         // text
                                         Text {
                                             visible: fieldRow.kind === "text" || fieldRow.kind === "long"
-                                            anchors.fill: parent
-                                            text: (tile.v[fieldRow.f] || (tile.mine ? "(none)" : "")) + ""
+                                            anchors { fill: parent; bottomMargin: tile.canTranslate ? 18 : 0 }
+                                            text: tile.english !== "" ? tile.english : (tile.v[fieldRow.f] || (tile.mine ? "(none)" : "")) + ""
                                             color: tile.mine && !tile.v[fieldRow.f] ? Theme.faint : Theme.text
                                             font.pixelSize: fieldRow.f === "title" ? 14 : 12
                                             font.weight: fieldRow.f === "title" ? Font.DemiBold : Font.Normal
                                             wrapMode: Text.Wrap; elide: Text.ElideRight
-                                            maximumLineCount: fieldRow.kind === "long" ? 6 : 2
+                                            maximumLineCount: fieldRow.kind === "long" ? 6 : tile.canTranslate ? 1 : 2    // room for Translate
                                         }
                                         // poster / banner
                                         Rectangle {
                                             visible: fieldRow.kind === "poster" || fieldRow.kind === "banner"
                                             anchors.fill: parent; radius: 6; color: Theme.slate; clip: true
                                             Image { anchors.fill: parent; fillMode: Image.PreserveAspectCrop; asynchronous: true
-                                                source: parent.visible ? (tile.v[fieldRow.f] || "") : ""; sourceSize.width: 520 }
+                                                source: parent.visible ? (tile.v[fieldRow.f] || "") : ""; sourceSize.width: 520
+                                                // a DVD sleeve as the poster: its front is the right-hand side, as it is saved
+                                                horizontalAlignment: /#front$/.test(tile.v[fieldRow.f] || "") ? Image.AlignRight : Image.AlignHCenter }
                                             Text { anchors.centerIn: parent; visible: !tile.v[fieldRow.f]; text: "None"; color: Theme.faint; font.pixelSize: 11 }
                                         }
                                         // gallery: the first images and how many
@@ -562,6 +600,25 @@ Item {
                                     }
                                     MouseArea { id: tileArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                                         onClicked: tile.add ? Backend.pickMatchFiles(root.key, fieldRow.f) : root.choose(fieldRow.f, modelData.pid) }
+                                    Text {          // "ENGLISH" while the preview shows
+                                        visible: tile.english !== ""
+                                        anchors { top: parent.top; right: parent.right; topMargin: 9; rightMargin: 32 }
+                                        text: "ENGLISH \u00B7 PREVIEW"; color: Theme.blue; font.family: Theme.mono; font.pixelSize: 9; font.weight: Font.Bold
+                                    }
+                                    Text {          // Translate / Show original / Show English
+                                        visible: tile.canTranslate
+                                        anchors { right: parent.right; bottom: parent.bottom; margins: 9 }
+                                        text: tile.trans && tile.trans.busy ? "Translating\u2026"
+                                              : tile.trans && tile.trans.err ? "Could not translate \u00B7 Retry"
+                                              : tile.trans && tile.trans.en ? (tile.trans.on ? "Show original" : "Show English") : "Translate"
+                                        color: trArea.containsMouse ? Theme.text : Theme.blue
+                                        font.pixelSize: 11; font.weight: Font.DemiBold
+                                        MouseArea { id: trArea; anchors.fill: parent; anchors.margins: -6; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                            onClicked: {
+                                                if (tile.trans && tile.trans.err) root.setTr(fieldRow.f + "|" + modelData.pid, null)
+                                                root.translateTile(fieldRow.f, modelData.pid, tile.v[fieldRow.f])
+                                            } }
+                                    }
                                 }
                             }
                         }

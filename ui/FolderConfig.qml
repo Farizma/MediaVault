@@ -144,6 +144,9 @@ Sheet {
                             Layout.alignment: Qt.AlignRight; onClicked: Backend.fetchMissing(root.folderId) }
                         GlassButton { small: true; label: "Download images again"; enabled: scrapeOn.checked; opacity: enabled ? 1 : 0.4
                             Layout.alignment: Qt.AlignRight; onClicked: Backend.redownloadFolderImages(root.folderId) }
+                        GlassButton { small: true; label: "Create .nfo files"; Layout.alignment: Qt.AlignRight
+                            tip: "A .nfo beside every film here that has none, from its details (yours are kept). Tick Save .nfo files above to make them as titles are scraped"
+                            onClicked: Backend.createFolderNfos(root.folderId) }
                     }
                 }
 

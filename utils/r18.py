@@ -142,7 +142,7 @@ def _shape(d: dict, code: str | None = None, series: str | None = None) -> dict:
     return {"tpdb_id": PREFIX + cid, "tmdb_id": None, "anilist_id": None, "kind": "movie",
             "title": f"{code} {name}".strip(), "release_date": d.get("release_date") or None,
             "synopsis": (d.get("comment_en") or "").strip() or None,
-            "poster_url": f"{sleeve}#front" if sleeve else None,
+            "poster_url": f"{sleeve}#front" if sleeve else None, "sleeve_url": sleeve,
             # the whole sleeve first in the Gallery: "Use as box art > Whole cover" turns it into the case's three faces
             "banner_url": shots[0] if shots else sleeve, "gallery_urls": ([sleeve] if sleeve else []) + shots[:11],
             "genres": [g for c in d.get("categories") or [] if (g := c.get("name_en")) and g not in SKIP_GENRES][:15],

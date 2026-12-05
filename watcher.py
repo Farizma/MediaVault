@@ -107,6 +107,8 @@ def _index(directory: dict, new: list, t, taken=frozenset()) -> int:
     db.add_items([r for r, _ in rows], tags, found)  # the one collective write
     if parts:
         db.group_parts(directory["id"])
+    if scrape and "nfo" in db.scrape_opts(directory):        # Save .nfo files: one beside each new film (never over yours)
+        nfo.write_many([i for i in (db.get_media(r["uuid"]) for r, _ in rows) if i])
     if scrape and "poster" in db.scrape_opts(directory):      # a DVD / Blu-ray scan kept beside the new files
         try:
             boxart.scan(directory, only={r["uuid"] for r, _ in rows})
@@ -240,7 +242,7 @@ def _local(path: str, hit, english: bool = True):
     else:
         n = nfo.read(path)
     hit = nfo.overlay(hit, n)
-    return translate.english_synopsis(hit) if english else hit
+    return translate.english_text(hit) if english else hit
 
 
 def adult_hit(item: dict, source: str, keys: dict) -> dict | None:
@@ -404,6 +406,8 @@ def fetch_missing(directory: dict, redo_images: bool = False, only: set | None =
     t.finish()
     if updated:
         tagrules.retag_all([directory])     # new age ratings and titles can change computed tags
+    if "nfo" in opts and not redo_images:   # Save .nfo files: a film that has none gets one, with what it has now
+        nfo.write_many([i for i in (db.get_media(it["uuid"]) for g in groups.values() for it in g) if i])
     return updated + found
 
 

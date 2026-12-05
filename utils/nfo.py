@@ -91,6 +91,41 @@ def overlay(hit: dict | None, n: dict | None) -> dict | None:
     return hit
 
 
+def details_of(item: dict) -> dict:
+    """What Media Vault knows about a title, for a .nfo."""
+    import database as db
+    from utils import r18
+    tags = db.tags_for(item["uuid"])
+    return {"title": item.get("title"), "original_title": item.get("original_title"), "synopsis": item.get("synopsis"),
+            "release_date": item.get("release_date"), "certification": item.get("certification"),
+            "genres": [t[6:] for t in tags if t.startswith("genre:")], "studios": [t[7:] for t in tags if t.startswith("studio:")],
+            "set": item.get("collection_name") if (item.get("collection_id") or 0) > 0 else "",
+            "code": r18.code_of(item["file_path"])}
+
+
+def write_for(item: dict, replace: bool = False, info: dict | None = None) -> Path | None:
+    """The .nfo beside a title's video, from its details. Without replace, a .nfo that is already there (yours, or
+    one you edited) is left alone. Returns the file written, or None."""
+    dest = Path(item["file_path"]).with_suffix(".nfo")
+    if not replace and find(item["file_path"]):
+        return None
+    write(item, dest, info or details_of(item))
+    return dest
+
+
+def write_many(items: list[dict]) -> int:
+    """.nfo files for titles that have none (a series' episodes, and clips, are skipped: one file per film)."""
+    n = 0
+    for it in items:
+        if it.get("media_type") != "movie":
+            continue
+        try:
+            n += bool(write_for(it))
+        except OSError as e:
+            log.warning(".nfo not written for %s: %s", it.get("title"), e)
+    return n
+
+
 def write(item: dict, dest: Path, info: dict) -> None:
     """A template .nfo for a title, filled with what Media Vault knows (info: title, original_title, synopsis,
     release_date, genres, studios, certification, set, code). Edit it, then View More > Read .nfo."""

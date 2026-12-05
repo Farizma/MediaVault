@@ -99,7 +99,8 @@ def banner_for(card: dict):
 
 
 # Fix Scraped Data: what can be taken from which result, in the order the window lists them
-MATCH_FIELDS = ("title", "year", "synopsis", "poster", "banner", "disc", "genres", "score", "rating", "titles", "cast", "boxset")
+MATCH_FIELDS = ("title", "year", "synopsis", "poster", "banner", "disc", "boxart", "genres", "score", "rating", "titles", "cast",
+                "boxset")
 MATCH_SOURCES = ("tmdb", "anilist", "omdb", "tvmaze", "mal", "kitsu", "tpdb", "r18")
 SET_FIELDS = ("title", "synopsis", "poster", "banner", "disc")     # what a box set's own page can take
 HIDDEN_KINDS = ("all_dirs", "all_tags", "insights_dirs", "continue_dirs", "private_dirs", "recent_dirs", "landscape_dirs",
@@ -412,6 +413,7 @@ def match_preview(h: dict) -> dict:
         "score": "" if score is None else (f"{round(score * 10)}%" if h.get("anilist_id") or h.get("score_scale") == "percent"
                                            else f"{score:.1f} / 10"),
         "disc": scraper.safe_url(h.get("disc_url")) or "",
+        "boxart": scraper.safe_url(h.get("sleeve_url")) or "",       # a whole DVD sleeve: the case's three faces
         "rating": h.get("certification") or "",
         "titles": " \u00B7 ".join(t for t in (h.get("original_title"), h.get("romaji_title")) if t),
         "cast": ", ".join(names[:6]) + (f" and {len(names) - 6} more" if len(names) > 6 else ""),
@@ -849,6 +851,7 @@ class Dashboard(QObject):
     streamChanged = Signal()
     devicesFound = Signal("QVariantList")
     folderPicked = Signal(str, str)
+    translationReady = Signal(str, str, str)     # token, English, error: a Fix Scraped Data translation preview
     artPicked = Signal(str, str, str, str)       # key, face, image url, path: View More opens its crop editor
     componentsChecked = Signal("QVariantList")   # Settings > About & Updates, after a check or an update
     updateCountChanged = Signal()                # how many things have an update (badge on Settings)
@@ -2192,18 +2195,21 @@ class Dashboard(QObject):
             t.step(detail="Linked")
             if (h := pick("title")):
                 t.step(detail="Title")
+                title = (choices.get("titleText") or "").strip() or h["title"]     # its English, when you chose that
                 if show:
-                    db.rename_series(key[5:], h["title"])
+                    db.rename_series(key[5:], title)
                 else:
                     for u in uids:
-                        db.update_media(u, title=h["title"])
+                        db.update_media(u, title=title)
+                    if title != h["title"]:
+                        db.set_scraped(uids, original_title=h["title"])     # the Japanese, kept
             if (h := pick("year")):
                 t.step(detail="Year")
                 with db._tx() as c:
                     c.executemany("UPDATE media_items SET release_date=? WHERE uuid=?", [(h.get("release_date"), u) for u in uids])
             if (h := pick("synopsis")):
                 t.step(detail="Synopsis")
-                db.set_synopsis_many(uids, h.get("synopsis") or "")
+                db.set_synopsis_many(uids, (choices.get("synopsisText") or "").strip() or h.get("synopsis") or "")
             if (h := pick("genres")):
                 t.step(detail="Genres")
                 db.set_tag_group(uids, "genre:", h.get("genres") or [])
@@ -2245,6 +2251,15 @@ class Dashboard(QObject):
                         scraper.save_webp(img, scraper.poster_path(i))
                 except Exception:
                     log.warning("fix match poster failed", exc_info=True)
+            if (h := pick("boxart")) and h.get("sleeve_url"):
+                t.step(detail="DVD case")
+                try:
+                    from utils import boxwrap
+                    img = scraper.fetch_image(h["sleeve_url"])
+                    for face, part in (boxwrap.split(img) if boxwrap.is_wrap(img) else {"front": img}).items():
+                        save_box_art(part, items, face)                  # yours: it shows over the scraped poster
+                except Exception:
+                    log.warning("fix match DVD case failed", exc_info=True)
             if (f := upload("disc")):
                 t.step(detail="Disc (your file)")
                 save_box_art(Image.open(f), items, "disc")
@@ -2583,23 +2598,44 @@ class Dashboard(QObject):
 
     @Slot(str)
     def translateSynopsis(self, key: str):
-        """View More > Synopsis > Translate to English: a Japanese description put into English (DeepL with a key in
-        Settings > Integrations & APIs, else Google Translate)."""
-        text = (self._detail(key) or {}).get("synopsis") or ""
-        if not translate.is_japanese(text):
-            self.toast.emit("This description is not in Japanese")
+        """View More > Translate to English: a Japanese title and description put into English (DeepL with a key in
+        Settings > Integrations & APIs, else Google Translate). The Japanese title stays, as the original title."""
+        d = self._detail(key) or {}
+        title, text = d.get("title") or "", d.get("synopsis") or ""
+        if not (translate.is_japanese(title) or translate.is_japanese(text)):
+            self.toast.emit("Nothing here is in Japanese")
             return
 
         def work():
+            done = []
             try:
-                english = translate.to_english(text)
+                if translate.is_japanese(title):
+                    english = translate.to_english(title)
+                    if not key.startswith(("show:", "set:")):
+                        db.set_scraped(db.uuids_for(key), original_title=title)     # kept, unless it has one
+                    self.setTitle(key, english)
+                    done.append("title")
+                if translate.is_japanese(text):
+                    self.setSynopsis(key, translate.to_english(text))
+                    done.append("description")
             except translate.TranslateError as e:
                 self.toast.emit(f"Could not translate: {e}")
-                return
-            self.setSynopsis(key, english)
-            self.toast.emit("Description translated to English")
-            self.boxArtChanged.emit(key)                       # View More reads the title again
+            if done:
+                self.toast.emit(f"{' and '.join(done).capitalize()} translated to English")
+                self.boxArtChanged.emit(key)                       # View More reads the title again
+                self.libraryChanged.emit()
         threading.Thread(target=work, daemon=True, name="translate").start()
+
+    @Slot(str, str)
+    def previewTranslation(self, token: str, text: str):
+        """Fix Scraped Data > Translate: the English of a Japanese title or description, to look at before choosing it
+        (translationReady(token, english, error))."""
+        def work():
+            try:
+                self.translationReady.emit(token, translate.to_english(text), "")
+            except translate.TranslateError as e:
+                self.translationReady.emit(token, "", str(e))
+        threading.Thread(target=work, daemon=True, name="translate-preview").start()
 
     def _one_file(self, key: str) -> dict | None:
         return None if key.startswith(("show:", "set:")) else self._target(key)
@@ -2611,23 +2647,41 @@ class Dashboard(QObject):
         item = self._one_file(key)
         if not item:
             return
-        dest = Path(item["file_path"]).with_suffix(".nfo")
-        if not dest.exists():
-            d = self._detail(key)
-            tags = db.tags_for(item["uuid"])
+        if not nfo.find(item["file_path"]):
             try:
-                nfo.write(item, dest, {"title": d.get("title"), "original_title": item.get("original_title"),
-                                       "synopsis": d.get("synopsis"), "release_date": item.get("release_date"),
-                                       "certification": item.get("certification"),
-                                       "genres": [t[6:] for t in tags if t.startswith("genre:")],
-                                       "studios": [t[7:] for t in tags if t.startswith("studio:")],
-                                       "set": item.get("collection_name"), "code": r18.code_of(item["file_path"])})
+                dest = nfo.write_for(item, info=self._nfo_details(key, item))
             except OSError as e:
                 self.toast.emit(f"Could not write the .nfo: {e}")
                 return
             self.toast.emit(f"Made {dest.name} beside the video: edit it, save, then Read .nfo")
         self.openNfo(key)
         self.boxArtChanged.emit(key)
+
+    def _nfo_details(self, key: str, item: dict) -> dict:
+        d = self._detail(key) or {}
+        return dict(nfo.details_of(item), title=d.get("title") or item["title"], synopsis=d.get("synopsis") or item.get("synopsis"))
+
+    @Slot(str)
+    def updateNfo(self, key: str):
+        """View More > Update .nfo: the .nfo rewritten with the details you see now (what you changed in Media Vault)."""
+        item = self._one_file(key)
+        if not item:
+            return
+        try:
+            dest = nfo.write_for(item, replace=True, info=self._nfo_details(key, item))
+        except OSError as e:
+            self.toast.emit(f"Could not write the .nfo: {e}")
+            return
+        self.toast.emit(f"{dest.name} updated with these details")
+        self.boxArtChanged.emit(key)
+
+    @Slot(int)
+    def createFolderNfos(self, dir_id: int):
+        """A folder's Configure window > Create .nfo files: one beside every film that has none (yours are kept)."""
+        def work():
+            n = nfo.write_many(db.list_media(dir_id))
+            self.toast.emit(f"Made {n} .nfo file{'s' if n != 1 else ''}" if n else "Every film here has a .nfo already")
+        threading.Thread(target=work, daemon=True, name="nfo-files").start()
 
     @Slot(str)
     def openNfo(self, key: str):

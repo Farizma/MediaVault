@@ -270,8 +270,9 @@ def _one(cursor) -> dict | None:
 SCRAPE_PARTS = (("titles", "Titles and years"), ("synopsis", "Synopsis"), ("genres", "Genres"), ("score", "Star rating"),
                 ("certification", "Age rating"),
                 ("poster", "Box art (front cover, or a DVD scan beside the file)"), ("disc", "Disc art"), ("sets", "Box sets"),
-                ("cast", "Actors"), ("photos", "Actor photos"), ("gallery", "Gallery images"))
-
+                ("cast", "Actors"), ("photos", "Actor photos"), ("gallery", "Gallery images"),
+                ("nfo", "Save .nfo files beside the videos"))
+OFF_UNLESS_CHOSEN = {"nfo"}      # writes into your folders: only when you tick it
 
 def scrape_opts(directory: dict | None) -> set[str]:
     """The parts a folder scrapes. Empty when scraping is off."""
@@ -279,7 +280,7 @@ def scrape_opts(directory: dict | None) -> set[str]:
         return set()
     raw = directory.get("scrape_opts") or ""
     allowed = {k for k, _ in SCRAPE_PARTS}
-    return allowed if not raw else {p for p in raw.split(",") if p in allowed}
+    return allowed - OFF_UNLESS_CHOSEN if not raw else {p for p in raw.split(",") if p in allowed}
 
 
 def set_scrape_opts(dir_id: int, parts) -> None:

@@ -1,4 +1,4 @@
-"""Japanese descriptions in English: DeepL when you have a key (Settings > Integrations & APIs), else Google Translate.
+"""Japanese titles and descriptions in English: DeepL when you have a key (Settings > Integrations & APIs), else Google Translate.
 
 Only text that is mostly Japanese is sent, and only the text: nothing about your library. Google's endpoint is the
 free one its web page uses: it can change or refuse without warning, so a failure just leaves the Japanese.
@@ -65,18 +65,30 @@ def to_english(text: str) -> str:
     return out.strip()
 
 
-def english_synopsis(hit: dict | None) -> dict | None:
-    """A scraped answer with its description in English when the setting is on: a Japanese synopsis is translated,
-    and a missing one comes from the .nfo's Japanese description. Failures keep what there was."""
+def english_text(hit: dict | None) -> dict | None:
+    """A scraped answer in English when the setting is on: a Japanese title (the Japanese kept as the original
+    title) and a Japanese description are translated, and a missing description comes from the .nfo's Japanese one.
+    A failure keeps what there was."""
     if not hit or not enabled():
         return hit
+    out = dict(hit)
+    title = hit.get("title") or ""
+    if is_japanese(title):
+        try:
+            out["title"] = to_english(title)
+            out["original_title"] = hit.get("original_title") or title
+        except TranslateError as e:
+            log.warning("title translation skipped for %s: %s", title, e)
     src = hit.get("synopsis") if is_japanese(hit.get("synopsis")) else None
     if not hit.get("synopsis") and is_japanese(hit.get("_original_plot")):
         src = hit["_original_plot"]
-    if not src:
-        return hit
-    try:
-        return dict(hit, synopsis=to_english(src))
-    except TranslateError as e:
-        log.warning("translation skipped for %s: %s", hit.get("title"), e)
-        return dict(hit, synopsis=hit.get("synopsis") or src)
+    if src:
+        try:
+            out["synopsis"] = to_english(src)
+        except TranslateError as e:
+            log.warning("translation skipped for %s: %s", hit.get("title"), e)
+            out["synopsis"] = hit.get("synopsis") or src
+    return out
+
+
+english_synopsis = english_text          # 1.4.6 name, kept for callers

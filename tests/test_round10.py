@@ -31,7 +31,7 @@ class ScrapeOptionTests(unittest.TestCase):
     def test_defaults_and_choices(self):
         root = tempfile.mkdtemp()
         did = db.add_directory(root, "A", True)
-        everything = {k for k, _ in db.SCRAPE_PARTS}
+        everything = {k for k, _ in db.SCRAPE_PARTS} - {"nfo"}      # writing .nfo files: only when ticked
         self.assertEqual(db.scrape_opts(db.get_directory(did)), everything)
         db.set_scrape_opts(did, ["poster", "cast", "bogus"])
         self.assertEqual(db.scrape_opts(db.get_directory(did)), {"poster", "cast"})

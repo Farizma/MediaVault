@@ -7,6 +7,18 @@ or download `MediaVault_v1.4.6_setup.exe` below.
 Choose *More info* › *Run anyway*. The SHA-256 of the setup file is listed below.
 
 ### 1.4.6
+- **.nfo files from your scraped data.** Tick *Save .nfo files beside the videos* in a folder's What to scrape, and every
+  film gets a `.nfo` (title, description, date, genres, studios, box set, code) as it is scraped or with Fetch missing.
+  A `.nfo` that is already there, yours or edited, is never replaced. **Create .nfo files** in Configure does a whole
+  folder at once; View More's **Update .nfo** writes the details you see now (after you change them in Media Vault).
+- **Titles are translated too.** A Japanese title is put into English when scraped (the Japanese stays as the original
+  title), and View More's **Translate to English** does the title and the description.
+- **See a translation before you choose it.** In Fix Scraped Data, a Japanese title or description has **Translate**:
+  the English shows on the tile (*English · Preview*), and *Show original* switches back. The one you see is the one
+  applied.
+- **DVD case from the whole cover.** Fix Scraped Data has a *DVD case (whole cover)* row for r18.dev results: pick it
+  and the sleeve becomes the case's front, spine and back. The Poster row now shows the front, as it is saved, not
+  the whole sleeve.
 - **Cast, Gallery, Continue Watching and other sideways rows scroll with a plain mouse.** Drag them, or use the ‹ ›
   buttons that show at their ends on hover. A click on an actor or an image still opens it; the up/down wheel still
   scrolls the page.
