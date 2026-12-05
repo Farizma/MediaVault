@@ -259,6 +259,12 @@ def qr_data_uri(text: str) -> str:
     return segno.make(text, error="m").png_data_uri(scale=8, border=2, dark="#000000", light="#FFFFFF")
 
 
+def worth_subtabs(rows: list[dict]) -> bool:
+    """Subtabs help when subfolders group videos (English, Japanese; one per artist). A folder per film
+    (Movies/Avatar (2026)/Avatar.mkv) makes one subtab per film, which is just the catalog again."""
+    return bool(rows) and sum(1 for r in rows if r["count"] == 1) < 0.8 * len(rows)
+
+
 def subtab_rows(root: str, items: list[dict]) -> list[dict]:
     """A folder tab's subtabs: its first-level subfolders that hold titles, A to Z, with how many files each.
     [] when there are none (files only at the top: no subtabs)."""
@@ -852,6 +858,7 @@ class Dashboard(QObject):
     devicesFound = Signal("QVariantList")
     folderPicked = Signal(str, str)
     actorReady = Signal(int, "QVariantMap")
+    boxSetsChanged = Signal()                      # the tab changed, or its Box sets pill
     whatsNew = Signal("QVariantMap")               # {mode: "preview" | "installed", version, page, versions, error}        # person id, what their site says (an actor page fills in)
     translationReady = Signal(str, str, str)     # token, English, error: a Fix Scraped Data translation preview
     artPicked = Signal(str, str, str, str)       # key, face, image url, path: View More opens its crop editor
@@ -1219,6 +1226,8 @@ class Dashboard(QObject):
         items = db.list_media(self._tab) if d else []
         rows = [] if not d or (self._tab in set(db.hidden("nosubtab_dirs")) and not folder_mode) \
             else subtab_rows(d["folder_path"], items)
+        if not folder_mode and not worth_subtabs(rows):       # a folder per film: no subtab row
+            rows = []
         loose = bool(d) and any(os.path.dirname(it["file_path"]) == d["folder_path"] for it in items)
         rel = self._subtab_of.get(self._tab, "")
         allowed = {r["rel"] for r in rows} | ({"*"} | ({"~"} if loose else set()) if folder_mode else set())
@@ -1243,6 +1252,17 @@ class Dashboard(QObject):
     @Property("QVariantList", notify=subtabsChanged)
     def folderCards(self):
         return self._folder_cards
+
+    @Property(bool, notify=boxSetsChanged)
+    def boxSetsOn(self):
+        return db.sets_on(self._tab)
+
+    @Slot(bool)
+    def setBoxSets(self, on: bool):
+        """The Box sets pill: on or off for this tab only (kept between sessions)."""
+        db.set_sets_on(self._tab, on)
+        self.boxSetsChanged.emit()
+        self.reload()
 
     @Property(bool, notify=subtabsChanged)
     def trackWatched(self):
@@ -1435,6 +1455,7 @@ class Dashboard(QObject):
         if tab_id in self.private_closed():
             return
         self._tab = tab_id
+        self.boxSetsChanged.emit()
         self._bb_keys = []  # new tab, new random picks
         t = time.perf_counter()
         self._apply_layout()
@@ -3172,6 +3193,7 @@ class Dashboard(QObject):
             except OSError:
                 log.warning("GPU preference", exc_info=True)
         elif key in ("group_collections", "title_language"):
+            self.boxSetsChanged.emit()
             self.reload()
         elif key.startswith("discord") and self.app.presence:
             self._discord_changed()

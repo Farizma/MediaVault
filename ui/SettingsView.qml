@@ -760,7 +760,7 @@ Item {
                     Toggle {
                         Layout.fillWidth: true
                         text: "Group films into box sets"
-                        hint: "Films of the same series share one card when a tab has two or more of them (also the Box sets pill on the dashboard)"
+                        hint: "Films of the same series share one card when a tab has two or more of them. The default for every tab; the Box sets pill changes one tab"
                         checked: Backend.setting("group_collections") !== "0"
                         onToggled: Backend.setSetting("group_collections", checked ? "1" : "0")
                     }

@@ -566,14 +566,34 @@ def _by_release(films: list[dict]) -> list[dict]:
     return sorted(films, key=lambda f: (f["release_date"] or "9999", _natural(f["title"])))
 
 
+def sets_on(tab: int) -> bool:
+    """Box sets in this tab (-1 = All): your choice for the tab (the Box sets pill), else Settings' default."""
+    try:
+        mine = json.loads(get_setting("group_collections_tabs", "{}") or "{}")
+    except ValueError:
+        mine = {}
+    if str(tab) in mine:
+        return bool(mine[str(tab)])
+    return get_setting("group_collections", "1") == "1"
+
+
+def set_sets_on(tab: int, on: bool) -> None:
+    try:
+        mine = json.loads(get_setting("group_collections_tabs", "{}") or "{}")
+    except ValueError:
+        mine = {}
+    mine[str(tab)] = bool(on)
+    set_setting("group_collections_tabs", json.dumps(mine))
+
+
 def list_library(dir_id: int | None = None, sets: bool | None = None) -> list[dict]:
     """Movies and clips one card each; every show folder collapses into ONE card; films of the same TMDB
-    collection (two or more in this tab) collapse into ONE box-set card (unless turned off in Settings).
+    collection (two or more in this tab) collapse into ONE box-set card (unless turned off for the tab).
 
     Series cards carry key 'show:<folder>', box sets 'set:<collection id>'. Both play their next-up item.
     """
     if sets is None:
-        sets = get_setting("group_collections", "1") == "1"
+        sets = sets_on(-1 if dir_id is None else dir_id)
     cards, shows, boxes = [], {}, {}
     orders = set_orders() if sets else {}
     for r in list_media(dir_id):

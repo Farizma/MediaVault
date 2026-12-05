@@ -129,7 +129,7 @@ Item {
     property string genre: ""
     property string quality: ""
     property bool unwatched: false
-    property bool boxSets: Backend.setting("group_collections") !== "0"
+    readonly property bool boxSets: Backend.boxSetsOn           // per tab (the pill), Settings has the default
     // a tab shows DVD cases (the grid, or the shelf) or Landscape cards with 16:9 thumbnails: chosen per tab
     readonly property bool landscape: Backend.landscape
     readonly property bool shelfView: shelf && !landscape
@@ -790,8 +790,8 @@ Item {
                                     onClicked: { var k = Backend.surprise(); if (k !== "") detail.open(k, surprisePill.mapToItem(detail, 0, 0, width, height), "button") } }
                                 // box sets on or off, right here (also in Settings > Library)
                                 Pill { height: 32; label: "Box sets"; selected: dash.boxSets; accent: Theme.amber
-                                    onClicked: { dash.boxSets = !dash.boxSets; Backend.setSetting("group_collections", dash.boxSets ? "1" : "0") }
-                                    Tip { visible: boxSetHover.hovered; delay: 600; text: dash.boxSets ? "Showing films of a series as one box set" : "Showing every film on its own" }
+                                    onClicked: Backend.setBoxSets(!dash.boxSets)
+                                    Tip { visible: boxSetHover.hovered; delay: 600; text: (dash.boxSets ? "Showing films of a series as one box set" : "Showing every film on its own") + " in this tab" }
                                     HoverHandler { id: boxSetHover } }
                                 GlassButton { small: true; label: "Clear"; visible: dash.filtered; onClicked: dash.clearView() }
                             }

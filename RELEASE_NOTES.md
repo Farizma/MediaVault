@@ -1,10 +1,17 @@
-## Media Vault 1.4.9
+## Media Vault 1.4.10
 
 **Install or update:** Settings › About & Updates › Download & install (it installs inside Media Vault and reopens),
-or download `MediaVault_v1.4.9_setup.exe` below.
+or download `MediaVault_v1.4.10_setup.exe` below.
 
 **Windows SmartScreen:** this build is not code-signed yet, so Windows may say it "protected your PC".
 Choose *More info* › *Run anyway*. The SHA-256 of the setup file is listed below.
+
+### 1.4.10
+- **No more subtab row of single films.** A tab whose subfolders each hold one video (a folder per film, like
+  Movies/Avatar (2026)/) no longer shows a row with one subtab per film. Subfolders that group videos (English,
+  Japanese; series; artists) keep their subtabs.
+- **The Box sets pill is kept per tab.** Turning box sets off in one tab leaves the others as they were, and each tab
+  remembers its choice. Settings › Library › Box sets is the default for tabs you have not changed.
 
 ### 1.4.9
 - **Actor pages.** Click a face (or a name) in a title's Cast for their page:

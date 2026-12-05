@@ -81,7 +81,7 @@ Sheet {
                     checked: root.f.landscape === true; onToggled: { Backend.setTabLandscape(root.folderId, checked); root.after() } }
                 Toggle { Layout.fillWidth: true; text: "Open on folder cards"; hint: "A card per subfolder (an artist) with All videos first; a card opens its videos"
                     checked: root.f.folders === true; onToggled: { Backend.toggleHidden("folders_dirs", String(root.folderId)); root.after() } }
-                Toggle { Layout.fillWidth: true; text: "Subtabs from subfolders"; hint: "All, then one per subfolder (English, Japanese\u2026) above the catalog"
+                Toggle { Layout.fillWidth: true; text: "Subtabs from subfolders"; hint: "All, then one per subfolder (English, Japanese\u2026) above the catalog. Not shown when each subfolder holds just one film"
                     checked: root.f.subtabs !== false; onToggled: { Backend.toggleHidden("nosubtab_dirs", String(root.folderId)); root.after() } }
                 Toggle { Layout.fillWidth: true; text: "Box sets from Part 1 / Ep 1 names"
                     hint: "Videos named the same apart from Part 1, P1, Episode 1, Ep 1 or E1 (in the same subfolder) become one box set"
