@@ -7,6 +7,16 @@ or download `MediaVault_v1.4.6_setup.exe` below.
 Choose *More info* › *Run anyway*. The SHA-256 of the setup file is listed below.
 
 ### 1.4.6
+- **Descriptions from .nfo files.** A `.nfo` beside a video (`<video name>.nfo`, or `movie.nfo` in its folder; the
+  Kodi / Jellyfin / Javinizer format) is read when the folder is scanned or with Fetch missing. Its description wins over
+  the scraped one, it fills whatever the online source left empty, and a file no source knows (an FC2 video, say) takes
+  its title and details from it.
+- **Make your own .nfo.** View More › Synopsis › **Create .nfo** writes a template beside the video, filled with what
+  Media Vault knows, and opens it in your text editor. Edit it, save, then **Read .nfo**.
+- **Japanese descriptions in English.** A description in Japanese (scraped, or a .nfo's `<originalplot>` when it has no
+  English `<plot>`) is translated when it is saved, and View More has **Translate to English** for any Japanese
+  description. With a DeepL key (free at deepl.com, Settings › Integrations & APIs) DeepL translates; without one,
+  Google Translate. Only the description is sent. Turn it off in the same place.
 - **Gallery images can be box art.** In View More, open an image in the Gallery and choose **Use as box art**:
   - **Whole cover**: a sleeve with back, spine and front side by side is cut into all three faces of the DVD case.
   - **Front, Back, Spine or Disc**: the crop editor opens on the image so you can frame that face.

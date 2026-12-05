@@ -14,14 +14,14 @@ from pathlib import Path
 from PySide6.QtCore import Property, QAbstractListModel, QModelIndex, QObject, Qt, QTimer, QUrl, Signal, Slot
 
 import database as db
-from utils import alttitles, backup_manager, cardcache, health, hw_accelerator, media_probe, scraper, streaming
+from utils import alttitles, backup_manager, cardcache, nfo, r18, translate, health, hw_accelerator, media_probe, scraper, streaming
 from PIL import Image, ImageOps
 
 from . import dvd_box, file_url, pick_folder, pick_image
 
 log = logging.getLogger(__name__)
 BILLBOARD_SIZE = 8  # titles in the recommended carousel
-SETTINGS = {"tmdb_key", "omdb_key", "tpdb_key", "folder_card_size", "night_mode", "reduce_motion", "hud_style", "upscale_level", "show_insights", "core", "theme",
+SETTINGS = {"tmdb_key", "omdb_key", "tpdb_key", "deepl_key", "translate_japanese", "folder_card_size", "night_mode", "reduce_motion", "hud_style", "upscale_level", "show_insights", "core", "theme",
             "custom_accent", "custom_highlight", "custom_page", "custom_surface", "custom_card", "custom_text",
             "custom_muted", "custom_amber", "custom_red", "auto_credits", "auto_tags",
             "fanart_key", "animated_theme", "hover_preview", "detail_order", "title_language", "group_collections", "discord", "discord_detail", "discord_app_id",
@@ -1879,6 +1879,8 @@ class Dashboard(QObject):
         return {
             "key": key, "isShow": bool(eps), "isSet": bool(films), "kind": "show" if eps or item["media_type"] == "show" else "movie",
             "canMatch": item["media_type"] != "clip", "title": shown[0] if not films else item["title"],
+            # one file (not a series or a box set): View More offers its .nfo (read it, open it, or make one)
+            "nfo": "" if eps or films else ("has" if nfo.find(item["file_path"]) else "none"),
             "subtitle": shown[1] if not films else "",
             "synopsis": (own if films else in_set if in_set is not None else item["synopsis"]) or "",
             # a film in a box set: its own episode name and synopsis (an OVA's "#2" is an episode of a series)
@@ -2578,6 +2580,98 @@ class Dashboard(QObject):
             db.set_collection_synopsis(key[4:], text)
             return
         db.set_synopsis_many(db.uuids_for(key), text)
+
+    @Slot(str)
+    def translateSynopsis(self, key: str):
+        """View More > Synopsis > Translate to English: a Japanese description put into English (DeepL with a key in
+        Settings > Integrations & APIs, else Google Translate)."""
+        text = (self._detail(key) or {}).get("synopsis") or ""
+        if not translate.is_japanese(text):
+            self.toast.emit("This description is not in Japanese")
+            return
+
+        def work():
+            try:
+                english = translate.to_english(text)
+            except translate.TranslateError as e:
+                self.toast.emit(f"Could not translate: {e}")
+                return
+            self.setSynopsis(key, english)
+            self.toast.emit("Description translated to English")
+            self.boxArtChanged.emit(key)                       # View More reads the title again
+        threading.Thread(target=work, daemon=True, name="translate").start()
+
+    def _one_file(self, key: str) -> dict | None:
+        return None if key.startswith(("show:", "set:")) else self._target(key)
+
+    @Slot(str)
+    def createNfo(self, key: str):
+        """View More > Create .nfo: a template beside the video, filled with what Media Vault knows, opened in your
+        text editor. Edit it, save it, then Read .nfo."""
+        item = self._one_file(key)
+        if not item:
+            return
+        dest = Path(item["file_path"]).with_suffix(".nfo")
+        if not dest.exists():
+            d = self._detail(key)
+            tags = db.tags_for(item["uuid"])
+            try:
+                nfo.write(item, dest, {"title": d.get("title"), "original_title": item.get("original_title"),
+                                       "synopsis": d.get("synopsis"), "release_date": item.get("release_date"),
+                                       "certification": item.get("certification"),
+                                       "genres": [t[6:] for t in tags if t.startswith("genre:")],
+                                       "studios": [t[7:] for t in tags if t.startswith("studio:")],
+                                       "set": item.get("collection_name"), "code": r18.code_of(item["file_path"])})
+            except OSError as e:
+                self.toast.emit(f"Could not write the .nfo: {e}")
+                return
+            self.toast.emit(f"Made {dest.name} beside the video: edit it, save, then Read .nfo")
+        self.openNfo(key)
+        self.boxArtChanged.emit(key)
+
+    @Slot(str)
+    def openNfo(self, key: str):
+        item = self._one_file(key)
+        path = item and nfo.find(item["file_path"])
+        if path and sys.platform == "win32":
+            os.startfile(str(path))                               # your text editor (Notepad, by default)
+
+    @Slot(str)
+    def readNfo(self, key: str):
+        """View More > Read .nfo: what the .nfo says becomes the title's details (title, original title, description,
+        release date, age rating, genres, studios), over what was there."""
+        item = self._one_file(key)
+        n = item and nfo.read(item["file_path"])
+        if not n:
+            self.toast.emit("No readable .nfo beside this video")
+            return
+
+        def work():
+            plot = n["plot"]
+            if not plot and n["original_plot"]:
+                plot = n["original_plot"]
+                if translate.enabled() and translate.is_japanese(plot):
+                    try:
+                        plot = translate.to_english(plot)
+                    except translate.TranslateError as e:
+                        self.toast.emit(f"Kept the Japanese description: {e}")
+            uids = db.uuids_for(key)
+            with db._tx() as c:
+                c.executemany("UPDATE media_items SET original_title=COALESCE(?, original_title), "
+                              "release_date=COALESCE(?, release_date), certification=COALESCE(?, certification) WHERE uuid=?",
+                              [(n["original_title"] or None, n["release_date"] or None, n["certification"] or None, u) for u in uids])
+            if plot:
+                db.set_synopsis_many(uids, plot)
+            if n["genres"]:
+                db.set_tag_group(uids, "genre:", n["genres"])
+            if n["studios"]:
+                db.set_tag_group(uids, "studio:", n["studios"])
+            if n["title"]:
+                self.setTitle(key, n["title"])
+            self.toast.emit("Details read from the .nfo")
+            self.boxArtChanged.emit(key)
+            self.libraryChanged.emit()
+        threading.Thread(target=work, daemon=True, name="read-nfo").start()
 
     @Slot(str, str)
     def setEpisodeTitle(self, key: str, text: str):

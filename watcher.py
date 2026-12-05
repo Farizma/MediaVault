@@ -14,7 +14,7 @@ from watchdog.events import FileSystemEventHandler
 from watchdog.observers import Observer
 
 import database as db
-from utils import autotag, boxart, media_probe, progress, r18, scraper, tagrules, tpdb
+from utils import autotag, boxart, media_probe, nfo, progress, r18, scraper, tagrules, tpdb, translate
 
 log = logging.getLogger(__name__)
 
@@ -133,6 +133,7 @@ def _scrape_into(rows, tags, opts=None, source: str = "tmdb", task=None, tab: st
         answers = _adult_many([r["file_path"] for r, _ in todo], r18.lookup, task)
     else:
         answers = asyncio.run(scraper.scrape_many([(r["media_type"], p) for r, p in todo], keys, source, task=task))
+    answers = [_local(r["file_path"], h) for (r, _), h in zip(todo, answers)]
     task.update(label=f"Downloading artwork \u00B7 {tab}", done=0, total=len(todo), detail="")
     gallery_done = set()
     images, missed, cast_done = {}, [], set()
@@ -225,6 +226,21 @@ def _adult_many(paths: list[str], lookup, task=None) -> list:
                 task.step(detail=Path(p).name)
     with ThreadPoolExecutor(4) as pool:
         return list(pool.map(one, paths))
+
+
+def _local(path: str, hit, english: bool = True):
+    """An online answer finished on this PC: the .nfo beside the video laid over it (its description wins; no
+    online answer and the .nfo is the title's details), then a Japanese description put into English (english:
+    only when the description is going to be used, so no title is sent to a translator for nothing)."""
+    if isinstance(hit, Exception):
+        n = nfo.read(path)
+        if not (n and n["title"]):
+            return hit
+        hit = None
+    else:
+        n = nfo.read(path)
+    hit = nfo.overlay(hit, n)
+    return translate.english_synopsis(hit) if english else hit
 
 
 def adult_hit(item: dict, source: str, keys: dict) -> dict | None:
@@ -426,28 +442,24 @@ def _fetch_groups(directory, groups, opts, keys, anime, redo_images, t, adult: s
             continue
         title = db.series_title(first["title"]) if kind == "show" else first["title"]
         year = (first.get("release_date") or "")[:4] or None
+        hit, tid = None, None
         try:
             if adult:
                 hit = adult_hit(first, adult, keys)
-                if not hit:
-                    continue
-                tid = None
             elif anime:
                 from utils import anilist
                 hit = anilist.details(first["anilist_id"]) if first.get("anilist_id") else anilist.lookup(title, year)
-                if not hit:
-                    continue
-                tid = None
             else:
                 tid = first.get("tmdb_id")
-                if not tid:
-                    hit = scraper._tmdb(kind, scraper.Parsed(title, year, None, None), keys["tmdb"])
-                    tid = hit and hit.get("tmdb_id")
-                if not tid:
-                    continue
-                hit = scraper.tmdb_details(kind, tid, keys["tmdb"])
+                if not tid and keys["tmdb"]:
+                    found = scraper._tmdb(kind, scraper.Parsed(title, year, None, None), keys["tmdb"])
+                    tid = found and found.get("tmdb_id")
+                if tid:
+                    hit = scraper.tmdb_details(kind, tid, keys["tmdb"])
         except Exception as e:   # ScrapeError, AniListError, offline
             log.warning("fetch missing skipped %s: %s", first["title"], e)
+        hit = _local(first["file_path"], hit, english=need["synopsis"])     # its .nfo; English only when wanted
+        if not hit:
             continue
         uids = [i["uuid"] for i in items]
         with db._tx() as c:

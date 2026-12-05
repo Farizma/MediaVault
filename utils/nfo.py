@@ -1,0 +1,112 @@
+""".nfo files beside your videos (the Kodi / Jellyfin / Javinizer format): your own details for a title.
+
+Looked for next to the video: "<video name>.nfo", else "movie.nfo" in its folder. What it says wins for the description
+(its <plot>, or its Japanese <original_plot> translated); for everything else it fills what the online source left
+empty, and when no source knows the title at all it is the title's details. View More can write one for any title
+(prefilled with what Media Vault knows), for you to edit; "Read .nfo" applies it.
+"""
+import logging
+import os
+import xml.etree.ElementTree as ET
+from pathlib import Path
+from xml.sax.saxutils import escape
+
+log = logging.getLogger(__name__)
+
+MAX_BYTES = 2 << 20               # an .nfo is a few kB; anything larger is not one
+
+
+def find(video: str) -> Path | None:
+    p = Path(video)
+    for cand in (p.with_suffix(".nfo"), p.parent / "movie.nfo"):
+        if cand.is_file():
+            return cand
+    return None
+
+
+def _text(root, *tags) -> str:
+    for t in tags:
+        e = root.find(t)
+        if e is not None and (e.text or "").strip():
+            return e.text.strip()
+    return ""
+
+
+def read(video: str) -> dict | None:
+    """The .nfo beside a video as {title, original_title, plot, original_plot, release_date, genres, studios,
+    certification, set}; None when there is none or it cannot be read."""
+    path = find(video)
+    if not path:
+        return None
+    try:
+        if path.stat().st_size > MAX_BYTES:
+            return None
+        root = ET.fromstring(path.read_bytes())    # expat: no external entities, entity expansion is capped
+    except (OSError, ET.ParseError) as e:
+        log.warning(".nfo not readable: %s (%s)", path, e)
+        return None
+    date = _text(root, "premiered", "releasedate", "release_date", "aired")
+    year = _text(root, "year")
+    setname = _text(root, "set/name") or _text(root, "set")
+    studios = [e.text.strip() for e in root.findall("studio") if (e.text or "").strip()]
+    label = _text(root, "label")
+    return {"title": _text(root, "title"),
+            "original_title": _text(root, "originaltitle", "original_title"),
+            "plot": _text(root, "plot", "outline"),
+            "original_plot": _text(root, "originalplot", "original_plot"),
+            "release_date": date[:10] or (year[:4] if year.isdigit() else ""),
+            "genres": list(dict.fromkeys(e.text.strip() for e in root.findall("genre") if (e.text or "").strip())),
+            "studios": list(dict.fromkeys(studios + ([label] if label and label not in studios else []))),
+            "certification": _text(root, "mpaa"), "set": setname}
+
+
+EMPTY_HIT = {"tmdb_id": None, "anilist_id": None, "tpdb_id": None, "kind": "movie", "title": None, "release_date": None,
+             "synopsis": None, "poster_url": None, "banner_url": None, "gallery_urls": [], "genres": [], "studios": [],
+             "cast": [], "score": None, "certification": None, "collection_id": None, "collection_name": None,
+             "collection_poster_url": None, "disc_url": None, "original_title": None, "romaji_title": None,
+             "alt_titles": None}
+
+
+def overlay(hit: dict | None, n: dict | None) -> dict | None:
+    """An online answer with the .nfo laid over it: the .nfo's description wins; the rest only fills gaps. No online
+    answer: the .nfo alone (when it names the title). Its Japanese description rides along as "_original_plot",
+    for translating when it has no English one."""
+    if not n:
+        return hit
+    if not hit:
+        if not n["title"]:
+            return None
+        hit = dict(EMPTY_HIT, title=n["title"])
+    else:
+        hit = dict(hit)
+    if n["plot"]:
+        hit["synopsis"] = n["plot"]
+    for key in ("original_title", "release_date", "certification"):
+        if not hit.get(key) and n[key]:
+            hit[key] = n[key]
+    for key in ("genres", "studios"):
+        if not hit.get(key) and n[key]:
+            hit[key] = n[key]
+    hit["_original_plot"] = n["original_plot"]
+    return hit
+
+
+def write(item: dict, dest: Path, info: dict) -> None:
+    """A template .nfo for a title, filled with what Media Vault knows (info: title, original_title, synopsis,
+    release_date, genres, studios, certification, set, code). Edit it, then View More > Read .nfo."""
+    def tag(name, value):
+        return f"  <{name}>{escape(str(value))}</{name}>\n" if value else f"  <{name}></{name}>\n"
+    body = ["<?xml version=\"1.0\" encoding=\"utf-8\" standalone=\"yes\"?>\n",
+            "<!-- Media Vault reads this file: <plot> is the description shown in View More (it wins over the scraped\n"
+            "     one). <originalplot> is the description in its own language; when <plot> is empty it is translated to\n"
+            "     English (Settings > Integrations & APIs). Every other tag fills what the online source left empty. -->\n",
+            "<movie>\n", tag("title", info.get("title")), tag("originaltitle", info.get("original_title")),
+            tag("plot", info.get("synopsis")), tag("originalplot", ""), tag("premiered", info.get("release_date")),
+            tag("mpaa", info.get("certification"))]
+    body += [tag("genre", g) for g in info.get("genres") or [""]]
+    body += [tag("studio", s) for s in info.get("studios") or [""]]
+    body += [f"  <set>\n    <name>{escape(info.get('set') or '')}</name>\n  </set>\n"]
+    if info.get("code"):
+        body.append(f"  <uniqueid type=\"code\" default=\"true\">{escape(info['code'])}</uniqueid>\n")
+    body.append("</movie>\n")
+    dest.write_text("".join(body), encoding="utf-8")

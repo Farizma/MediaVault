@@ -1122,6 +1122,15 @@ Item {
                     Field { Layout.fillWidth: true; placeholderText: "Paste your ThePornDB token"; echoMode: TextInput.Password; text: Backend.setting("tpdb_key"); onActiveFocusChanged: if (!activeFocus) Backend.setSetting("tpdb_key", text) }
                     Text { Layout.fillWidth: true; wrapMode: Text.Wrap; color: Theme.faint; font.pixelSize: 11
                         text: "Free at theporndb.net (your account \u203A API tokens). Only folders set to Adult \u00B7 TPDB in their Configure window ask it." }
+                    Caption { text: "DEEPL API KEY (TRANSLATING JAPANESE DESCRIPTIONS)" }
+                    Field { Layout.fillWidth: true; placeholderText: "Paste your DeepL API key (optional)"; echoMode: TextInput.Password; text: Backend.setting("deepl_key"); onActiveFocusChanged: if (!activeFocus) Backend.setSetting("deepl_key", text) }
+                    Toggle {
+                        Layout.fillWidth: true
+                        text: "Translate Japanese descriptions to English"
+                        hint: "When a title's description (or its .nfo's) is in Japanese. Uses DeepL with a key (free at deepl.com, 500,000 characters a month), else Google Translate. Only the description is sent."
+                        checked: Backend.setting("translate_japanese") !== "0"
+                        onToggled: Backend.setSetting("translate_japanese", checked ? "1" : "0")
+                    }
                     Caption { text: "OPENSUBTITLES API KEY (SUBTITLE DOWNLOADS)" }
                     RowLayout {
                         Layout.fillWidth: true

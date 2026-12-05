@@ -779,6 +779,29 @@ Item {
                             if (root.d.isSet) root.d.synopsis = text      // the set's own page, if it is the one open
                         }
                     }
+                    // a Japanese description into English; this file's .nfo (read it, open it, or make one)
+                    RowLayout {
+                        readonly property string text: root.info.synopsis || ""
+                        readonly property bool japanese: {
+                            var ja = (text.match(/[\u3040-\u30ff\u3400-\u9fff]/g) || []).length
+                            var all = text.replace(/\s/g, "").length
+                            return all >= 4 && ja / all > 0.3
+                        }
+                        visible: !parent.episodeOnly && (japanese || (root.info.nfo || "") !== "")
+                        spacing: 8
+                        GlassButton { small: true; visible: parent.japanese; label: "Translate to English"
+                            tip: "DeepL with a key in Settings \u203A Integrations & APIs, else Google Translate"
+                            onClicked: Backend.translateSynopsis(root.infoKey) }
+                        GlassButton { small: true; visible: root.info.nfo === "has"; label: "Read .nfo"
+                            tip: "Use the title, description, date, genres and studios from the .nfo beside the video"
+                            onClicked: Backend.readNfo(root.infoKey) }
+                        GlassButton { small: true; visible: root.info.nfo === "has"; label: "Open .nfo"
+                            tip: "Edit it in your text editor, save, then Read .nfo"
+                            onClicked: Backend.openNfo(root.infoKey) }
+                        GlassButton { small: true; visible: root.info.nfo === "none"; label: "Create .nfo"
+                            tip: "A template beside the video, filled with these details, opened for you to edit"
+                            onClicked: Backend.createNfo(root.infoKey) }
+                    }
                     // a film in a box set (an OVA's "#2"): its own episode name and what happens in it
                     Caption { visible: root.info.inSet === true; text: "EPISODE"; Layout.topMargin: parent.episodeOnly ? 0 : 6 }
                     Field {
