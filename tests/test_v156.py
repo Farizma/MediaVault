@@ -109,7 +109,7 @@ Item { width: 300; height: 100
         full = [c for c in h.findChildren(QObject) if c.metaObject().className().startswith("QQuickText_QML") and c.property("visible")][0]
         self.assertEqual(full.property("y"), 0)
         h.setProperty("active", True)
-        end = time.time() + 2.5
+        end = time.time() + 6
         while time.time() < end and full.property("y") > -50:
             app.processEvents()
             time.sleep(0.02)

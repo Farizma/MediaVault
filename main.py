@@ -185,6 +185,15 @@ class App:
                     self.dashboard.toast.emit(f"{n} OVA series {'is' if n == 1 else 'are'} now box sets")
             except Exception:
                 logging.warning("OVA box sets: will try again at the next start", exc_info=True)
+        # once after updating to 1.5.1: folder tags worked out again without date, code and long title folders
+        if self.db.get_setting("autotag_v2_done") != "1":
+            try:
+                from utils import tagrules
+                tagrules.retag_all()
+                self.db.set_setting("autotag_v2_done", "1")
+                changed = True
+            except Exception:
+                logging.warning("auto tags: will try again at the next start", exc_info=True)
         # once: banners for the box sets already in the library (new ones get theirs when scanned)
         if self.db.get_setting("set_banners_done") != "1":
             from watcher import fetch_set_banners

@@ -1,10 +1,17 @@
-## Media Vault 1.5.0
+## Media Vault 1.5.1
 
 **Install or update:** Settings › About & Updates › Download & install (it installs inside Media Vault and reopens),
-or download `MediaVault_v1.5.0_setup.exe` below.
+or download `MediaVault_v1.5.1_setup.exe` below.
 
 **Windows SmartScreen:** this build is not code-signed yet, so Windows may say it "protected your PC".
 Choose *More info* › *Run anyway*. The SHA-256 of the setup file is listed below.
+
+### 1.5.1
+- **Fewer, better automatic tags.** Folders that sort by date (2017, 1 Jan, 2017-03, March 2017), folders named by a
+  code (SONE-360) and a title's own long folder name no longer become tags; the decade tag still shows the year.
+  Existing tags are worked out again once, at the first start.
+- **Insights: the tag list scrolls and has a filter.** Hidden tags come first, then yours (blue), then the ones from
+  folder and file names (grey, without "auto:").
 
 ### 1.5.0
 - **No more subtab row of single films.** A tab whose subfolders each hold one video (a folder per film, like

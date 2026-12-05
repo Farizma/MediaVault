@@ -2,7 +2,8 @@
 without touching the tags you typed, and shown like any other tag (you can remove them).
 
 From the folders: every folder between the library folder and the file ("Movies/Action/Heat.mkv" -> Action),
-except season folders and a folder that is just the title (Heat (1995)/Heat.mkv).
+except season folders, a folder that is just the title (Heat (1995)/Heat.mkv), date folders (2017, 1 Jan, 2017-03),
+a folder named by a code (SONE-360) and very long names (a title's own folder).
 From the file name: resolution, HDR / Dolby Vision, source (Blu-ray, Remux, Web, DVD), video codec, audio format,
 edition (Director's Cut, Extended, IMAX, ...), 3D, multi-language, the release group of an anime file, and the decade.
 """
@@ -12,6 +13,11 @@ import re
 PREFIX = "auto:"
 
 _SEASON = re.compile(r"^(season|series|s)\s*\d{1,2}$|^specials?$", re.I)
+_MONTH = r"(jan(uary)?|feb(ruary)?|mar(ch)?|apr(il)?|may|june?|july?|aug(ust)?|sep(t(ember)?)?|oct(ober)?|nov(ember)?|dec(ember)?)"
+# folders that sort by date are not what a title is about: 2017, 1 Jan, 01 - January, 2017-03, 2017.03.14, March 2017
+_DATE = re.compile(rf"^(\d{{1,2}}[ ._-]*)?{_MONTH}([ ._-]*\d{{2,4}})?$|^\d{{4}}([ ._-]+\d{{1,2}}){{0,2}}$|^\d{{1,2}}[ ._-]+\d{{4}}$", re.I)
+_CODE = re.compile(r"^[a-z]{2,7}-\d{2,5}(?!\w)", re.I)     # a title's own folder named by its code: SONE-360, BIBIVR-005 - ...
+LONG = 48                                                # longer folder names are a title, not a group
 _YEAR = re.compile(r"(?<!\d)(19[2-9]\d|20[0-4]\d)(?!\d)")
 
 # (pattern on the file name, tag). The first match of a group wins, so put specific spellings first.
@@ -53,7 +59,9 @@ def tags_for(path: str, root: str, show: bool = False) -> list[str]:
             folders = [f for f in folders if f != series]
     out = []
     for f in folders:
-        if f.startswith(".") or _SEASON.match(f.strip()) or _same_as_title(f, stem):
+        f = f.strip()
+        if f.startswith(".") or _SEASON.match(f) or _same_as_title(f, stem) or _DATE.match(f) or _CODE.match(f) \
+                or len(f) > LONG:
             continue
         out.append(f.strip())
     text = stem.replace("_", " ")

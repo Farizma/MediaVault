@@ -154,13 +154,32 @@ Item {
                                 }
                             }
                             Text { text: "TAP A TAG TO HIDE IT FROM THESE CHARTS"; Layout.fillWidth: true; color: Theme.faint; font.family: Theme.mono; font.pixelSize: 11; wrapMode: Text.Wrap }
-                            Flow {
-                                Layout.fillWidth: true; spacing: 6
-                                Repeater {
-                                    model: root.ins.tags || []
-                                    Pill { label: (modelData.hidden ? "Hidden: " : "") + modelData.name; selected: !modelData.hidden; accent: Theme.blue; onClicked: Backend.toggleTag(modelData.name) }
+                            Field { id: tagFilter; Layout.fillWidth: true; implicitHeight: 30; topPadding: 5; bottomPadding: 5
+                                placeholderText: "Find a tag (" + (root.ins.tags || []).length + ")" }
+                            // its own scroll area: a big library has hundreds of tags
+                            Flickable {
+                                id: tagScroll
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: Math.min(tagFlow.implicitHeight, 300)
+                                contentHeight: tagFlow.implicitHeight
+                                clip: true
+                                boundsBehavior: Flickable.StopAtBounds
+                                ScrollBar.vertical: ScrollBar { policy: tagFlow.implicitHeight > 300 ? ScrollBar.AlwaysOn : ScrollBar.AsNeeded }
+                                SmoothWheel { view: tagScroll; step: 120 }
+                                Flow {
+                                    id: tagFlow
+                                    width: tagScroll.width - 12; spacing: 6
+                                    Repeater {
+                                        model: (root.ins.tags || []).filter(function(t) {
+                                            var q = tagFilter.text.trim().toLowerCase()
+                                            return q === "" || t.label.toLowerCase().indexOf(q) >= 0 })
+                                        Pill { label: (modelData.hidden ? "Hidden: " : "") + modelData.label; selected: !modelData.hidden
+                                            accent: modelData.auto ? Theme.muted : Theme.blue; onClicked: Backend.toggleTag(modelData.name) }
+                                    }
                                 }
                             }
+                            Text { visible: (root.ins.tags || []).length > 0; Layout.fillWidth: true; wrapMode: Text.Wrap
+                                text: "Blue: your tags. Grey: tags from folder and file names."; color: Theme.faint; font.pixelSize: 11 }
                         }
                     }
     }

@@ -1814,7 +1814,10 @@ class Dashboard(QObject):
             "topTitles": [{"name": n, "minutes": mins} for n, mins in data["top_titles"]],
             "days": [{"label": d[8:], "minutes": mins} for d, mins in data["days"]],
             "genres": [{"name": n, "minutes": mins, "rating": r or 0} for n, mins, r in data["genres"]],
-            "tags": [{"name": t, "hidden": t in excluded} for t in db.user_tags()],
+            # hidden ones first; automatic tags (from folder and file names) after yours, shown without "auto:"
+            "tags": sorted(({"name": t, "hidden": t in excluded, "auto": t.startswith("auto:"),
+                             "label": t[5:] if t.startswith("auto:") else t} for t in db.user_tags()),
+                           key=lambda x: (not x["hidden"], x["auto"], x["label"].casefold())),
             "folders": [{"id": d["id"], "name": d["tab_name"], "hidden": d["id"] in set(db.hidden("insights_dirs"))}
                         for d in db.list_directories()],
         }
