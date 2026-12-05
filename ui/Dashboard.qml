@@ -150,6 +150,7 @@ Item {
     property bool shelf: false
     property var opts: ({})
     property var searchField: null
+    property var toolsRow: null                  // sort, filters and search (the tour points at them)
     property string mark: ""              // "favourite" / "watchlist": show only those
     readonly property bool filtered: query !== "" || genre !== "" || quality !== "" || unwatched || sort !== "title" || mark !== ""
     function applyView() { Backend.setView(query, sort, genre, quality, unwatched) }
@@ -227,7 +228,7 @@ Item {
     function setShelf(on) { shelf = on; stagger = true; staggerOff.restart(); grid.keptY = -1; Backend.setShelf(on); grid.keptY = -1; grid.userScrolled = false; grid.positionViewAtBeginning() }
     Timer { id: searchDebounce; interval: 160; onTriggered: dash.applyView() }
     Shortcut { sequences: [StandardKey.Find]; onActivated: if (dash.searchField) { grid.contentY = grid.originY; dash.searchField.forceActiveFocus() } }
-    Component.onCompleted: opts = Backend.viewOptions()
+    Component.onCompleted: { opts = Backend.viewOptions(); if (Backend.setting("tour_pending") === "1") tourDelay.start() }
     Connections { target: Library; function onModelReset() { dash.opts = Backend.viewOptions() } }
 
     // ---- tab change: the new cards fade up in a quick cascade (30 ms apart, first 14 only)
@@ -768,8 +769,10 @@ Item {
                         // sort and filters on the left (they wrap on a narrow window); the view switch and search stay on the right
                         // plain anchors, not a RowLayout: a wrapping Flow inside a layout makes Qt re-lay out forever
                         Item {
+                            id: toolsRowItem
                             width: parent.width
                             height: Math.max(filterFlow.height, viewTools.height)
+                            Component.onCompleted: dash.toolsRow = toolsRowItem
                             Flow {
                                 id: filterFlow
                                 visible: !dash.folderHome
@@ -1230,6 +1233,7 @@ Item {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     Rectangle {
+                        id: tabStrip
                         anchors.centerIn: parent
                         width: Math.min(tabList.contentWidth + 8, parent.width)
                         height: 38; radius: 14
@@ -1339,7 +1343,7 @@ Item {
                 }
                 Row {
                     spacing: 8
-                    GlassButton { tip: "Add a folder; it becomes a tab"; small: true; label: "Add folder"; glyph: "+"; onClicked: Backend.pickFolder() }
+                    GlassButton { id: addFolderBtn; tip: "Add a folder; it becomes a tab"; small: true; label: "Add folder"; glyph: "+"; onClicked: Backend.pickFolder() }
                     GlassButton { id: insightsBtn; tip: "Watch time and favourite genres"; small: true; label: "Insights"; glyph: "●"; glyphColor: Theme.blue
                         active: insightsSheet.shown > 0.5; onClicked: insightsSheet.open(insightsBtn) }
                     GlassButton { tip: Backend.updateCount > 0 ? (Backend.updateCount === 1 ? "1 update is waiting (About & Updates)" : Backend.updateCount + " updates are waiting (About & Updates)")
@@ -1358,6 +1362,7 @@ Item {
         onAddActor: (keys, source) => actorSheet.begin(keys, source) }
     PickerView { id: picker; anchors.fill: parent }
     SettingsView { id: settings; anchors.fill: parent; onThemeChosen: (id) => dash.switchTheme(id)
+        onTourAsked: { settings.close(); tourDelay.interval = 450; tourDelay.restart() }
         onConfigureFolder: (id, source) => folderConfig.show(id, source)
         onOpenTagManager: (source) => tagManager.show(source, 0) }
     FolderConfig { id: folderConfig; anchors.fill: parent; onChanged: settings.folders = Backend.directories() }
@@ -1370,6 +1375,45 @@ Item {
     ActorSheet { id: actorSheet; anchors.fill: parent; onAdded: if (detail.visible) detail.refresh() }
     ResumeAsk { id: resumeAsk; anchors.fill: parent }
     Connections { target: Backend; function onFolderPicked(path, name) { folderSheet.open(path, name) } }
+
+    // first-start tour (Settings › Help can show it again)
+    Tour {
+        id: tour; anchors.fill: parent
+        onFinished: { Backend.setSetting("tour_pending", ""); grid.contentY = grid.originY; grid.forceActiveFocus() }
+        reveal: function(item) {                     // a part of the scrolling page: bring it a third of the way down
+            for (var a = item; a && a !== grid; a = a.parent) {}
+            if (!a) return                           // the top bar: always on screen
+            var top = item.mapToItem(grid, 0, 0).y
+            if (top >= topBar.height + 10 && top + item.height <= grid.height - 10) return
+            var want = grid.contentY + top - grid.height * 0.3
+            grid.contentY = Math.max(grid.originY, Math.min(grid.originY + grid.contentHeight - grid.height, want))
+        }
+    }
+    Timer { id: tourDelay; interval: 2600; onTriggered: dash.startTour() }     // after the vault has opened
+    function startTour() {
+        grid.contentY = grid.originY                 // from the top, so every part it points at is on screen
+        var card = function() {                      // the first poster (made when it scrolls into view)
+            if (grid.count === 0) return null
+            grid.positionViewAtIndex(0, GridView.Center)
+            return grid.itemAtIndex(0)
+        }
+        tour.start([
+            { target: null, title: "Welcome to Media Vault",
+              body: "A quick look around: six stops, about half a minute. Skip it any time with Esc; Settings \u203A Help shows it again." },
+            { target: tabStrip, title: "Every folder is a tab",
+              body: "All shows everything. Drag a tab to reorder it, double-click to rename it." },
+            { target: addFolderBtn, title: "Add more folders",
+              body: "Pick a folder and choose what to look up for it: titles, covers, cast, box sets. New videos appear by themselves." },
+            { target: dash.toolsRow, title: "Find anything",
+              body: "Search matches title, synopsis, tags, genres, year and format (Ctrl+F). Sort and filters narrow the shelf; the switch on the right picks Grid, Shelf or Landscape." },
+            { target: card, title: "Open a title",
+              body: "Hover a poster for a silent preview. Click it for View More: details, cast, gallery, the 3D box, Fix Scraped Data, and Play." },
+            { target: insightsBtn, title: "Insights",
+              body: "Your watch time and favourite genres, from what you actually watched." },
+            { target: settingsBtn, title: "Settings",
+              body: "Themes, playback, folders and what they look up, remote access, backups and updates. This tour is in Help." }
+        ])
+    }
 
     // the rounded-corner mask every poster card uses: one shared picture, not one per card
     Item { id: posterMask; width: dash.cardW; height: dash.cardH; visible: false; layer.enabled: true

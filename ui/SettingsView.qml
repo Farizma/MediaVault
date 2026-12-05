@@ -34,6 +34,7 @@ Item {
     readonly property string sectionName: sections[section][0]
     signal configureFolder(int id, var source)      // the dashboard opens the folder's Configure window
     signal openTagManager(var source)
+    signal tourAsked()                                // Help › Take the tour again
     property string discordDetail: Backend.setting("discord_detail") || "title"
     property string discordState: Backend.discordStatus()
     property string discordPaused: Backend.setting("discord_paused") || "show"
@@ -1477,6 +1478,21 @@ Item {
                     Layout.fillWidth: true
                     spacing: 10
                     Heading { title: "Help"; sub: "Keyboard shortcuts and tips. Hover any button for a moment to see what it does."; Layout.rightMargin: 48 }
+                    Rectangle {                                   // the first-start tour, again
+                        Layout.fillWidth: true
+                        implicitHeight: 64; radius: 12; color: Theme.slate; border.color: Theme.line
+                        RowLayout {
+                            anchors { fill: parent; leftMargin: 14; rightMargin: 14 }
+                            spacing: 12
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 2
+                                Text { text: "Tour of Media Vault"; color: "#FFFFFF"; font.pixelSize: 13; font.weight: Font.Bold }
+                                Text { Layout.fillWidth: true; text: "The walk-through from your first start: tabs, search, View More, Insights and Settings."; color: Theme.faint; font.pixelSize: 12; wrapMode: Text.Wrap }
+                            }
+                            GlassButton { small: true; label: "Take the tour"; onClicked: root.tourAsked() }
+                        }
+                    }
                     component Keycap: Rectangle {
                         property string k
                         implicitWidth: Math.max(28, capText.implicitWidth + 16); implicitHeight: 28; radius: 7

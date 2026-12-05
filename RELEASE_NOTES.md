@@ -10,6 +10,10 @@ Choose *More info* › *Run anyway*. The SHA-256 of the setup file is listed bel
 - **Fixed: a fresh install would not open** ("no such table: settings", issue #1). Since 1.4.0 the first start read a
   setting before the library database was set up. It now starts on the setup screen, including on a PC where an
   earlier version already failed once.
+- **First-start tour.** After setup, a short walk-through lights up each part of the library in turn: tabs,
+  Add folder, search and filters, a poster and View More, Insights and Settings. Skip it any time (Esc), or take it
+  again from Settings › Help › *Take the tour*.
+- **README and roadmap** brought up to date, with screenshots and animations.
 
 ### 1.4.7
 - **.nfo files kept in step, both ways.** In a folder with *Save .nfo files beside the videos* ticked:

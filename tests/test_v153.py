@@ -40,3 +40,49 @@ class FreshInstallTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TourTests(unittest.TestCase):
+    def test_setup_asks_for_the_tour_once(self):
+        from pathlib import Path
+        main = Path("main.py").read_text(encoding="utf-8")
+        self.assertIn('db.set_setting("tour_pending", "1")', main.split("def finish_setup")[1].split("def ")[0])
+        from ui.dashboard import SETTINGS
+        self.assertIn("tour_pending", SETTINGS)
+        dash = Path("ui/Dashboard.qml").read_text(encoding="utf-8")
+        self.assertIn('Backend.setting("tour_pending") === "1"', dash)
+        self.assertIn('Backend.setSetting("tour_pending", "")', dash)          # skipped or done: not again
+        self.assertIn("onTourAsked", dash)
+        self.assertIn("signal tourAsked()", Path("ui/SettingsView.qml").read_text(encoding="utf-8"))
+
+    def test_tour_steps_skip_and_keys(self):
+        from PySide6.QtCore import QUrl
+        from PySide6.QtGui import QGuiApplication
+        from PySide6.QtQml import QQmlComponent, QQmlEngine
+        QGuiApplication.instance() or QGuiApplication([])
+        import ui
+        eng = QQmlEngine()
+        eng.rootContext().setContextProperty("Theme", ui.THEME)
+        comp = QQmlComponent(eng)
+        comp.setData(b"""import QtQuick
+Item { width: 800; height: 600
+  property int done: 0
+  Rectangle { id: a; x: 100; y: 50; width: 80; height: 30 }
+  Rectangle { id: hidden; visible: false; width: 10; height: 10 }
+  Tour { id: t; objectName: "tour"; anchors.fill: parent; onFinished: parent.done++ }
+  function go() { t.start([{ target: null, title: "Hi", body: "" }, { target: a, title: "A", body: "" },
+                           { target: hidden, title: "gone", body: "" }, { target: function() { return a }, title: "F", body: "" }]) }
+}""", QUrl.fromLocalFile(str(__import__("pathlib").Path("ui/x.qml").resolve())))
+        root = comp.create()
+        self.assertIsNotNone(root, comp.errors())
+        from PySide6.QtCore import QObject
+        tour = root.findChild(QObject, "tour")
+        root.metaObject().invokeMethod(root, "go")
+        self.assertEqual(tour.property("steps").property("length").toInt(), 3)   # the hidden part's stop is left out
+        tour.metaObject().invokeMethod(tour, "go", __import__("PySide6.QtCore", fromlist=["Q_ARG"]).Q_ARG("QVariant", 1))
+        QGuiApplication.processEvents()
+        self.assertEqual(tour.property("step"), 1)
+        hole = tour.property("hole")
+        self.assertEqual((hole.x(), hole.y(), hole.width()), (92, 42, 96))   # the part, padded by 8
+        tour.metaObject().invokeMethod(tour, "close")
+        self.assertEqual(root.property("done"), 1)

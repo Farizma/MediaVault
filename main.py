@@ -82,6 +82,7 @@ class App:
             db.add_directory(f["path"], f["tab"], bool(f["scrape"]), f.get("parts"), "anilist" if f.get("anime") else "tmdb")
         if options["associate"]:
             self.set_file_types(True)
+        db.set_setting("tour_pending", "1")       # the dashboard walks a new user through it once
         self.start_library()
 
     def start_library(self):

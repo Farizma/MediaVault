@@ -1,14 +1,97 @@
 # Media Vault
 
-A Windows media library and player. It watches your movie and TV folders, scrapes covers and details, and plays
-everything in a full-screen player with a glass HUD. PySide6 + QML front end, Python back end, mpv or VLC for playback.
+A Windows media library and player. Point it at your folders and it keeps the library up to date by itself:
+it finds new videos, looks up covers and details, and plays everything in a full-screen player with glass controls.
+PySide6 + QML front end, Python back end, mpv or VLC for playback.
+
+![The library](docs/images/dashboard.png)
 
 ## Download
 
 Get the latest **MediaVault_v…_setup.exe** from [Releases](https://github.com/Farizma/MediaVault/releases/latest) and run it.
-The setup wizard installs wherever you choose: your user folder needs no administrator rights, while Program Files
-or "Install for all users" asks Windows for permission. Updates: Settings › About & Updates checks GitHub and installs
-new versions inside Media Vault, with no wizard: it closes, updates and opens again.
+The setup installs wherever you choose: your user folder needs no administrator rights, while Program Files
+or "Install for all users" asks Windows for permission.
+
+The setup file is not code-signed yet, so Windows SmartScreen may say it "protected your PC": choose
+*More info* › *Run anyway*. Each release lists the file's SHA-256.
+
+Updates: Settings › About & Updates checks GitHub and installs new versions inside Media Vault, with no wizard.
+It closes, updates and opens again.
+
+## First start
+
+A short setup asks for your folders (each becomes a tab) and, optionally, a TMDB key for posters and synopses.
+Then a tour walks you through the library: tabs, search, View More, Insights and Settings. Skip it with Esc,
+or take it again any time from Settings › Help.
+
+![The first-start tour](docs/images/tour.gif)
+
+## What it does
+
+### Library
+- **Tabs per folder**, renamable and draggable, with optional subtabs from subfolders and folder-card tabs.
+  A tab inside another tab's folder takes over its files.
+- **Search** across title, synopsis, tags, genres, notes, year and format; sort, genre / quality / unwatched
+  filters, favourites, a watchlist and *Surprise me*.
+- **Three layouts per tab:** Grid, Shelf (DVD spines) and Landscape (16:9 thumbnails).
+- **Continue Watching** and **Recently Added** rows, and a recommended billboard.
+- **Box sets:** films of a series (TMDB collections, or "Part 1 / Ep 1" names) share one card; make your own,
+  move films between sets, or ungroup one.
+- **Big libraries stay fast:** card pictures are prepared in the background, and the first screen of every tab
+  is ready before you open it.
+
+### View More
+- A **3D DVD box** you can spin and zoom, with front, spine, back and disc art. Scraped art first; yours always wins.
+  Any Gallery image can become the whole cover, one face, or the banner.
+- Details, audience rating beside your own score, alternate titles (English, romanized, native), tags, notes,
+  **cast** with photos, and a **Gallery** of stills.
+- **Show in folder**, **Open .nfo**, and for JAV titles the product code (for example SONE-360) under the title.
+- Resume or start over; choose a thumbnail from the video.
+
+<p>
+  <img src="docs/images/view-more.png" width="66%" alt="View More">
+  <img src="docs/images/dvd-box.gif" width="32%" alt="The 3D DVD box spinning">
+</p>
+
+### Looking things up
+- **Per-folder sources:** TMDB (films and TV), AniList (anime), OMDb ratings, ThePornDB, and r18.dev for JAV
+  (matched by the code in the file name, with large stills and the full sleeve).
+- **Choose what each folder looks up:** titles, synopsis, genres, box art, disc art, box sets, actors and photos.
+  *Fetch missing* fills gaps without touching your edits; *Download images again* replaces small old pictures.
+- **Fix Scraped Data:** search every source at once, pick several results and take each field from any of them,
+  with a translation preview.
+- **Translation:** Japanese titles and synopses into English with DeepL (your key) or Google.
+- **.nfo files (Kodi / Javinizer format):** read on scan, written beside the videos if you tick it, and kept in step
+  both ways: your edits in Media Vault go into the .nfo, and a .nfo you edit is read back in when you save it.
+
+### Player
+- mpv or VLC, chosen from your hardware. Track, subtitle and audio-delay controls, speed 0.5×–3×, upscaling,
+  HDR tone mapping or passthrough, and 3D / VR formats (180°, 360°, fisheye).
+- Skip intro, skip credits into a next-episode countdown, picture in picture, black out other screens,
+  snapshot to box art or fanart.
+- **Keyboard and game controller**, remappable in Settings › Controls.
+
+### Everywhere else
+- **Remote access** through Tailscale: your phone or another PC opens the library in a browser, with a password,
+  a QR code and a home-screen app. Video converts as it streams when it has to.
+- **Casting** to AirPlay and Chromecast (optional add-ons).
+- **Privacy lock** on launch: password, Windows Hello, security keys or phone passkeys; private tabs.
+- **Insights:** watch time and favourite genres from what you actually watched.
+- **Library Status:** duplicates (best copy marked), missing episodes, missing artwork and offline folders.
+- **Themes:** eight dark themes including a custom one, optional animated colours, Liquid Glass or Classic controls.
+- **Discord status**, optional, with privacy settings.
+- **Backups:** automatic database backups, and portable `.mvault` files with the whole library and its artwork.
+- **About & Updates:** every tool Media Vault uses with its version, updated one at a time or all at once,
+  each with a rollback.
+
+![Settings](docs/images/settings.png)
+
+<sub>Screenshots use invented films and drawn posters.</sub>
+
+## Roadmap
+
+Ideas not built yet, and the full history of what shipped in each version: [ROADMAP.md](ROADMAP.md).
+Release notes for each version are on the [Releases](https://github.com/Farizma/MediaVault/releases) page.
 
 ## Run from source
 
@@ -22,81 +105,9 @@ Tests: `python -m unittest discover -s tests` (Qt tests need `QT_QPA_PLATFORM=of
 Installer: `python build_installer.py` on Windows (PyInstaller, then Inno Setup 6) makes
 `dist/MediaVault_v<version>_setup.exe`. Releases are built by `.github/workflows/release.yml`: raise `VERSION`
 in `version.py` and push to `main`; the workflow tests, builds the setup on Windows, and publishes release
-`v<version>` (pushing a tag `v<version>` works too).
+`v<version>`.
 
-## What it does
+## Reporting a problem
 
-- **Library:** tabs per watched folder (renamable), search across title, synopsis, tags, genres, year and codec,
-  six sort orders, genre / quality / unwatched filters, a recommended carousel, and a Grid or Spine Shelf view.
-  Films of the same series (TMDB collections) share one box-set card; make your own sets, move films between
-  sets, or ungroup one. In View More the films are pulled out of the set into a floating 3D carousel (a gentle
-  wave while idle); the title is a dropdown of the set's films, and each film shows its full page.
-- **View More:** reorder its sections (Settings › Appearance › View More layout); audience star rating from
-  TMDB / IMDb beside your own score; file type shown as the extension; Resume and From start for part-watched titles.
-- **Cast:** actors with their part and a round photo in View More (TMDB), shared across titles.
-- **Per-folder scraping:** when you add a folder, pick what to scrape (titles, synopsis, genres, box art, disc
-  art, box sets, actors, actor photos); change it later in Settings › Library › Configure. "Fetch missing" fills gaps for
-  titles already there without touching your edits.
-- **Fix Scraped Data:** search TMDB, AniList and OMDb at once by hand from View More when a title was scraped wrong; title, details, genres,
-  cover, disc and box set are pulled again. Your own tags, rating, notes and art stay.
-- **3D DVD box:** posters fly into a spinning, draggable box (no GPU needed) with front, spine, back and disc art.
-  Scraped art first; your own art always wins.
-- **Player:** mpv or VLC chosen from your hardware (override in Settings), Audio and Video panel with track,
-  audio delay (lip sync), subtitle, timing, style, speed (0.5×–3×), upscaling, HDR and VR options, skip intro, skip credits into the next-episode
-  countdown, picture in picture, snapshot to box art or fanart.
-- **Library Status:** duplicates (best copy marked), missing episodes, missing artwork and offline folders, each
-  ignorable for now or forever.
-- **Streaming:** a private link any browser on your Wi-Fi can open, plus AirPlay and Chromecast with optional add-ons.
-- **HDR:** HDR10 / HLG detected; tone mapping for normal screens with per-scene adaptation and a brightness
-  target, or HDR passed straight through to an HDR screen (MPV engine).
-- **Discord status:** optional "Watching …" status with three detail levels; home videos never show their name.
-- **Themes:** eight dark themes including a custom one with a colour wheel, optional animated glow.
-- **Backups:** automatic database backups, plus portable `.mvault` files with the whole library and its artwork.
-- **About & Updates:** Settings › About & Updates lists every tool Media Vault uses with its version, and updates them
-  one at a time or all at once; a badge on Settings shows when something is waiting. Every update can be rolled back
-  (Media Vault itself to the previous release, the video engines and shader to the version they replaced).
-- **Help:** shortcut sheet in Settings › Help; hover any button for a hint.
-
-Build history and what is tested vs. written-but-unrun: [ROADMAP.md](ROADMAP.md).
-
-## Roadmap
-
-Status: 🟢 planned (decided, not built) · 💡 proposed (not decided yet) · ✅ shipped (moved to "What it does").
-
-### Planned
-
-_Nothing decided yet. Ideas move here once we choose to build them._
-
-### Shipped
-
-| Idea | Version |
-|---|---|
-| Fix match, audio delay, box sets (collections), Discord status, better HDR | Round 9 |
-| Box set carousel, editable box sets, cast and photos, per-folder scrape choices | Round 10 |
-| Box set title dropdown, pull-out carousel with wave, reorderable View More, audience rating, Resume / From start | Round 11 |
-| v1.0.0: Windows setup, Components and GitHub update checks | 1.0.0 |
-| View More fix, setup elevation fix, smooth wheel scrolling, smoother parallax, Black Out button, Insights window | 1.0.1 |
-| Anime (AniList), crop editor, Gallery, auto tags, hide from All / Insights, tab and layout dragging, full Custom theme, player window and PiP fixes | 1.0.2 |
-| Age ratings, original / romaji titles, Tag Manager, tag rules, folder Configure window, themed player | 1.0.3 |
-| Fix Scraped Data across TMDB, AniList and OMDb, AniList % scores, adult / OVA file names | 1.0.4 |
-| Updates inside Media Vault (no wizard), Update all, update badge, rollbacks | 1.0.5 |
-| Alternate titles (English / Romanized / Native / Other), Discord status text and privacy, encrypted API keys, tag suggestions, adult OVAs as box sets, AniList tags as genres, studio tags, whole-cover scans, DVD-shaped box, close and libmpv update fixes | 1.0.6 |
-| Hover preview fix and switch, dashboard keeps its place, automatic OVA box sets, carousel rotation | 1.0.7 |
-| Opening vault animation, animated filters and tab entrances, banners from the best TMDB backdrop (dashboard and View More), links in Fix Scraped Data, TMDB episode stills, Front art opens the crop editor | 1.0.8 |
-
-### Proposed
-
-| Idea | What it adds | Size |
-|---|---|---|
-| Continue Watching row + Up Next queue | Half-watched titles first on the dashboard; queue titles to play back to back | S |
-| Seek-bar previews | Thumbnail of the frame under the cursor when hovering the progress bar | M |
-| Trailers | Play the TMDB trailer from View More | S |
-| Profiles | Separate watch progress and ratings per person; a kids profile limited by rating | M |
-| Subtitle download | Fetch missing subtitles from OpenSubtitles, with auto-sync to the audio | M |
-| Phone remote | Control playback from a phone using the existing streaming server | M |
-| Watch together | Synced playback across PCs on the same network | L |
-| Trakt / Letterboxd sync | Two-way watch history and ratings | M |
-| Kodi / Jellyfin NFO | Read and write `.nfo` files so metadata travels with the files | S |
-| Year in review | A yearly "wrapped" page from the watch log: hours, top genres, most rewatched | S |
-| Match display refresh rate | Switch the monitor to the film's frame rate (24p) while playing | M |
-| Physical collection | Scan a disc barcode to log DVDs and Blu-rays you own; "owned on disc" badge | M |
+Open an [issue](https://github.com/Farizma/MediaVault/issues) with what you did and what happened.
+The log is at `%LOCALAPPDATA%\MediaVault\media_vault.log`; attaching it helps a lot.
