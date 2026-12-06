@@ -657,8 +657,8 @@ Item {
                     visible: (root.info.code || "") !== ""
                     Layout.fillWidth: true
                     Layout.topMargin: 6
-                    spacing: 12
-                    Text { Layout.preferredWidth: 104; text: "CODE"; color: Theme.faint; font.family: Theme.mono; font.pixelSize: 10 }
+                    spacing: 8
+                    Text { text: "CODE"; color: Theme.faint; font.family: Theme.mono; font.pixelSize: 10 }    // just its own width
                     Rectangle {
                         implicitWidth: codeText.implicitWidth + 16; implicitHeight: 22; radius: 6
                         color: codeArea.containsMouse ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(1, 1, 1, 0.07)
@@ -828,6 +828,9 @@ Item {
                         GlassButton { small: true; visible: root.info.nfo === "has"; label: "Update .nfo"
                             tip: "Write the details shown here into the .nfo (what you changed in Media Vault)"
                             onClicked: Backend.updateNfo(root.infoKey) }
+                        GlassButton { small: true; visible: root.info.nfo === "has"; label: "Rewrite .nfo"
+                            tip: "Make the .nfo again with only what Media Vault reads, combining these details with every .nfo beside the video. The old file goes to Media Vault's backups"
+                            onClicked: Backend.rewriteNfo(root.infoKey) }
                     }
                     // a film in a box set (an OVA's "#2"): its own episode name and what happens in it
                     Caption { visible: root.info.inSet === true; text: "EPISODE"; Layout.topMargin: parent.episodeOnly ? 0 : 6 }

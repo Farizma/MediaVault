@@ -2911,6 +2911,29 @@ class Dashboard(QObject):
         threading.Thread(target=work, daemon=True, name="nfo-files").start()
 
     @Slot(str)
+    def rewriteNfo(self, key: str):
+        """View More > Rewrite .nfo: one fresh .nfo with only the fields Media Vault reads, combining these details with
+        every .nfo beside the video (the old ones are backed up first)."""
+        item = self._one_file(key)
+        if not item:
+            return
+        try:
+            dest = nfo.rewrite(item, self._nfo_details(key, item))
+        except (OSError, SyntaxError) as e:
+            self.toast.emit(f"Could not write the .nfo: {e}")
+            return
+        self.toast.emit(f"Rewrote {dest.name}: the old one is in Media Vault's backups")
+        self.boxArtChanged.emit(key)
+
+    @Slot(int)
+    def rewriteFolderNfos(self, dir_id: int):
+        """A folder's Configure window > Rewrite .nfo files: every film's .nfo made again and combined (see rewriteNfo)."""
+        def work():
+            n = nfo.rewrite_many(db.list_media(dir_id))
+            self.toast.emit(f"Rewrote {n} .nfo file{'s' if n != 1 else ''}; the old ones are in Media Vault's backups")
+        threading.Thread(target=work, daemon=True, name="nfo-rewrite").start()
+
+    @Slot(str)
     def openNfo(self, key: str):
         item = self._one_file(key)
         path = item and nfo.find(item["file_path"])

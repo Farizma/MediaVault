@@ -147,6 +147,19 @@ Sheet {
                         GlassButton { small: true; label: "Create .nfo files"; Layout.alignment: Qt.AlignRight
                             tip: "A .nfo beside every film here that has none, from its details (yours are kept). Tick Save .nfo files above to make them as titles are scraped"
                             onClicked: Backend.createFolderNfos(root.folderId) }
+                        GlassButton {      // two clicks: it replaces every .nfo in the folder
+                            id: rewriteBtn
+                            property bool asking: false
+                            small: true; Layout.alignment: Qt.AlignRight
+                            label: asking ? "Rewrite them all?" : "Rewrite .nfo files"
+                            tip: "Make every film's .nfo again with only what Media Vault reads, combined with the .nfo files already there (nothing is lost; the old files go to Media Vault's backups)"
+                            onClicked: {
+                                if (!asking) { asking = true; rewriteReset.restart(); return }
+                                asking = false
+                                Backend.rewriteFolderNfos(root.folderId)
+                            }
+                            Timer { id: rewriteReset; interval: 4000; onTriggered: rewriteBtn.asking = false }
+                        }
                     }
                 }
 

@@ -207,7 +207,7 @@ class ViewMoreTests(unittest.TestCase):
         made = self.root / "ABC-123.nfo"
         n = nfo.read(str(self.root / "ABC-123.mp4"))
         self.assertEqual((n["title"], n["plot"], n["genres"]), ("ABC-123", JA, ["Drama"]))     # prefilled
-        self.assertIn('<uniqueid type="code" default="true">ABC-123</uniqueid>', made.read_text(encoding="utf-8"))
+        self.assertNotIn('<uniqueid', made.read_text(encoding="utf-8"))       # 1.5.3: only fields Media Vault reads (the code is in the file name)
         self.assertEqual(self.d.detail(self.uid)["nfo"], "has")
         made.write_text("<movie><title>ABC-123 Edited</title><plot>Written by me.</plot><genre>Romance</genre>"
                         "<premiered>2024-05-06</premiered></movie>", encoding="utf-8")

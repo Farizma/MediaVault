@@ -30,6 +30,7 @@ _Nothing decided yet._
 
 | Version | What came in |
 |---|---|
+| 1.5.3 | Rewrite .nfo files: only the fields Media Vault reads, every .nfo beside the video combined, old ones backed up |
 | 1.5.2 | One What's new button; backups renamed (kept for good) and deleted; .nfo template with every Kodi block explained; actors read from and written to .nfo; forgiving .nfo reading |
 | 1.5.1 | No tags from date, code or long title folders; Insights tags scroll and filter |
 | 1.5.0 | One page per actor across sources; Fix actor and Add actor search every site; hover marks on gallery and cast; Fix Scraped Data text reads in full on hover; IMDb dates; no subtab row for a folder per film; Box sets pill per tab |

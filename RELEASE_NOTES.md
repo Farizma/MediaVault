@@ -1,10 +1,24 @@
-## Media Vault 1.5.2
+## Media Vault 1.5.3
 
 **Install or update:** Settings › About & Updates › Download & install (it installs inside Media Vault and reopens),
-or download `MediaVault_v1.5.2_setup.exe` below.
+or download `MediaVault_v1.5.3_setup.exe` below.
 
 **Windows SmartScreen:** this build is not code-signed yet, so Windows may say it "protected your PC".
 Choose *More info* › *Run anyway*. The SHA-256 of the setup file is listed below.
+
+### 1.5.3
+- **Rewrite .nfo files.** A folder's Configure window has *Rewrite .nfo files* (it asks once more), and View More has
+  *Rewrite .nfo*. Each makes the .nfo again with only the fields Media Vault reads (title, original title, plot,
+  original plot, release date, age rating, genres, studios, box set, actors), combining what Media Vault knows with
+  every .nfo beside the video (<name>.nfo and movie.nfo) into one:
+  - lists are joined without repeats (genres, studios, actors; "Saika Kawakita" and "Kawakita Saika" are one person,
+    with the role from one file and the photo from the other);
+  - when two say different things (two plots), both are kept, Media Vault's first, so you delete the extra rather than
+    lose it;
+  - the files it replaces are copied to Media Vault's backups (backups/nfo), and a movie.nfo is folded in and
+    removed when it belongs to that video alone.
+- **New .nfo files hold only what Media Vault reads,** each with a note on its format.
+- **The JAV code sits right next to its label** in View More.
 
 ### 1.5.2
 - **One What's new button.** Release notes is folded into it: with an update waiting it shows what the update brings,

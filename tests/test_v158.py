@@ -97,22 +97,15 @@ class NfoTemplateTests(unittest.TestCase):
 
 
 class NfoFullTemplateTests(unittest.TestCase):
-    def test_every_block_with_notes_and_actors_round_trip(self):
+    def test_only_used_fields_and_actors_round_trip(self):
         import xml.etree.ElementTree as ET
         from utils import nfo
         d = Path(tempfile.mkdtemp()) / "x.nfo"
         nfo.write({}, d, {"title": "Summer Wars", "release_date": "2009-08-01", "genres": ["Animation"],
                           "actors": [{"name": "Ryunosuke Kamiki", "role": "Kenji"}, {"name": "Nanami Sakuraba", "role": ""}]})
         root = ET.fromstring(d.read_bytes())                   # valid XML
-        for block in ("sorttitle", "outline", "tagline", "ratings/rating/value", "userrating", "top250", "tag", "country",
-                      "director", "credits", "set/overview", "uniqueid", "thumb", "fanart/thumb", "trailer", "runtime",
-                      "playcount", "lastplayed", "resume/position", "fileinfo/streamdetails/video/codec",
-                      "fileinfo/streamdetails/audio/language", "fileinfo/streamdetails/subtitle/language", "dateadded",
-                      "showlink", "status", "aired", "actor/order"):
-            self.assertIsNotNone(root.find(block), block)
-        text = d.read_text(encoding="utf-8")
-        self.assertIn("[used]", text)
-        self.assertIn("YYYY-MM-DD HH:MM:SS", text)
+        self.assertEqual({c.tag for c in root}, {"title", "originaltitle", "plot", "originalplot", "premiered", "mpaa",
+                                                 "genre", "studio", "set", "actor"})       # what Media Vault reads, nothing else
         r = nfo.read(d)
         self.assertEqual([a["name"] for a in r["actors"]], ["Ryunosuke Kamiki", "Nanami Sakuraba"])
         self.assertEqual(r["actors"][0]["role"], "Kenji")
@@ -150,3 +143,52 @@ class NfoFullTemplateTests(unittest.TestCase):
         self.assertEqual([(c["name"], c["role"]) for c in cast], [("Nfo Person", "Lead")])
         self.assertIsNotNone(cast[0]["person_id"])
         self.assertEqual(nfo.details_of(db.get_media(uid))["actors"], [{"name": "Nfo Person", "role": "Lead"}])
+
+
+class RewriteTests(unittest.TestCase):
+    def setUp(self):
+        self.dir = Path(tempfile.mkdtemp())
+        self.v = self.dir / "SONE-360.mkv"
+        self.v.write_bytes(b"")
+        (self.dir / "SONE-360.nfo").write_text(
+            "<movie><title>Javinizer Title</title><plot>Same plot.</plot><genre>Drama</genre><genre>Idol</genre>"
+            "<studio>S1 NO.1 STYLE</studio><rating>7.5</rating><fileinfo><x/></fileinfo>"
+            "<actor><name>Saika Kawakita</name><thumb>https://x/a.jpg</thumb></actor><actor><name>Extra</name></actor></movie>",
+            encoding="utf-8")
+        (self.dir / "movie.nfo").write_text("<movie><title>Folder Title</title><genre>drama</genre><mpaa>JP-18</mpaa></movie>",
+                                            encoding="utf-8")
+        db.init_db()
+
+    def test_combines_everything_and_drops_unused(self):
+        from utils import nfo
+        info = {"title": "Media Vault Title", "synopsis": "Same plot.", "genres": ["Drama", "Romance"], "studios": [],
+                "actors": [{"name": "Kawakita Saika", "role": "Lead"}]}
+        out = nfo.rewrite({"file_path": str(self.v), "media_type": "movie"}, info)
+        text = out.read_text(encoding="utf-8")
+        self.assertNotIn("<rating>", text)
+        self.assertNotIn("<fileinfo>", text)
+        self.assertEqual(text.count("Same plot."), 1)                       # the same value once
+        self.assertLess(text.index("Media Vault Title"), text.index("Javinizer Title"))   # yours first, theirs kept
+        self.assertIn("Folder Title", text)
+        r = nfo.read(str(self.v))
+        self.assertEqual(r["title"], "Media Vault Title")
+        self.assertEqual(r["genres"], ["Drama", "Romance", "Idol"])        # "drama" again is not added
+        self.assertEqual(r["certification"], "JP-18")                       # from movie.nfo
+        self.assertEqual(r["studios"], ["S1 NO.1 STYLE"])
+        self.assertEqual([(a["name"], a["role"], a["thumb"]) for a in r["actors"]],
+                         [("Kawakita Saika", "Lead", "https://x/a.jpg"), ("Extra", "", "")])  # one person, both details
+        self.assertFalse((self.dir / "movie.nfo").exists())                 # folded in: the only video here
+        backups = list((db.data_dir() / "backups" / "nfo").rglob("*.nfo"))
+        self.assertTrue(any(b.name.endswith("SONE-360.nfo") for b in backups))
+        self.assertTrue(any(b.name.endswith("movie.nfo") for b in backups))
+
+    def test_a_shared_movie_nfo_stays(self):
+        from utils import nfo
+        (self.dir / "Other.mkv").write_bytes(b"")
+        nfo.rewrite({"file_path": str(self.v), "media_type": "movie"}, {"title": "T"})
+        self.assertTrue((self.dir / "movie.nfo").exists())                  # two videos here: not only this one's
+        self.assertNotIn("Folder Title", (self.dir / "SONE-360.nfo").read_text(encoding="utf-8"))
+
+    def test_buttons(self):
+        self.assertIn("Backend.rewriteFolderNfos(root.folderId)", (ROOT / "ui/FolderConfig.qml").read_text(encoding="utf-8"))
+        self.assertIn("Backend.rewriteNfo(root.infoKey)", (ROOT / "ui/DetailView.qml").read_text(encoding="utf-8"))
