@@ -112,9 +112,10 @@ Item { width: 900; height: 900
         out = QMetaObject.invokeMethod(ch, "result", Q_RETURN_ARG("QVariant"))
         out = out.toVariant() if hasattr(out, "toVariant") else out
         self.assertEqual(int(out["pid"]), 5)                                # the first site match, not the one you added
-        self.assertEqual(out["bio"], "Bio one")
-        self.assertIn(["Born", "1990"], out["facts"])
-        self.assertIn(["Height", "170 cm"], out["facts"])
+        self.assertEqual(list(out["bio"]), ["Bio one"])                     # 1.5.7: picks are lists, joined on apply
+        facts = {f[0]: list(f[1]) for f in out["facts"]}
+        self.assertEqual(facts["Born"], ["1990"])
+        self.assertEqual(facts["Height"], ["170 cm"])
         self.assertEqual(len(out["links"]), 2)                              # every match's links
 
 
