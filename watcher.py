@@ -258,6 +258,36 @@ def adult_hit(item: dict, source: str, keys: dict) -> dict | None:
     return r18.lookup(item["file_path"]) if source == "r18" else tpdb.lookup(item["file_path"], keys["tpdb"])
 
 
+def retitle_dated() -> int:
+    """Once after updating to 1.5.7: titles of files whose names start with a date ("25.07 Name") were cut to the
+    year, or read the month as an episode ("25 S01E07"). Each is titled again from its name, but only while its
+    title is still exactly what the old reading gave: one you renamed is left alone. Returns titles changed."""
+    changed = 0
+    adult = {d["id"] for d in db.list_directories() if (d.get("source") or "tmdb") in ADULT}
+    with db._tx() as c:
+        for r in c.execute("SELECT uuid, file_path, title, media_type, parent_directory_id FROM media_items "
+                           "WHERE media_type IN ('clip', 'movie', 'show')").fetchall():
+            fp = r["file_path"]
+            if r["parent_directory_id"] in adult or not scraper._DATED.match(Path(fp).stem):
+                continue
+            fallback = Path(fp).parent.name
+            old, new = scraper._clean(fp, fallback), scraper.clean_name(fp, fallback)
+            if old == new:
+                continue
+            was = old.title + (f" S{old.season or 1:02d}E{old.episode:02d}" if r["media_type"] == "show" and old.episode is not None else "")
+            if r["title"] != was:
+                continue
+            kind = r["media_type"]
+            if kind == "show" and new.episode is None:
+                kind = "movie"                          # the month was taken for an episode: it is a film
+            title = new.title + (f" S{new.season or 1:02d}E{new.episode:02d}" if kind == "show" else "")
+            c.execute("UPDATE media_items SET title=?, media_type=? WHERE uuid=?", (title, kind, r["uuid"]))
+            changed += 1
+    if changed:
+        log.info("titled %d dated file names again", changed)
+    return changed
+
+
 def retag(directory: dict) -> int:
     """Computed tags (folder and file names, age rating, your rules) worked out again for every title in a folder.
     Only "auto:" tags change; yours stay. Returns titles tagged."""

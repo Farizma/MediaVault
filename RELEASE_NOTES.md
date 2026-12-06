@@ -1,10 +1,13 @@
-## Media Vault 1.5.7
+## Media Vault 1.5.8
 
 **Install or update:** Settings › About & Updates › Download & install (it installs inside Media Vault and reopens),
-or download `MediaVault_v1.5.7_setup.exe` below.
+or download `MediaVault_v1.5.8_setup.exe` below.
 
-**Windows SmartScreen:** this build is not code-signed yet, so Windows may say it "protected your PC".
-Choose *More info* › *Run anyway*. The SHA-256 of the setup file is listed below.
+### 1.5.8
+- **File names that start with a date keep their whole title.** `25.07 Yae Miko (Genshin)` was titled `25`: the
+  month after the period was read as an episode number. Dates in front (`25.07`, `2024.08.13`, `2024_08`,
+  `2023-06-05`) now stay as written, with the rest of the name after them. Titles already cut short are put right
+  once when Media Vault starts, unless you renamed them yourself.
 
 ### 1.5.7
 - **Edit an actor's page.** *Edit details* (or a click on any detail) turns their details, other names and biography

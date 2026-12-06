@@ -91,9 +91,27 @@ _ANIME_EP = re.compile(r"(?:\s(?:S|Season\s?)(\d{1,2}))?\s(?:-\s(?:Episode\s?|Ep
 _SEASON_DIR = re.compile(r"^(?:season|s)\s*(\d{1,2})$", re.I)
 
 
+# a date the name starts with: "25.07 Name", "2024.08.13 Name", "2024_08_4_Name", "2023-06-05 Name"
+_DATED = re.compile(r"^(?:\d{2}|\d{4})([._-])(\d{1,2})(?:\1(\d{1,2}))?(?=[\s._-]|$)")
+
+
 def clean_name(filename: str, fallback: str = "") -> Parsed:
     """'The.Movie.2019.1080p.BluRay.x264-GRP.mkv' -> Parsed('The Movie', '2019', None, None).
-    'Show S01E02' and anime style '[Group] Show - 02 (1080p)' are episodes; a 'Season 2' folder sets the season."""
+    'Show S01E02' and anime style '[Group] Show - 02 (1080p)' are episodes; a 'Season 2' folder sets the season.
+    A date in front ('25.07 Yae Miko (Genshin)') stays as written: its month is not an episode."""
+    stem = os.path.splitext(os.path.basename(filename))[0]
+    m = _DATED.match(stem)
+    if m and 1 <= int(m[2]) <= 12 and (not m[3] or 1 <= int(m[3]) <= 31):
+        rest = _clean(os.path.join(os.path.dirname(filename), stem[m.end():].lstrip(" ._-") + ".x"))
+        date, after = m[0].replace("_", " "), stem[m.end():]
+        sep = " - " if re.match(r"\s*-\s", after) else " "                  # "2023-06-05 - Name" keeps its dash
+        title = date + sep + rest.title if after.strip(" ._-") else date
+        return Parsed(title, rest.year, rest.season, rest.episode)
+    return _clean(filename, fallback)
+
+
+def _clean(filename: str, fallback: str = "") -> Parsed:
+    """clean_name without the date rule (the name as 1.5.6 and before read it)."""
     stem = os.path.splitext(os.path.basename(filename))[0]
     stem = re.sub(r"[._]+", " ", _GROUP.sub(" ", stem))
     season = episode = year = None

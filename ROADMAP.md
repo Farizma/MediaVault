@@ -30,6 +30,7 @@ _Nothing decided yet._
 
 | Version | What came in |
 |---|---|
+| 1.5.8 | File names starting with a date (25.07 Name) keep their whole title; cut titles put right once |
 | 1.5.7 | Edit an actor's details; Fix actor combines several sources without repeats; face chosen with a movable, resizable circle |
 | 1.5.6 | Hover reaches Gallery pictures and cast faces again: glow and hand cursor; frame an actor's photo (page photo and face) |
 | 1.5.5 | Fix actor: pick several matches and choose each part of the page from any of them |

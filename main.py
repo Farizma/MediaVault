@@ -185,6 +185,15 @@ class App:
                     self.dashboard.toast.emit(f"{n} OVA series {'is' if n == 1 else 'are'} now box sets")
             except Exception:
                 logging.warning("OVA box sets: will try again at the next start", exc_info=True)
+        # once after updating to 1.5.7: names starting with a date ("25.07 Name") titled in full, not cut to "25"
+        if self.db.get_setting("dated_titles_done") != "1":
+            from watcher import retitle_dated
+            try:
+                if retitle_dated():
+                    changed = True
+                self.db.set_setting("dated_titles_done", "1")
+            except Exception:
+                logging.warning("dated titles: will try again at the next start", exc_info=True)
         # once after updating to 1.5.1: folder tags worked out again without date, code and long title folders
         if self.db.get_setting("autotag_v2_done") != "1":
             try:
