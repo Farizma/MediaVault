@@ -84,7 +84,7 @@ def read(video: str) -> dict | None:
             "release_date": date[:10] or (year[:4] if year.isdigit() else ""),
             "genres": _list(root, "genre"),
             "studios": list(dict.fromkeys(studios + ([label] if label and label not in studios else []))),
-            "certification": _text(root, "mpaa"), "set": setname}
+            "certification": _text(root, "mpaa"), "set": setname, "actors": _actors(root)}
 
 
 EMPTY_HIT = {"tmdb_id": None, "anilist_id": None, "tpdb_id": None, "kind": "movie", "title": None, "release_date": None,
@@ -114,6 +114,8 @@ def overlay(hit: dict | None, n: dict | None) -> dict | None:
     for key in ("genres", "studios"):
         if not hit.get(key) and n[key]:
             hit[key] = n[key]
+    if not hit.get("cast") and n.get("actors"):
+        hit["cast"] = cast_from(n["actors"])                # the .nfo's actors when the source had no cast
     hit["_original_plot"] = n["original_plot"]
     return hit
 
@@ -127,7 +129,8 @@ def details_of(item: dict) -> dict:
             "release_date": item.get("release_date"), "certification": item.get("certification"),
             "genres": [t[6:] for t in tags if t.startswith("genre:")], "studios": [t[7:] for t in tags if t.startswith("studio:")],
             "set": item.get("collection_name") if (item.get("collection_id") or 0) > 0 else "",
-            "code": r18.code_of(item["file_path"])}
+            "code": r18.code_of(item["file_path"]),
+            "actors": [{"name": c["name"], "role": c.get("role") or ""} for c in db.get_cast(db.cast_owner(item))]}
 
 
 def write_for(item: dict, replace: bool = False, info: dict | None = None) -> Path | None:
@@ -201,7 +204,7 @@ def update(item: dict, info: dict | None = None) -> Path:
 
 def apply(uids: list[str], n: dict) -> None:
     """What an .nfo says becomes the titles' details (title, original title, description, date, age rating, genres,
-    studios), over what was there. A Japanese-only description is translated when that is on."""
+    studios, cast), over what was there. A Japanese-only description is translated when that is on."""
     import database as db
     from utils import translate
     plot = n["plot"]
@@ -225,6 +228,44 @@ def apply(uids: list[str], n: dict) -> None:
     if n["title"]:
         for u in uids:
             db.update_media(u, title=n["title"])
+    if n.get("actors"):                                     # the .nfo's cast replaces the title's
+        cast = cast_from(n["actors"])
+        owners = {db.cast_owner(it) for u in uids if (it := db.get_media(u))}
+        for owner in owners:
+            db.set_cast(owner, cast)
+        if any(c["photo_url"] for c in cast):
+            import threading
+            from utils import scraper
+            threading.Thread(target=scraper.save_person_photos, args=(cast,), daemon=True, name="nfo-photos").start()
+
+
+def _actors(root) -> list[dict]:
+    """<actor> blocks in billing order: [{name, role, thumb}] (order when given, else as they come)."""
+    found = []
+    for i, a in enumerate(root.findall("actor")):
+        name = " ".join((a.findtext("name") or "").split())
+        if not name:
+            continue
+        try:
+            order = int((a.findtext("order") or "").strip())
+        except ValueError:
+            order = 10_000 + i
+        thumb = (a.findtext("thumb") or "").strip()
+        found.append((order, i, {"name": name[:120], "role": " ".join((a.findtext("role") or "").split())[:120],
+                                 "thumb": thumb if thumb.startswith("https://") else ""}))
+    seen, out = set(), []
+    for _, _, a in sorted(found, key=lambda x: (x[0], x[1])):
+        if a["name"].casefold() not in seen:
+            seen.add(a["name"].casefold())
+            out.append(a)
+    return out
+
+
+def cast_from(actors: list[dict]) -> list[dict]:
+    """An .nfo's actors as a cast list: each gets the id they already have here (same name), else a new one."""
+    import database as db
+    return [{"id": db.person_named(a["name"]), "name": a["name"], "role": a["role"], "photo_url": a["thumb"] or None}
+            for a in actors]
 
 
 def _list(root, name: str) -> list[str]:
@@ -250,30 +291,120 @@ def _date(text):
 
 
 def write(item: dict, dest: Path, info: dict) -> None:
-    """A template .nfo for a title, filled with what Media Vault knows (info: title, original_title, synopsis,
-    release_date, genres, studios, certification, set, code). Edit it, then View More > Read .nfo."""
-    def tag(name, value, example=""):
-        line = f"  <{name}>{escape(str(value))}</{name}>" if value else f"  <{name}></{name}>"
-        return line + (f"  <!-- {example} -->" if example else "") + "\n"
-    genres, studios = info.get("genres") or [], info.get("studios") or []
-    body = ["<?xml version=\"1.0\" encoding=\"utf-8\" standalone=\"yes\"?>\n",
-            "<!-- Media Vault reads this file: <plot> is the description shown in View More (it wins over the scraped\n"
-            "     one). <originalplot> is the description in its own language; when <plot> is empty it is translated to\n"
-            "     English (Settings > Integrations & APIs). Every other tag fills what the online source left empty.\n"
-            "     The notes after each tag are examples; Media Vault ignores them, and you can delete them. -->\n",
-            "<movie>\n",
-            tag("title", info.get("title"), "the English title, e.g. Summer Wars"),
-            tag("originaltitle", info.get("original_title"), "the title in its own language, e.g. \u30b5\u30de\u30fc\u30a6\u30a9\u30fc\u30ba"),
-            tag("plot", info.get("synopsis"), "the description shown in View More"),
-            tag("originalplot", "", "the description in its own language (translated when plot is empty)"),
-            tag("premiered", info.get("release_date"), "release date as YYYY-MM-DD, e.g. 2024-03-15 (2024 alone works too)"),
-            tag("mpaa", info.get("certification"), "age rating, e.g. PG-13, R, TV-MA, 18+")]
-    note = "one genre per tag: copy the line for each, e.g. <genre>Drama</genre> then <genre>Comedy</genre>"
-    body += [tag("genre", g, note if i == 0 else "") for i, g in enumerate(genres or [""])]
-    body += [tag("studio", s, "one studio per tag, like genre" if i == 0 else "") for i, s in enumerate(studios or [""])]
-    body += [f"  <set>\n    <name>{escape(info.get('set') or '')}</name>  <!-- a series or box set, e.g. The Lord of the Rings Collection -->\n  </set>\n"]
+    """A template .nfo for a title in Kodi's movie format, filled with what Media Vault knows (info: title,
+    original_title, synopsis, release_date, genres, studios, certification, set, code, actors). Every block Kodi
+    knows is there, empty when unknown, each with a note on its format: [used] blocks are read by Media Vault,
+    the rest are for Kodi, Jellyfin, Emby or Plex. Edit it, then View More > Read .nfo."""
+    e = lambda v: escape(str(v)) if v else ""                                      # noqa: E731
+    out = []
+
+    def tag(name, value="", note="", attrs="", ind="  "):
+        out.append(f"{ind}<{name}{attrs}>{e(value)}</{name}>" + (f"  <!-- {note} -->" if note else "") + "\n")
+
+    def note(text, ind="  "):
+        out.append(f"{ind}<!-- {text} -->\n")
+
+    out += ["<?xml version=\"1.0\" encoding=\"utf-8\" standalone=\"yes\"?>\n",
+            "<!-- A Kodi-format .nfo, made by Media Vault. Every block Kodi knows is listed; empty ones are fine.\n"
+            "     [used] blocks are read by Media Vault: they fill what the online source left empty, and <plot> wins over\n"
+            "     the scraped description. The others are for Kodi, Jellyfin, Emby or Plex.\n"
+            "     A block that can repeat (genre, studio, tag, country, director, credits, actor) gets one copy per value.\n"
+            "     The notes like this one are examples; Media Vault ignores them, and you can delete them. -->\n",
+            "<movie>\n"]
+    note("TITLES")
+    tag("title", info.get("title"), "[used] the English title, e.g. Summer Wars")
+    tag("originaltitle", info.get("original_title"), "[used] the title in its own language, e.g. \u30b5\u30de\u30fc\u30a6\u30a9\u30fc\u30ba")
+    tag("sorttitle", "", "the title to sort by, e.g. Lord of the Rings 1, The Fellowship")
+    note("DESCRIPTION")
+    tag("plot", info.get("synopsis"), "[used] the description shown in View More (wins over the scraped one)")
+    tag("originalplot", "", "[used] the description in its own language; translated to English when plot is empty")
+    tag("outline", "", "a one-line summary")
+    tag("tagline", "", "the poster line, e.g. In space no one can hear you scream")
+    note("DATES")
+    tag("premiered", info.get("release_date"), "[used] release date as YYYY-MM-DD, e.g. 2024-03-15 (2024 alone works too)")
+    tag("year", "", "[used when there is no premiered] the year alone, e.g. 2024")
+    tag("dateadded", "", "when it joined your library: YYYY-MM-DD HH:MM:SS, e.g. 2024-03-15 20:30:00")
+    note("RATINGS AND AGE")
+    tag("mpaa", info.get("certification"), "[used] age rating, e.g. PG-13, R, TV-MA, 18+, JP-18")
+    out.append("  <ratings>  <!-- scores from sites: one <rating> per site; name e.g. imdb, tmdb, themoviedb; max is the top of the scale -->\n"
+               "    <rating name=\"\" max=\"10\" default=\"true\">\n"
+               "      <value></value>  <!-- the score, e.g. 7.8 -->\n"
+               "      <votes></votes>  <!-- how many votes, e.g. 125000 -->\n"
+               "    </rating>\n"
+               "  </ratings>\n")
+    tag("userrating", "", "your own score, 0 to 10, e.g. 8")
+    tag("top250", "", "its place in IMDb's Top 250, e.g. 42 (0 when not in it)")
+    note("CATEGORIES")
+    for i, g in enumerate(info.get("genres") or [""]):
+        tag("genre", g, "[used] one genre per tag: copy the line for each, e.g. <genre>Drama</genre> then <genre>Comedy</genre>" if i == 0 else "")
+    tag("tag", "", "a keyword of yours, one per tag, e.g. Christmas")
+    tag("country", "", "country of production, one per tag, e.g. Japan")
+    note("PEOPLE AND COMPANIES")
+    for i, st in enumerate(info.get("studios") or [""]):
+        tag("studio", st, "[used] one studio per tag, e.g. Studio Ghibli" if i == 0 else "")
+    tag("label", "", "[used, as a studio] the label or brand, e.g. S1 NO.1 STYLE (JAV)")
+    tag("director", "", "one director per tag, e.g. Mamoru Hosoda")
+    tag("credits", "", "a writer, one per tag, e.g. Satoko Okudera")
+    actors = info.get("actors") or []
+    note("[used] actors: one <actor> block per person, in billing order. Only name is needed; role is the part they play,")
+    note("     order their place in the credits (0 = first), thumb a link to their photo (https://...).")
+    for i, a in enumerate(actors or [{"name": "", "role": ""}]):
+        out.append("  <actor>\n")
+        tag("name", a.get("name"), "e.g. Ryunosuke Kamiki" if not actors else "", ind="    ")
+        tag("role", a.get("role"), "e.g. Kenji Koiso" if not actors else "", ind="    ")
+        tag("order", str(i), ind="    ")
+        tag("thumb", a.get("thumb"), "e.g. https://image.tmdb.org/t/p/w185/abc.jpg" if not actors else "", ind="    ")
+        out.append("  </actor>\n")
+    note("COLLECTION")
+    out.append(f"  <set>  <!-- [used] the series or box set it belongs to -->\n"
+               f"    <name>{e(info.get('set'))}</name>  <!-- e.g. The Lord of the Rings Collection -->\n"
+               f"    <overview></overview>  <!-- a description of the whole set -->\n"
+               f"  </set>\n")
+    note("IDS: one <uniqueid> per site; type is the site (imdb, tmdb, code for a JAV code), default=\"true\" on the main one")
     if info.get("code"):
-        body.append(f"  <uniqueid type=\"code\" default=\"true\">{escape(info['code'])}</uniqueid>\n")
-    body.append("</movie>\n")
-    dest.write_text("".join(body), encoding="utf-8")
+        tag("uniqueid", info["code"], "the code in the file name, e.g. SONE-360", attrs=' type="code" default="true"')
+    tag("uniqueid", "", "an IMDb id, e.g. tt0111161", attrs=' type="imdb"' + ("" if info.get("code") else ' default="true"'))
+    tag("uniqueid", "", "a TMDB id, e.g. 278", attrs=' type="tmdb"')
+    note("PICTURES (Media Vault keeps its own artwork beside the video and in its cache)")
+    tag("thumb", "", "a poster link (https://...); aspect can be poster, banner, clearlogo, discart, landscape", attrs=' aspect="poster"')
+    out.append("  <fanart>  <!-- background pictures: one <thumb> per picture -->\n"
+               "    <thumb></thumb>  <!-- e.g. https://image.tmdb.org/t/p/original/xyz.jpg -->\n"
+               "  </fanart>\n")
+    tag("trailer", "", "a trailer link, e.g. plugin://plugin.video.youtube/play/?video_id=abc123")
+    note("PLAYBACK (Media Vault keeps its own watch history)")
+    tag("runtime", "", "length in minutes, e.g. 125")
+    tag("playcount", "", "times watched, e.g. 1 (0 = unwatched)")
+    tag("lastplayed", "", "last watched: YYYY-MM-DD HH:MM:SS")
+    out.append("  <resume>  <!-- where to carry on -->\n"
+               "    <position></position>  <!-- seconds in, e.g. 1830 -->\n"
+               "    <total></total>  <!-- the whole length in seconds, e.g. 7500 -->\n"
+               "  </resume>\n")
+    out.append("  <fileinfo>  <!-- what the file holds; Kodi usually fills this itself -->\n"
+               "    <streamdetails>\n"
+               "      <video>\n"
+               "        <codec></codec>  <!-- e.g. hevc, h264, av1 -->\n"
+               "        <aspect></aspect>  <!-- width / height, e.g. 1.78 -->\n"
+               "        <width></width>  <!-- e.g. 3840 -->\n"
+               "        <height></height>  <!-- e.g. 2160 -->\n"
+               "        <durationinseconds></durationinseconds>  <!-- e.g. 7500 -->\n"
+               "        <stereomode></stereomode>  <!-- 3D only: left_right, top_bottom -->\n"
+               "        <hdrtype></hdrtype>  <!-- e.g. hdr10, dolbyvision (empty for SDR) -->\n"
+               "      </video>\n"
+               "      <audio>  <!-- one <audio> per track -->\n"
+               "        <codec></codec>  <!-- e.g. truehd, ac3, aac -->\n"
+               "        <language></language>  <!-- three letters, e.g. jpn, eng -->\n"
+               "        <channels></channels>  <!-- e.g. 2, 6, 8 -->\n"
+               "      </audio>\n"
+               "      <subtitle>  <!-- one <subtitle> per track -->\n"
+               "        <language></language>  <!-- e.g. eng -->\n"
+               "      </subtitle>\n"
+               "    </streamdetails>\n"
+               "  </fileinfo>\n")
+    note("OTHER")
+    tag("showlink", "", "a TV show in your library this film belongs with, by its title")
+    tag("status", "", "release status, e.g. Released")
+    tag("code", "", "a production code, if the studio uses one")
+    tag("aired", "", "first shown on TV: YYYY-MM-DD")
+    out.append("</movie>\n")
+    dest.write_text("".join(out), encoding="utf-8")
     _remember(dest)

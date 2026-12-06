@@ -94,3 +94,59 @@ class NfoTemplateTests(unittest.TestCase):
         self.assertEqual(r["release_date"], "2024-03-05")
         d.write_text("<movie><premiered>March 5th</premiered><year>2024</year></movie>", encoding="utf-8")
         self.assertEqual(nfo.read(d)["release_date"], "2024")     # a date it cannot read: the year instead
+
+
+class NfoFullTemplateTests(unittest.TestCase):
+    def test_every_block_with_notes_and_actors_round_trip(self):
+        import xml.etree.ElementTree as ET
+        from utils import nfo
+        d = Path(tempfile.mkdtemp()) / "x.nfo"
+        nfo.write({}, d, {"title": "Summer Wars", "release_date": "2009-08-01", "genres": ["Animation"],
+                          "actors": [{"name": "Ryunosuke Kamiki", "role": "Kenji"}, {"name": "Nanami Sakuraba", "role": ""}]})
+        root = ET.fromstring(d.read_bytes())                   # valid XML
+        for block in ("sorttitle", "outline", "tagline", "ratings/rating/value", "userrating", "top250", "tag", "country",
+                      "director", "credits", "set/overview", "uniqueid", "thumb", "fanart/thumb", "trailer", "runtime",
+                      "playcount", "lastplayed", "resume/position", "fileinfo/streamdetails/video/codec",
+                      "fileinfo/streamdetails/audio/language", "fileinfo/streamdetails/subtitle/language", "dateadded",
+                      "showlink", "status", "aired", "actor/order"):
+            self.assertIsNotNone(root.find(block), block)
+        text = d.read_text(encoding="utf-8")
+        self.assertIn("[used]", text)
+        self.assertIn("YYYY-MM-DD HH:MM:SS", text)
+        r = nfo.read(d)
+        self.assertEqual([a["name"] for a in r["actors"]], ["Ryunosuke Kamiki", "Nanami Sakuraba"])
+        self.assertEqual(r["actors"][0]["role"], "Kenji")
+        self.assertEqual((r["title"], r["genres"], r["studios"], r["release_date"]), ("Summer Wars", ["Animation"], [], "2009-08-01"))
+
+    def test_empty_template_reads_as_nothing(self):
+        from utils import nfo
+        d = Path(tempfile.mkdtemp()) / "x.nfo"
+        nfo.write({}, d, {})
+        r = nfo.read(d)
+        self.assertEqual((r["title"], r["genres"], r["studios"], r["actors"], r["release_date"], r["set"]), ("", [], [], [], "", ""))
+
+    def test_actor_order_and_thumbs(self):
+        import xml.etree.ElementTree as ET
+        from utils import nfo
+        root = ET.fromstring("<movie><actor><name>B</name><order>1</order><thumb>http://x/b.jpg</thumb></actor>"
+                             "<actor><name>A</name><order>0</order><thumb>https://x/a.jpg</thumb></actor>"
+                             "<actor><name> </name></actor><actor><name>a</name></actor><actor><name>C</name></actor></movie>")
+        self.assertEqual(nfo._actors(root), [{"name": "A", "role": "", "thumb": "https://x/a.jpg"},
+                                             {"name": "B", "role": "", "thumb": ""},       # only https photos
+                                             {"name": "C", "role": "", "thumb": ""}])      # "a" again: once
+
+    def test_read_nfo_sets_the_cast(self):
+        from utils import nfo
+        root = Path(tempfile.mkdtemp())
+        did = db.add_directory(str(root), "JAV", False, [], "r18")
+        f = root / "ABC-123.mkv"
+        f.write_bytes(b"")
+        uid = db.file_id(f)
+        db.add_items([{"uuid": uid, "file_path": db.norm(f), "parent_directory_id": did, "title": "ABC-123", "media_type": "movie"}], [])
+        n = {"title": "", "original_title": "", "plot": "", "original_plot": "", "release_date": "", "genres": [], "studios": [],
+             "certification": "", "set": "", "actors": [{"name": "Nfo Person", "role": "Lead", "thumb": ""}]}
+        nfo.apply([uid], n)
+        cast = db.get_cast(db.cast_owner(db.get_media(uid)))
+        self.assertEqual([(c["name"], c["role"]) for c in cast], [("Nfo Person", "Lead")])
+        self.assertIsNotNone(cast[0]["person_id"])
+        self.assertEqual(nfo.details_of(db.get_media(uid))["actors"], [{"name": "Nfo Person", "role": "Lead"}])
