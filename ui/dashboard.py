@@ -2485,6 +2485,51 @@ class Dashboard(QObject):
         log.info("linked actor %s (%s) to %s (%s): %d cast entries", name, pid, to_name, to_pid, moved)
         return moved
 
+    @staticmethod
+    def _combined(choice: dict, name: str) -> dict:
+        """Several picks in one row become one value: biographies and details joined without repeats, other names
+        as one list (each name once, not their own name)."""
+        from utils import people
+        out = dict(choice)
+        bio = choice.get("bio")
+        out["bio"] = people.combine_text(bio, "\n\n") if isinstance(bio, list) else (bio or "")
+        al = choice.get("aliases") or []
+        out["aliases"] = people.combine_names(al if al and isinstance(al[0], list) else [al], name)
+        facts = []
+        for f in choice.get("facts") or []:
+            label, value = f[0], f[1]
+            value = people.combine_text(value) if isinstance(value, list) else value
+            if value:
+                facts.append([label, value])
+        out["facts"] = facts
+        return out
+
+    @Slot(str, "QVariantList", str, result="QVariant")
+    def combineActorValues(self, kind: str, values, name: str):
+        """Fix actor's preview of a row with several picks: what they become together."""
+        from utils import people
+        values = list(values or [])
+        if kind == "list":
+            return people.combine_names([list(v or []) for v in values], name)
+        return people.combine_text([str(v) for v in values], "\n\n" if kind == "long" else " / ")
+
+    @Slot(float, str, "QVariantMap", result="QVariantMap")
+    def editActor(self, pid: float, name: str, edits):
+        """Your own changes to an actor's page (details, biography, other names): kept, a look-up does not
+        overwrite them. Photo, links and where they are linked stay as they are."""
+        from utils import people
+        pid = db.canonical(round(pid) or db.give_person_id(name))
+        cur = people.cached(pid) or {}
+        edits = dict(edits or {})
+        facts = [[" ".join(str(f[0]).split())[:40], " ".join(str(f[1]).split())[:300]] for f in edits.get("facts") or []
+                 if len(f) == 2 and str(f[0]).strip() and str(f[1]).strip()]
+        aliases = people.combine_names([[a for a in (edits.get("aliases") or [])]], name)
+        people.keep_chosen(pid, {**cur, "facts": facts, "bio": edits.get("bio", cur.get("bio", "")), "aliases": aliases,
+                                 "photo_url": cur.get("photo_url") or "", "links": cur.get("links") or [],
+                                 "source": cur.get("source") or people.source_of(pid)})
+        self.toast.emit("Saved. Your changes are kept")
+        return self.actorPage(pid, name)
+
     @Slot(float, str, "QVariantMap", result="QVariantMap")
     def applyActor(self, pid: float, name: str, choice):
         """Fix actor, done: the actor is linked to the identity you chose (choice.pid), named choice.name, and their
@@ -2494,6 +2539,7 @@ class Dashboard(QObject):
         pid = db.canonical(round(pid) or db.give_person_id(name))
         to_pid = round(choice.get("pid") or pid)
         to_name = " ".join((choice.get("name") or name).split())[:120] or name
+        choice = self._combined(choice, to_name)
         self._merge_actor(pid, name, to_pid, to_name)
         photo = choice.get("photo") or ""
         url = photo if photo.startswith("https://") else ""

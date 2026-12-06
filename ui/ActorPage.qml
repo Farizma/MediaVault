@@ -22,6 +22,23 @@ Sheet {
     property bool loading: false
     property bool bioOpen: false
     // Fix actor: the same name on every site, and the ids they already have here; pick the right person
+    // editing the page yourself: details, other names, biography (kept; a look-up does not overwrite them)
+    property bool editing: false
+    property var editFacts: []
+    function startEdit() {
+        editFacts = (info.facts || []).map(function(f) { return [f[0], f[1]] })
+        if (!editFacts.length) editFacts = [["", ""]]
+        aliasEdit.text = (info.aliases || []).join(", ")
+        bioEdit.text = info.bio || ""
+        editing = true
+    }
+    function setFact(i, part, v) { editFacts[i][part] = v }        // in place: the fields keep their focus
+    function saveEdit() {
+        var facts = editFacts.filter(function(f) { return String(f[0]).trim() && String(f[1]).trim() })
+        var names = aliasEdit.text.split(",").map(function(x) { return x.trim() }).filter(function(x) { return x })
+        page = Backend.editActor(page.id, page.name, { facts: facts, aliases: names, bio: bioEdit.text })
+        editing = false
+    }
     property bool fixing: false
     property string fixStep: "search"        // "search": pick matches; "choose": each part from any of them
     property var picks: []
@@ -66,7 +83,7 @@ Sheet {
     component Caption: Text { color: Theme.faint; font.family: Theme.mono; font.pixelSize: 11; font.letterSpacing: 0.8 }
 
     function show(id, name, source) {
-        fixing = false
+        fixing = false; editing = false
         page = Backend.actorPage(id, name)
         photo = page.photo || ""
         bioOpen = false
@@ -286,9 +303,18 @@ Sheet {
                 }
             }
 
-            GridLayout {                                    // their details
+            RowLayout {
                 Layout.fillWidth: true
-                visible: (root.info.facts || []).length > 0
+                visible: !root.editing
+                Item { Layout.fillWidth: true }
+                GlassButton { small: true; label: "Edit details"; tip: "Change, add or remove their details, other names and biography"
+                    onClicked: root.startEdit() }
+            }
+            GridLayout {                                    // their details (click one to edit)
+                Layout.fillWidth: true
+                visible: (root.info.facts || []).length > 0 && !root.editing
+                HoverHandler { id: factsHover; cursorShape: Qt.PointingHandCursor }
+                TapHandler { onTapped: root.startEdit() }
                 columns: 2
                 columnSpacing: 18; rowSpacing: 7
                 Repeater {
@@ -307,16 +333,50 @@ Sheet {
                 }
             }
 
+            ColumnLayout {                                  // editing: every detail a field of its own
+                Layout.fillWidth: true
+                visible: root.editing
+                spacing: 8
+                Caption { text: "DETAILS" }
+                Repeater {
+                    model: root.editFacts.length
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 8
+                        Field { Layout.preferredWidth: 140; placeholderText: "Label, e.g. Birthplace"; text: root.editFacts[index][0]
+                            onTextEdited: root.setFact(index, 0, text) }
+                        Field { Layout.fillWidth: true; placeholderText: "Value, e.g. Tokyo, Japan"; text: root.editFacts[index][1]
+                            onTextEdited: root.setFact(index, 1, text) }
+                        GlassButton { small: true; label: "\u2715"; tip: "Remove this detail"
+                            onClicked: { var f = root.editFacts.slice(); f.splice(index, 1); root.editFacts = f } }
+                    }
+                }
+                GlassButton { small: true; label: "+ Add detail"; onClicked: root.editFacts = root.editFacts.concat([["", ""]]) }
+                Caption { text: "OTHER NAMES"; Layout.topMargin: 6 }
+                Field { id: aliasEdit; Layout.fillWidth: true; placeholderText: "Separated by commas, e.g. Runa, Luna Sato" }
+                Caption { text: "BIOGRAPHY"; Layout.topMargin: 6 }
+                Area { id: bioEdit; Layout.fillWidth: true; Layout.preferredHeight: 140; placeholderText: "A few lines about them" }
+                RowLayout {
+                    Layout.fillWidth: true
+                    Layout.topMargin: 4
+                    spacing: 8
+                    Text { Layout.fillWidth: true; wrapMode: Text.Wrap; color: Theme.faint; font.pixelSize: 11
+                        text: "Your changes are kept: a look-up does not overwrite them." }
+                    GlassButton { small: true; label: "Cancel"; onClicked: root.editing = false }
+                    GlassButton { small: true; primary: true; label: "Save"; onClicked: root.saveEdit() }
+                }
+            }
+
             Text {
                 Layout.fillWidth: true
-                visible: (root.info.aliases || []).length > 0
+                visible: (root.info.aliases || []).length > 0 && !root.editing
                 text: "Also known as " + (root.info.aliases || []).join(", ")
                 color: Theme.faint; font.pixelSize: 12; wrapMode: Text.Wrap
             }
 
             ColumnLayout {                                  // biography: a few lines, More shows it all
                 Layout.fillWidth: true
-                visible: (root.info.bio || "") !== ""
+                visible: (root.info.bio || "") !== "" && !root.editing
                 spacing: 4
                 Caption { text: "BIOGRAPHY" }
                 Text {
@@ -337,7 +397,7 @@ Sheet {
 
             Text {
                 Layout.fillWidth: true
-                visible: !root.loading && !(root.info.facts || []).length && !(root.info.bio)
+                visible: !root.loading && !root.editing && !(root.info.facts || []).length && !(root.info.bio)
                 text: root.page.source === "custom" ? "An actor you added. Their page shows your photo and the titles they are in."
                     : root.page.source === "tpdb" || root.page.source === "tmdb" ? "No details found. Their site may need an API key (Settings › Integrations & APIs)."
                     : "No details found on their site."

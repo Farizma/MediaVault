@@ -1,10 +1,21 @@
-## Media Vault 1.5.6
+## Media Vault 1.5.7
 
 **Install or update:** Settings › About & Updates › Download & install (it installs inside Media Vault and reopens),
-or download `MediaVault_v1.5.6_setup.exe` below.
+or download `MediaVault_v1.5.7_setup.exe` below.
 
 **Windows SmartScreen:** this build is not code-signed yet, so Windows may say it "protected your PC".
 Choose *More info* › *Run anyway*. The SHA-256 of the setup file is listed below.
+
+### 1.5.7
+- **Edit an actor's page.** *Edit details* (or a click on any detail) turns their details, other names and biography
+  into fields: change one (Birthplace, say), add a detail, or remove one. What you change is kept: a look-up does not
+  overwrite it.
+- **Fix actor combines sources.** In the choose step, biography, other names and each detail take more than one pick;
+  they are joined without saying anything twice: the same name in another case or order once, the same date written
+  two ways once, "Tokyo" and "Tokyo, Japan" as the fuller one. A line under the row shows the result. Other names start
+  with every source's joined.
+- **The face is chosen on the whole picture.** The photo editor's face side shows the full picture with a circle on it:
+  drag the circle onto the face, resize it by its handle, the scroll wheel or the slider.
 
 ### 1.5.6
 - **Fixed: Gallery pictures and cast faces showed nothing on hover.** The layer that shows the ‹ › arrows over those
@@ -12,9 +23,8 @@ Choose *More info* › *Run anyway*. The SHA-256 of the setup file is listed bel
   still worked). Hover now reaches them, and both glow on hover: a soft blue outline around the picture or face, a
   blue edge, and the hand cursor. Pictures still lean in with a *View* mark; faces still lift, with their name in blue.
 - **Frame an actor's photo.** *Change photo* (after you choose a picture) and the new *Crop* button open one screen
-  with two frames: the photo for their page, which now fills the whole photo area, and a round frame for the face
-  shown in Cast and everywhere else. Drag to move, scroll or slide to zoom; small previews show the face at the sizes
-  it appears at. What you frame is yours: a later look-up does not replace it, and Crop opens the picture you chose
+  with two frames: the photo for their page, which now fills the whole photo area, and the face shown in Cast and
+  everywhere else. Small previews show the face at the sizes it appears at. What you frame is yours: a later look-up does not replace it, and Crop opens the picture you chose
   with the frames where you left them.
 
 ### 1.5.5

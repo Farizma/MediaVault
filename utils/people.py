@@ -329,3 +329,59 @@ def search_all(name: str) -> dict:
     for r in results:
         r["label"] = LABEL[r["source"]]
     return {"results": [r for r in results if r["name"]], "errors": errors}
+
+
+# ---- combining what several sources say (Fix actor, step 2) without saying anything twice
+
+_MONTHS = {m: i for i, m in enumerate(("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"), 1)}
+
+
+def _date_key(text: str) -> str | None:
+    """The date in a value, however it is written (1990-03-14, 14 March 1990 (age 36), March 14, 1990), else None."""
+    t = (text or "").casefold()
+    m = re.search(r"(\d{4})-(\d{1,2})-(\d{1,2})", t)
+    if m:
+        return f"{int(m[1]):04d}-{int(m[2]):02d}-{int(m[3]):02d}"
+    m = re.search(r"(\d{1,2})\s+([a-z]{3})[a-z]*\.?,?\s+(\d{4})", t) or re.search(r"([a-z]{3})[a-z]*\.?\s+(\d{1,2}),?\s+(\d{4})", t)
+    if m:
+        a, b, y = m.groups()
+        day, mon = (a, b) if a.isdigit() else (b, a)
+        if mon[:3] in _MONTHS:
+            return f"{int(y):04d}-{_MONTHS[mon[:3]]:02d}-{int(day):02d}"
+    return None
+
+
+def _key(text: str) -> str:
+    return re.sub(r"[\W_]+", "", (text or "").casefold())
+
+
+def combine_text(values: list, sep: str = " / ") -> str:
+    """Several sources' text as one: a value that says the same as one already kept (any case, spacing or
+    punctuation; the same date written another way) is dropped, a fuller one replaces a shorter one it contains
+    ("Tokyo" then "Tokyo, Japan" keeps "Tokyo, Japan"), and different ones are kept side by side."""
+    kept = []
+    for v in values or []:
+        v = " ".join(str(v or "").split()) if sep != "\n\n" else str(v or "").strip()
+        k, d = _key(v), _date_key(v)
+        if not k:
+            continue
+        same = next((i for i, x in enumerate(kept) if (d and d == _date_key(x)) or k in _key(x) or _key(x) in k), None)
+        if same is None:
+            kept.append(v)
+        elif len(k) > len(_key(kept[same])) and not (d and d == _date_key(kept[same])):
+            kept[same] = v                                  # the fuller one says more
+    return sep.join(kept)
+
+
+def combine_names(lists: list, skip: str = "") -> list[str]:
+    """Several sources' other names as one list: each name once (any case or word order), not the actor's own name."""
+    seen = {db.name_key(skip)} if skip else set()
+    out = []
+    for names in lists or []:
+        for n in names or []:
+            n = " ".join(str(n or "").split())
+            k = db.name_key(n)
+            if n and k not in seen:
+                seen.add(k)
+                out.append(n)
+    return out

@@ -7,8 +7,8 @@ import QtQuick.Layouts
 
 Sheet {
     id: root
-    maxWidth: 860
-    maxHeight: 700
+    maxWidth: 920
+    maxHeight: 780
     title: "Photo of " + name
     sub: "Frame the photo for their page, then their face for Cast"
     property real pid: 0
@@ -32,6 +32,10 @@ Sheet {
         interval: 60; repeat: true
         onTriggered: if (fullFrame.ready && faceFrame.ready) { stop(); fullFrame.setArea(areas[0]); faceFrame.setArea(areas[1]) }
     }
+    Connections {                           // a different picture: both frames start again
+        target: root
+        function onSrcChanged() { restore.areas = [[], []]; restore.restart() }
+    }
 
     ColumnLayout {
         width: parent.width
@@ -51,10 +55,15 @@ Sheet {
                 Layout.fillWidth: true
                 spacing: 10
                 Caption2 { text: "FACE · CAST" }
-                CropFrame { id: faceFrame; Layout.preferredWidth: 260; Layout.preferredHeight: 260; aspect: 1; round: true; source: root.src }
-                Slider { Layout.preferredWidth: 260; from: 1; to: 8; value: faceFrame.zoom; onMoved: faceFrame.zoom = value }
-                Text { Layout.preferredWidth: 260; wrapMode: Text.Wrap; color: Theme.faint; font.pixelSize: 12
-                    text: "Drag to move, scroll or slide to zoom. The face shows on every title they are in." }
+                Rectangle {                                // the whole picture; the circle picks the face
+                    Layout.preferredWidth: 380; Layout.preferredHeight: 360
+                    radius: 14; color: Theme.slate; clip: true
+                    FaceSelect { id: faceFrame; anchors.fill: parent; anchors.margins: 8; source: root.src }
+                }
+                Slider { Layout.preferredWidth: 380; from: faceFrame.minSize; to: 1; value: faceFrame.size
+                    onMoved: { faceFrame.size = value; faceFrame.clampAll() } }
+                Text { Layout.preferredWidth: 380; wrapMode: Text.Wrap; color: Theme.faint; font.pixelSize: 12
+                    text: "Drag the circle onto the face; resize it by its handle, the scroll wheel or the slider. The face shows on every title they are in." }
                 Row {                                    // how the face looks at the sizes it is shown at
                     spacing: 14
                     Repeater {
@@ -83,7 +92,7 @@ Sheet {
             Layout.fillWidth: true
             spacing: 8
             GlassButton { small: true; label: "Choose another picture…"
-                onClicked: { var f = Backend.chooseActorPicture(root.name); if (f.path) { root.src = f.url; root.path = f.path; fullFrame.reset(); faceFrame.reset() } } }
+                onClicked: { var f = Backend.chooseActorPicture(root.name); if (f.path) { root.src = f.url; root.path = f.path } } }
             Item { Layout.fillWidth: true }
             GlassButton { small: true; label: "Cancel"; onClicked: root.close() }
             GlassButton { small: true; primary: true; label: "Save"; enabled: fullFrame.ready

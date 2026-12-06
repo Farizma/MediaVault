@@ -8,28 +8,32 @@ ColumnLayout {
     id: root
     property var sources: []          // [{pid, name, label, source, local, photo, bio, facts, aliases, links}], "Now" first
     property var rows: []
-    property var chosen: ({})         // row key -> option index
+    property var chosen: ({})         // row key -> the option indexes picked (one for who/name/photo, any for the rest)
+    function single(key) { return key === "pid" || key === "name" || key === "photo" }
     signal back()
     signal apply(var choice)
     spacing: 16
 
     function norm(v) { return String(v || "").replace(/\s+/g, " ").trim().toLowerCase() }
+    // a list from Python is not a JavaScript array (Array.isArray says no): make it one
+    function list(v) { return v && typeof v === "object" && v.length !== undefined ? Array.prototype.slice.call(v) : null }
 
     // one row per part of the page; options without repeats, each with where it came from
     function build() {
         var out = [], s = sources
         function opts(get, keepEmpty) {
-            var seen = {}, list = []
+            var seen = {}, found = []
             for (var i = 0; i < s.length; i++) {
                 var v = get(s[i])
+                if (list(v)) v = list(v).filter(function(x) { return String(x || "").trim() })
                 if (!v || (Array.isArray(v) && !v.length)) continue
                 var k = Array.isArray(v) ? v.map(norm).sort().join("|") : norm(v)    // the same names in any order: one
-                if (seen[k] !== undefined) { list[seen[k]].from.push(s[i].label); continue }
-                seen[k] = list.length
-                list.push({ value: v, from: [s[i].label], now: i === 0 && s[i].now })
+                if (seen[k] !== undefined) { found[seen[k]].from.push(s[i].label); continue }
+                seen[k] = found.length
+                found.push({ value: v, from: [s[i].label], now: i === 0 && s[i].now })
             }
-            if (keepEmpty) list.push({ value: null, from: ["Leave out"], none: true })
-            return list
+            if (keepEmpty) found.push({ value: null, from: ["Leave out"], none: true })
+            return found
         }
         var ids = []
         for (var i = 0; i < s.length; i++)
@@ -55,23 +59,51 @@ ColumnLayout {
             if (r.key === "pid") {                    // the first site match (not an id you added)
                 for (j = 0; j < r.options.length; j++) if (r.options[j].pick.source !== "custom") { at = j; break }
             }
-            pick[r.key] = at
+            pick[r.key] = [at]
+            if (r.key === "aliases") {                // other names: all of them, joined (each name once)
+                var all = []
+                for (j = 0; j < r.options.length; j++) if (!r.options[j].none) all.push(j)
+                if (all.length) pick[r.key] = all
+            }
         })
         rows = out
         chosen = pick
     }
     onSourcesChanged: build()
 
-    function choose(key, i) { var c = Object.assign({}, chosen); c[key] = i; chosen = c }
-    function value(key) { var r = rows.filter(function(x) { return x.key === key })[0]; return r && r.options.length ? r.options[chosen[key]].value : null }
+    function row(key) { return rows.filter(function(x) { return x.key === key })[0] }
+    // one-of rows swap; the others add or take away a pick ("Leave out" clears them; nothing left = Leave out)
+    function choose(key, i) {
+        var c = Object.assign({}, chosen), r = row(key), now = (c[key] || []).slice()
+        if (single(key) || r.options[i].none) now = [i]
+        else {
+            now = now.filter(function(j) { return !r.options[j].none })
+            var at = now.indexOf(i)
+            if (at >= 0) now.splice(at, 1); else now.push(i)
+            if (!now.length) {
+                var none = -1
+                for (var j = 0; j < r.options.length; j++) if (r.options[j].none) none = j
+                now = none >= 0 ? [none] : [i]
+            }
+        }
+        c[key] = now
+        chosen = c
+    }
+    function values(key) {                    // what is picked in a row, in the order of the tiles
+        var r = row(key)
+        if (!r) return []
+        return (chosen[key] || []).slice().sort(function(a, b) { return a - b })
+            .map(function(j) { return r.options[j] }).filter(function(o) { return o && !o.none }).map(function(o) { return o.value })
+    }
+    function value(key) { var v = values(key); return v.length ? v[0] : null }
 
     function result() {
         var facts = []
-        rows.forEach(function(r) { if (r.fact && value(r.key)) facts.push([r.fact, value(r.key)]) })
+        rows.forEach(function(r) { if (r.fact && values(r.key).length) facts.push([r.fact, values(r.key)]) })
         var links = [], seen = {}
         sources.forEach(function(x) { (x.links || []).forEach(function(l) { if (!seen[l[1]]) { seen[l[1]] = 1; links.push(l) } }) })
-        return { pid: value("pid"), name: value("name") || sources[0].name, photo: value("photo") || "", bio: value("bio") || "",
-                 aliases: value("aliases") || [], facts: facts, links: links }
+        return { pid: value("pid"), name: value("name") || sources[0].name, photo: value("photo") || "",
+                 bio: values("bio"), aliases: values("aliases"), facts: facts, links: links }
     }
 
     Text { Layout.fillWidth: true; wrapMode: Text.Wrap; color: Theme.faint; font.pixelSize: 12
@@ -87,7 +119,8 @@ ColumnLayout {
             RowLayout {
                 spacing: 8
                 Text { text: row.r.title; color: Theme.faint; font.family: Theme.mono; font.pixelSize: 10; font.letterSpacing: 0.8 }
-                Text { visible: !!row.r.note; text: row.r.note || ""; color: Theme.faint; font.pixelSize: 11 }
+                Text { visible: !!row.r.note || !root.single(row.r.key); color: Theme.faint; font.pixelSize: 11
+                    text: row.r.note || "pick one or more: they are joined, each thing once" }
             }
             ListView {
                 id: tiles
@@ -103,7 +136,7 @@ ColumnLayout {
                 HoverHandler { id: tilesHover }
                 delegate: Rectangle {
                     id: tile
-                    readonly property bool on: root.chosen[row.r.key] === index
+                    readonly property bool on: (root.chosen[row.r.key] || []).indexOf(index) >= 0
                     width: row.r.kind === "photo" ? 128 : row.r.kind === "long" ? 300 : 210
                     height: tiles.height - (tiles.contentWidth > tiles.width ? 8 : 0)
                     radius: 10
@@ -143,7 +176,7 @@ ColumnLayout {
                         anchors { left: parent.left; right: parent.right; bottom: parent.bottom; top: fromRow.bottom; margins: 10; topMargin: 6 }
                         text: modelData.none ? "(none)"
                             : row.r.kind === "id" ? (modelData.text || "") + "\n" + (modelData.pick.local ? "already in your vault" : "from " + modelData.from[0])
-                            : row.r.kind === "list" ? modelData.value.join(", ") : String(modelData.value)
+                            : row.r.kind === "list" ? root.list(modelData.value).join(", ") : String(modelData.value)
                         color: modelData.none ? Theme.faint : Theme.text
                         pixelSize: 12
                         weight: row.r.key === "name" || row.r.kind === "id" ? Font.DemiBold : Font.Normal
@@ -153,6 +186,16 @@ ColumnLayout {
                     HoverHandler { id: tileHover; cursorShape: Qt.PointingHandCursor }
                     TapHandler { id: tileTap; onTapped: root.choose(row.r.key, index) }
                 }
+            }
+            Text {                                           // several picked: what they become together
+                readonly property var picked: root.values(row.r.key)
+                readonly property var together: picked.length > 1 ? Backend.combineActorValues(row.r.kind === "list" ? "list" : row.r.kind === "long" ? "long" : "text",
+                                                                                                 picked, root.sources.length ? root.sources[0].name : "") : null
+                visible: picked.length > 1
+                Layout.fillWidth: true
+                text: "Together: " + (together === null ? "" : root.list(together) && typeof together !== "string" ? root.list(together).join(", ") : together)
+                color: Theme.blue; font.pixelSize: 12; wrapMode: Text.Wrap
+                maximumLineCount: 4; elide: Text.ElideRight
             }
         }
     }
