@@ -2427,7 +2427,7 @@ class Dashboard(QObject):
                            "kind": "Series" if show else "Film"})
         titles.sort(key=lambda t: t["year"] or "0000", reverse=True)
         info = people.cached(pid) or {}
-        full = people.photo_path(pid)
+        full = people.shown_photo(pid)
         face = scraper.person_photo_path(pid)
         stats = [["In your vault", f"{len(titles)} title{'s' if len(titles) != 1 else ''}"]]
         if films and shows:
@@ -2436,7 +2436,7 @@ class Dashboard(QObject):
             stats.append(["Watched", f"{watched} of {len(titles)}"])
         if minutes:
             stats.append(["Running time", duration_label(minutes * 60)])
-        return {"id": pid, "name": name, "photo": file_url(full) if full.exists() else "",
+        return {"id": pid, "name": name, "photo": file_url(full) if full else "", "framed": people.own_paths(pid)["full"].exists(),
                 "face": file_url(face) if face.exists() else "", "info": info, "titles": titles, "stats": stats,
                 "source": people.source_of(pid), "ids": len(ids)}
 
@@ -2477,6 +2477,10 @@ class Dashboard(QObject):
         if own.exists() and not scraper.custom_person_photo_path(to_pid).exists() and pid != to_pid:
             own.replace(scraper.custom_person_photo_path(to_pid))          # a photo you chose stays theirs
         if pid != to_pid:
+            new = people.own_paths(to_pid)
+            for kind, old in people.own_paths(pid).items():               # and the one you framed
+                if old.exists() and not new[kind].exists():
+                    old.replace(new[kind])
             people.photo_path(to_pid).unlink(missing_ok=True)
         log.info("linked actor %s (%s) to %s (%s): %d cast entries", name, pid, to_name, to_pid, moved)
         return moved
@@ -2509,8 +2513,8 @@ class Dashboard(QObject):
                 if not scraper.custom_person_photo_path(to_pid).exists():   # the round face too, unless yours
                     (db.data_dir() / "cache" / "people" / f"{to_pid}.webp").unlink(missing_ok=True)
                     scraper.save_person_photos([{"id": to_pid, "name": to_name, "photo_url": url}])
-                full = people.photo_path(to_pid)
-                self.actorReady.emit(to_pid, {**people.cached(to_pid), "photo": file_url(full) if full.exists() else ""})
+                full = people.shown_photo(to_pid)
+                self.actorReady.emit(to_pid, {**people.cached(to_pid), "photo": file_url(full) if full else ""})
                 self.libraryChanged.emit()
             threading.Thread(target=work, daemon=True, name="actor-photo").start()
         self.toast.emit(f"{to_name}: your choices are kept")
@@ -2566,8 +2570,8 @@ class Dashboard(QObject):
 
         def work():
             info = people.fetch(pid, name)
-            full = people.photo_path(pid)
-            self.actorReady.emit(pid, {**info, "photo": file_url(full) if full.exists() else ""})
+            full = people.shown_photo(pid)
+            self.actorReady.emit(pid, {**info, "photo": file_url(full) if full else ""})
         threading.Thread(target=work, daemon=True, name="actor").start()
 
     # -- actors you add: to one title or many at once, with a photo you choose (shown wherever they appear)
@@ -2644,6 +2648,63 @@ class Dashboard(QObject):
             if it:
                 db.remove_cast_member(db.cast_owner(it), name)
         self.libraryChanged.emit()
+
+    @Slot(str, result="QVariantMap")
+    def chooseActorPicture(self, name: str):
+        """A picture file for an actor's photo: {url, path} ({} when cancelled). The photo editor frames it."""
+        path = pick_image("", f"Choose a photo of {name}")
+        return {"url": file_url(Path(path)), "path": path} if path else {}
+
+    @Slot(float, str, result="QVariantMap")
+    def actorPhotoSource(self, pid: float, name: str):
+        """What Crop frames: the picture you chose last time (with its frames), else their photo, else their face."""
+        from utils import people
+        pid = db.canonical(round(pid) or db.give_person_id(name))
+        own = people.own_paths(pid)
+        crop = {}
+        if own["crop"].exists():
+            try:
+                crop = json.loads(own["crop"].read_text(encoding="utf-8"))
+            except ValueError:
+                crop = {}
+        for p in (own["src"], people.photo_path(pid), scraper.person_photo_path(pid)):
+            if p.exists():
+                keep = p == own["src"]
+                return {"url": file_url(p), "path": str(p), "full": crop.get("full") if keep else [],
+                        "face": crop.get("face") if keep else []}
+        return {}
+
+    @Slot(float, str, str, "QVariantList", "QVariantList", result="QVariantMap")
+    def saveActorPhotos(self, pid: float, name: str, path: str, full_area, face_area):
+        """The photo editor's Save: full_area becomes the page's photo, face_area the round face for Cast (each
+        [x, y, w, h] as fractions of the picture). Both are yours: a look-up does not replace them."""
+        from PIL import Image, ImageOps
+        from utils import people
+        pid = db.canonical(round(pid) or db.give_person_id(name))
+        own = people.own_paths(pid)
+        own["full"].parent.mkdir(parents=True, exist_ok=True)
+
+        def box(img, a):
+            a = [max(0.0, min(1.0, float(v))) for v in (list(a) + [0, 0, 1, 1])[:4]]
+            x0, y0 = round(a[0] * img.width), round(a[1] * img.height)
+            x1, y1 = round(min(1, a[0] + a[2]) * img.width), round(min(1, a[1] + a[3]) * img.height)
+            if x1 - x0 < 8 or y1 - y0 < 8:
+                raise ValueError("the frame is too small")
+            return img.crop((x0, y0, x1, y1))
+        try:
+            with Image.open(path) as im:
+                img = ImageOps.exif_transpose(im).convert("RGB")
+            ImageOps.contain(box(img, full_area), people.PHOTO_BOX).save(own["full"], "JPEG", quality=90)
+            scraper.save_round(box(img, face_area), scraper.custom_person_photo_path(pid), 256)
+            if Path(path) != own["src"]:                       # kept, so Crop can frame it again
+                ImageOps.contain(img, (2400, 2400)).save(own["src"], "JPEG", quality=92)
+            own["crop"].write_text(json.dumps({"full": list(full_area), "face": list(face_area)}), encoding="utf-8")
+        except Exception as e:
+            log.warning("actor photo %s: %s", path, e)
+            self.toast.emit(f"Could not use that picture: {e}")
+            return {}
+        self.libraryChanged.emit()
+        return {"photo": file_url(own["full"]), "face": file_url(scraper.custom_person_photo_path(pid))}
 
     @Slot(float, str, result=str)
     def setActorPhotoFor(self, pid: float, name: str) -> str:

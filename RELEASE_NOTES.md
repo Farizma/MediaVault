@@ -11,6 +11,11 @@ Choose *More info* › *Run anyway*. The SHA-256 of the setup file is listed bel
   rows took the pointer's hover for itself, so the effects added in 1.5.0 and the hand cursor never appeared (clicks
   still worked). Hover now reaches them, and both glow on hover: a soft blue outline around the picture or face, a
   blue edge, and the hand cursor. Pictures still lean in with a *View* mark; faces still lift, with their name in blue.
+- **Frame an actor's photo.** *Change photo* (after you choose a picture) and the new *Crop* button open one screen
+  with two frames: the photo for their page, which now fills the whole photo area, and a round frame for the face
+  shown in Cast and everywhere else. Drag to move, scroll or slide to zoom; small previews show the face at the sizes
+  it appears at. What you frame is yours: a later look-up does not replace it, and Crop opens the picture you chose
+  with the frames where you left them.
 
 ### 1.5.5
 - **Fix actor works like Fix Scraped Data.** Pick one match or several (TMDB, AniList, ThePornDB, and the entries the

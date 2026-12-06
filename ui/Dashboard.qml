@@ -1373,7 +1373,10 @@ Item {
             if (!tour.visible) whatsNewDelay.restart()
         }
     }
+    ActorPhoto { id: actorPhoto; anchors.fill: parent; z: 39
+        onSaved: (photo, face) => { actorPage.photoSaved(photo, face); if (detail.visible) detail.refresh() } }
     ActorPage { id: actorPage; anchors.fill: parent; z: 37
+        onPhotoAsked: (id, name, url, path, fullArea, faceArea, from) => actorPhoto.begin(id, name, url, path, fullArea, faceArea, from)
         onOpenTitle: (key) => detail.open(key, null, false)
         onClosed: if (detail.visible) detail.refresh() }      // a new photo shows in Cast at once
     PickerView { id: picker; anchors.fill: parent }

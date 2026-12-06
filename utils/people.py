@@ -30,7 +30,23 @@ def source_of(pid: int) -> str:
 
 
 def photo_path(pid: int):
+    """The full-size photo from their site (a cache: a look-up may replace it)."""
     return db.data_dir() / "cache" / "people_full" / f"{int(pid)}.jpg"
+
+
+def own_paths(pid: int) -> dict:
+    """A photo you framed (Change photo / Crop): full = the page's photo, src = the picture you chose (to frame it
+    again), crop = where the two frames were. Kept beside your faces, out of the cache."""
+    base = db.data_dir() / "people"
+    return {"full": base / f"{int(pid)}-full.jpg", "src": base / f"{int(pid)}-src.jpg", "crop": base / f"{int(pid)}-crop.json"}
+
+
+def shown_photo(pid: int):
+    """The photo an actor page shows: yours when you framed one, else their site's. None when there is neither."""
+    for p in (own_paths(pid)["full"], photo_path(pid)):
+        if p.exists():
+            return p
+    return None
 
 
 def age(born: str, died: str = "") -> str:

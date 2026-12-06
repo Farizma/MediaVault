@@ -57,6 +57,12 @@ Sheet {
         Backend.actorSearch(token, fixField.text, page.id)
     }
     signal openTitle(string key)
+    signal photoAsked(var id, string name, string url, string path, var fullArea, var faceArea, var from)   // the photo editor
+    function photoSaved(photoUrl, faceUrl) {        // back from the editor: show the new photo and face at once
+        photo = ""; photo = photoUrl
+        page = Object.assign({}, page, { face: "", framed: true })
+        page = Object.assign({}, page, { face: faceUrl })
+    }
     component Caption: Text { color: Theme.faint; font.family: Theme.mono; font.pixelSize: 11; font.letterSpacing: 0.8 }
 
     function show(id, name, source) {
@@ -158,9 +164,15 @@ Sheet {
             RowLayout {
                 Layout.fillWidth: true
                 spacing: 8
-                GlassButton { Layout.fillWidth: true; small: true; label: "Change photo"
-                    tip: "Your own picture of them, on every title they are in"
-                    onClicked: { var u = Backend.setActorPhotoFor(root.page.id, root.page.name); if (u !== "") root.page = Object.assign({}, root.page, { face: u }) } }
+                GlassButton { id: changeBtn; Layout.fillWidth: true; small: true; label: "Change photo"
+                    tip: "Choose a picture, then frame it for this page and for their face in Cast"
+                    onClicked: { var f = Backend.chooseActorPicture(root.page.name)
+                        if (f.path) root.photoAsked(root.page.id, root.page.name, f.url, f.path, [], [], changeBtn) } }
+                GlassButton { id: cropBtn; small: true; label: "Crop"
+                    visible: root.photo !== "" || (root.page.face || "") !== ""
+                    tip: "Frame their photo again: the whole area here, and just the face for Cast"
+                    onClicked: { var s = Backend.actorPhotoSource(root.page.id, root.page.name)
+                        if (s.path) root.photoAsked(root.page.id, root.page.name, s.url, s.path, s.full, s.face, cropBtn) } }
                 GlassButton { small: true; label: "Fix"; tip: "Wrong person, or details missing? Search every site and pick the right one"
                     active: root.fixing; onClicked: root.fixing ? root.fixing = false : root.startFix() }
                 GlassButton { small: true; label: "↻"; tip: "Look up their details again"
