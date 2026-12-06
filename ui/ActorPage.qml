@@ -218,11 +218,19 @@ Sheet {
                 text: root.searchErrors.join("\n"); color: Theme.amber; font.pixelSize: 11 }
             Text { visible: !root.searching && root.found.length === 0 && root.token !== ""; text: "Nobody found. Try another spelling."
                 color: Theme.faint; font.pixelSize: 12 }
-            Repeater {
+            ListView {                                      // 5½ rows at most; the half row says "more below"
+                id: foundList
+                Layout.fillWidth: true
+                Layout.preferredHeight: Math.min(contentHeight, 5 * 72 + 32)
+                visible: count > 0
                 model: root.found
-                Rectangle {
-                    Layout.fillWidth: true
-                    implicitHeight: 64
+                spacing: 8
+                clip: true
+                boundsBehavior: Flickable.StopAtBounds
+                ScrollBar.vertical: ScrollBar { policy: foundList.contentHeight > foundList.height ? ScrollBar.AlwaysOn : ScrollBar.AsNeeded }
+                delegate: Rectangle {
+                    width: foundList.width - (foundList.contentHeight > foundList.height ? 14 : 0)
+                    height: 64
                     radius: 12
                     readonly property bool picked: root.isPicked(modelData)
                     color: hitHover.hovered ? Theme.fillHover : Theme.fill

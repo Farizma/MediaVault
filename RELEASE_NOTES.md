@@ -17,6 +17,9 @@ Choose *More info* › *Run anyway*. The SHA-256 of the setup file is listed bel
 - **The face is chosen on the whole picture.** The photo editor's face side shows the full picture with a circle on it:
   drag the circle onto the face, resize it by its handle, the scroll wheel or the slider.
 
+- **Fix actor's matches scroll in their own box.** About five show at a time, so Next and Cancel stay in view however
+  many a search finds.
+
 ### 1.5.6
 - **Fixed: Gallery pictures and cast faces showed nothing on hover.** The layer that shows the ‹ › arrows over those
   rows took the pointer's hover for itself, so the effects added in 1.5.0 and the hand cursor never appeared (clicks
