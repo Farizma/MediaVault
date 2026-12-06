@@ -160,17 +160,32 @@ def write_many(items: list[dict]) -> int:
     return n
 
 
+HEADER = "Made by Media Vault"
+# the tags Media Vault reads (and writes); anything else in an .nfo is yours and is carried along untouched
+KNOWN = {"title", "originaltitle", "original_title", "plot", "outline", "originalplot", "original_plot", "premiered",
+         "releasedate", "release_date", "aired", "year", "mpaa", "genre", "studio", "label", "set", "actor"}
+
+
 def update(item: dict, info: dict | None = None) -> Path:
     """The .nfo beside a title brought up to date with its details: only the tags Media Vault keeps (title, original
-    title, description, date, age rating, genres, studios, box set) change; everything else in it (actors, ratings,
-    ids, your notes) stays as it is. No .nfo yet: a new one."""
+    title, description, date, age rating, genres, studios, box set) change; everything else in it (actors, the
+    original description, ratings, ids, your notes) stays. No .nfo yet: a new one.
+    One Media Vault made is written again from its template, so its layout never drifts; one from elsewhere
+    (Kodi, Javinizer...) keeps its own layout: each tag changes where it stands."""
     info = info or details_of(item)
     path = find(item["file_path"])
     if not path:
         dest = Path(item["file_path"]).with_suffix(".nfo")
         write(item, dest, info)
         return dest
-    root = ET.fromstring(path.read_bytes(), parser=ET.XMLParser(target=ET.TreeBuilder(insert_comments=True)))
+    raw = path.read_bytes()
+    root = ET.fromstring(raw, parser=ET.XMLParser(target=ET.TreeBuilder(insert_comments=True)))
+    if HEADER.encode() in raw:
+        had = read_file(path) or {}
+        extra = [x for x in root if isinstance(x.tag, str) and x.tag not in KNOWN]
+        write(item, path, dict(info, original_plot=had.get("original_plot") or info.get("original_plot") or "",
+                               actors=had.get("actors") or []), extra=extra)
+        return path
 
     def put(names, value):
         e = next((root.find(n) for n in names if root.find(n) is not None), None)
@@ -185,10 +200,15 @@ def update(item: dict, info: dict | None = None) -> Path:
     put(("premiered", "releasedate"), info.get("release_date"))
     put(("mpaa",), info.get("certification"))
     for name, values in (("genre", info.get("genres") or []), ("studio", info.get("studios") or [])):
-        for e in root.findall(name):
+        kids = list(root)
+        old = [e for e in kids if e.tag == name]
+        at = kids.index(old[0]) if old else len(kids)          # where they were, so nothing moves to the end
+        for e in old:
             root.remove(e)
-        for v in values:
-            ET.SubElement(root, name).text = v
+        for i, v in enumerate(values):
+            new = ET.Element(name)
+            new.text = v
+            root.insert(at + i, new)
     if info.get("set"):
         s = root.find("set")
         if s is None:
@@ -302,43 +322,67 @@ SINGLE = (("title", "title", "the English title, e.g. Summer Wars"),
           ("mpaa", "certification", "age rating, e.g. PG-13, R, TV-MA, 18+"))
 
 
-def write(item: dict, dest: Path, info: dict) -> None:
+NOTE_COLUMN = 44          # notes line up here; a longer line keeps its note two spaces after it
+
+
+def _width(text: str) -> int:
+    """Columns a line takes in an editor: Japanese and other full-width characters take two."""
+    import unicodedata
+    return sum(2 if unicodedata.east_asian_width(c) in "WF" else 1 for c in text)
+
+
+def write(item: dict, dest: Path, info: dict, extra: list | None = None) -> None:
     """A .nfo in Kodi's format with only what Media Vault reads (title, original title, plot, original plot, release
-    date, age rating, genres, studios, box set, actors), each with a note on its format. A field may hold several
-    values (a list): every one is written, the first is the one used, so the others are easy to delete."""
+    date, age rating, genres, studios, box set, actors), in groups, each field with its note beside it. A field may
+    hold several values (a list): every one is written, the first is the one used, so the others are easy to delete.
+    extra: other tags (yours, from the file this replaces), kept at the end as they were."""
     e = lambda v: escape(str(v))                                                    # noqa: E731
-    out = ["<?xml version=\"1.0\" encoding=\"utf-8\" standalone=\"yes\"?>\n",
-           "<!-- Made by Media Vault (Kodi format): only the fields Media Vault reads. They fill what the online source\n"
-           "     left empty, and <plot> wins over the scraped description. When a field appears twice, the first is used;\n"
-           "     delete the one you do not want. The notes are examples; Media Vault ignores them. -->\n",
-           "<movie>\n"]
+    rows = []                                   # (line, note) — note None: the line alone; "" line: a blank line
 
     def values(key):
         v = info.get(key)
         return [x for x in (v if isinstance(v, (list, tuple)) else [v]) if x]
 
-    for tag, key, note in SINGLE:
-        vals = values(key) or [""]
-        for i, v in enumerate(vals):
-            out.append(f"  <{tag}>{e(v)}</{tag}>" + (f"  <!-- {note} -->" if i == 0 else "") + "\n")
-    for tag, key, note in (("genre", "genres", "one genre per tag: copy the line for each, e.g. <genre>Drama</genre>"),
-                           ("studio", "studios", "one studio per tag, e.g. Studio Ghibli")):
-        for i, v in enumerate(info.get(key) or [""]):
-            out.append(f"  <{tag}>{e(v)}</{tag}>" + (f"  <!-- {note} -->" if i == 0 else "") + "\n")
+    def field(tag, vals, note):
+        for i, v in enumerate(vals or [""]):
+            rows.append((f"  <{tag}>{e(v)}</{tag}>", note if i == 0 else None))
+
+    for group in (SINGLE[:2], SINGLE[2:4], SINGLE[4:]):
+        for tag, key, note in group:
+            field(tag, values(key), note)
+        rows.append(("", None))
+    field("genre", info.get("genres"), "one per tag, or several in one split by commas: <genre>Drama, Comedy</genre> becomes two genres on the title's page when Media Vault reads the .nfo")
+    field("studio", info.get("studios"), "one studio per tag, e.g. Studio Ghibli")
+    rows.append(("", None))
     for i, name in enumerate(values("set") or [""]):
-        out.append(f"  <set>\n    <name>{e(name)}</name>" + ("  <!-- the series or box set, e.g. The Lord of the Rings Collection -->" if i == 0 else "")
-                   + "\n  </set>\n")
+        rows += [("  <set>", None), (f"    <name>{e(name)}</name>", "the series or box set, e.g. The Lord of the Rings Collection" if i == 0 else None),
+                 ("  </set>", None)]
+    rows.append(("", None))
     actors = info.get("actors") or []
-    out.append("  <!-- actors: one <actor> per person in billing order; only name is needed. role = the part they play,\n"
-               "       order = place in the credits (0 = first), thumb = a link to their photo (https://...) -->\n")
+    rows += [("  <!-- actors: one <actor> per person, in billing order. Only name is needed -->", None)]
+    ex = not actors
     for i, a in enumerate(actors or [{"name": "", "role": "", "thumb": ""}]):
-        ex = not actors
-        out.append("  <actor>\n"
-                   f"    <name>{e(a.get('name') or '')}</name>" + ("  <!-- e.g. Ryunosuke Kamiki -->" if ex else "") + "\n"
-                   f"    <role>{e(a.get('role') or '')}</role>" + ("  <!-- e.g. Kenji Koiso -->" if ex else "") + "\n"
-                   f"    <order>{i}</order>\n"
-                   f"    <thumb>{e(a.get('thumb') or '')}</thumb>" + ("  <!-- e.g. https://image.tmdb.org/t/p/w185/abc.jpg -->" if ex else "") + "\n"
-                   "  </actor>\n")
+        rows += [("  <actor>", None),
+                 (f"    <name>{e(a.get('name') or '')}</name>", "e.g. Ryunosuke Kamiki" if ex else None),
+                 (f"    <role>{e(a.get('role') or '')}</role>", "the part they play, e.g. Kenji Koiso" if ex else None),
+                 (f"    <order>{i}</order>", "place in the credits, 0 = first" if ex else None),
+                 (f"    <thumb>{e(a.get('thumb') or '')}</thumb>", "a link to their photo, e.g. https://image.tmdb.org/t/p/w185/abc.jpg" if ex else None),
+                 ("  </actor>", None)]
+    for x in extra or []:
+        x.tail = None
+        ET.indent(x, "  ", level=1)
+        rows += [("", None)] + [(line, None) for line in ("  " + ET.tostring(x, encoding="unicode").strip()).split("\n")]
+    out = ["<?xml version=\"1.0\" encoding=\"utf-8\" standalone=\"yes\"?>\n",
+           f"<!-- {HEADER} (Kodi format): only the fields Media Vault reads. They fill what the online source left\n"
+           "     empty, and <plot> wins over the scraped description. When a field appears twice, the first is used;\n"
+           "     delete the one you do not want. The notes are examples; Media Vault ignores them. -->\n",
+           "<movie>\n"]
+    for line, note in rows:
+        if note:
+            line += " " * max(2, NOTE_COLUMN - _width(line)) + f"<!-- {note} -->"
+        out.append(line.rstrip() + "\n")
+    while out[-1] == "\n":
+        out.pop()
     out.append("</movie>\n")
     dest.write_text("".join(out), encoding="utf-8")
     _remember(dest)

@@ -82,7 +82,7 @@ class NfoTemplateTests(unittest.TestCase):
         nfo.write({}, d, {"title": "Spirited Away", "release_date": "2001-07-20", "genres": ["Animation", "Fantasy"]})
         text = d.read_text(encoding="utf-8")
         self.assertIn("YYYY-MM-DD", text)
-        self.assertIn("one genre per tag", text)
+        self.assertIn("one per tag", text)
         self.assertIn("age rating", text)
         r = nfo.read(d)                                          # the examples are comments: not read as data
         self.assertEqual((r["title"], r["release_date"], r["genres"]), ("Spirited Away", "2001-07-20", ["Animation", "Fantasy"]))

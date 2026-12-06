@@ -1006,18 +1006,38 @@ Item {
                         clip: true
                         boundsBehavior: Flickable.StopAtBounds
                         model: root.info.gallery || []
+                        // A delete reloads the row, which starts it over at the left: put it back where it was
+                        property real keepX: -1
+                        property bool reloaded: false
+                        function restore() {
+                            if (keepX < 0 || !reloaded || count === 0) return
+                            contentX = Math.max(originX, Math.min(originX + Math.max(0, contentWidth - width), keepX))
+                            keepX = -1; reloaded = false
+                        }
+                        onModelChanged: { reloaded = true; Qt.callLater(restore) }
+                        onContentWidthChanged: Qt.callLater(restore)
+                        // Hover from the row, not each tile: a tile that slides under a still mouse (after a delete, a
+                        // scroll or the arrows) gets no hover of its own until the mouse moves, so its X stayed hidden
+                        HoverHandler { id: galleryHover }
                         ScrollBar.horizontal: ScrollBar { policy: galleryListArrows.hovered && galleryListArrows.more ? ScrollBar.AlwaysOn : ScrollBar.AsNeeded }
                         delegate: Rectangle {
+                            id: shot
                             y: 6; width: 160; height: 90; radius: 8; color: Theme.slate
-                            border.color: shotArea.containsMouse ? Theme.blue : Theme.line
-                            border.width: shotArea.containsMouse ? 2 : 1
+                            readonly property bool over: {
+                                if (!galleryHover.hovered) return false
+                                var p = galleryHover.point.position, cx = galleryList.contentX, mx = x     // moves re-check it
+                                var q = shot.mapFromItem(galleryList, p.x, p.y)
+                                return cx === cx && mx === mx && q.x >= 0 && q.y >= 0 && q.x < width && q.y < height
+                            }
+                            border.color: shot.over ? Theme.blue : Theme.line
+                            border.width: shot.over ? 2 : 1
                             Behavior on border.color { ColorAnimation { duration: 140 * Theme.motion } }
                             Rectangle {      // hover: a soft blue glow around it, so it reads as something to click
                                 anchors { fill: parent; margins: -5 }
                                 radius: parent.radius + 5
                                 color: "transparent"; border.width: 4
                                 border.color: Theme.blue
-                                opacity: shotArea.containsMouse ? 0.4 : 0
+                                opacity: shot.over ? 0.4 : 0
                                 Behavior on opacity { NumberAnimation { duration: 160 * Theme.motion; easing.type: Easing.OutCubic } }
                             }
                             Text {      // its resolution, small and light, under the picture
@@ -1027,25 +1047,25 @@ Item {
                             // hover: the picture leans in and an "open" mark shows, so it reads as something to click
                             Image { anchors.fill: parent; source: modelData.url; fillMode: Image.PreserveAspectCrop; asynchronous: true
                                 sourceSize.width: 320; sourceSize.height: 180
-                                scale: shotArea.containsMouse ? 1.07 : 1
+                                scale: shot.over ? 1.07 : 1
                                 Behavior on scale { NumberAnimation { duration: 260 * Theme.motion; easing.type: Easing.OutCubic } } }
-                            Rectangle { anchors.fill: parent; opacity: shotArea.containsMouse ? 1 : 0
+                            Rectangle { anchors.fill: parent; opacity: shot.over ? 1 : 0
                                 gradient: Gradient { GradientStop { position: 0.45; color: "#00000000" } GradientStop { position: 1; color: "#B3000000" } }
                                 Behavior on opacity { NumberAnimation { duration: 200 * Theme.motion } }
                                 Row { anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 7 }
                                     spacing: 5
-                                    transform: Translate { y: shotArea.containsMouse ? 0 : 6
+                                    transform: Translate { y: shot.over ? 0 : 6
                                         Behavior on y { NumberAnimation { duration: 220 * Theme.motion; easing.type: Easing.OutCubic } } }
                                     Text { text: "\u2922"; color: "#FFFFFF"; font.pixelSize: 11 }
                                     Text { text: "View"; color: "#FFFFFF"; font.pixelSize: 11; font.weight: Font.DemiBold } } }
                             MouseArea { id: shotArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: lightbox.open(index) }
                             Rectangle {      // remove
-                                visible: shotArea.containsMouse || xArea.containsMouse
+                                visible: shot.over
                                 anchors { top: parent.top; right: parent.right; margins: 5 }
                                 width: 22; height: 22; radius: 11; color: xArea.containsMouse ? Theme.red : "#CC000000"
                                 Text { anchors.centerIn: parent; text: "\u2715"; color: "#FFFFFF"; font.pixelSize: 10 }
                                 MouseArea { id: xArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                                    onClicked: Backend.removeGalleryImage(root.infoKey, modelData.name) }
+                                    onClicked: { galleryList.keepX = galleryList.contentX; Backend.removeGalleryImage(root.infoKey, modelData.name) } }
                             }
                             Rectangle { visible: modelData.custom; anchors { left: parent.left; bottom: parent.bottom; margins: 5 } width: 34; height: 16; radius: 4
                                 color: "#CC000000"; Text { anchors.centerIn: parent; text: "YOURS"; color: "#FFFFFF"; font.family: Theme.mono; font.pixelSize: 8 } }

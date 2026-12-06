@@ -21,11 +21,13 @@ ScrollView {
     }
     clip: true
     ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
-    // the wheel scrolls the page around this box, not the text, unless you are typing in it (then the text scrolls).
-    // Its scroll bar always works.
+    // the wheel scrolls the text while the pointer is over the box and the text is longer than it; a box whose text
+    // fits leaves the wheel to the page. Its scroll bar always works.
+    HoverHandler { id: areaHover; parent: root }
+    readonly property bool takesWheel: editing || (areaHover.hovered && root.contentItem.contentHeight > root.height + 1)
     Binding { target: root.contentItem; property: "interactive"; value: root.editing }
-    wheelEnabled: root.editing
-    SmoothWheel { view: root.contentItem; step: 90; enabled: root.editing }
+    wheelEnabled: root.takesWheel
+    SmoothWheel { view: root.contentItem; step: 90; enabled: root.takesWheel }
     background: Rectangle {
         radius: 10
         color: Theme.slate

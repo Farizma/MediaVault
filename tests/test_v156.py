@@ -134,7 +134,7 @@ class StaticTests(unittest.TestCase):
         sheet = (ROOT / "ui/ActorSheet.qml").read_text(encoding="utf-8")
         self.assertIn("Backend.addActorAs(", sheet)
         dv = (ROOT / "ui/DetailView.qml").read_text(encoding="utf-8")
-        self.assertIn("scale: shotArea.containsMouse ? 1.07 : 1", dv)
+        self.assertIn("scale: shot.over ? 1.07 : 1", dv)
         self.assertIn("faceHover.hovered ? 1.08 : 1", dv)
 
 

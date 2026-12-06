@@ -54,7 +54,7 @@ Item { width: 600; height: 200
 
     def test_glow_and_cursor(self):
         dv = (ROOT / "ui/DetailView.qml").read_text(encoding="utf-8")
-        self.assertEqual(dv.count("border.color: Theme.blue; opacity") + dv.count("opacity: shotArea.containsMouse ? 0.4 : 0")
+        self.assertEqual(dv.count("border.color: Theme.blue; opacity") + dv.count("opacity: shot.over ? 0.4 : 0")
                          + dv.count("opacity: faceHover.hovered ? 0.4 : 0"), 2)
         self.assertIn("cursorShape: Qt.PointingHandCursor; onClicked: lightbox.open(index)", dv)
         self.assertIn("HoverHandler { id: faceHover; cursorShape: Qt.PointingHandCursor }", dv)

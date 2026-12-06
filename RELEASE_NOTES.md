@@ -20,6 +20,16 @@ Choose *More info* › *Run anyway*. The SHA-256 of the setup file is listed bel
 - **Fix actor's matches scroll in their own box.** About five show at a time, so Next and Cancel stay in view however
   many a search finds.
 
+- **Gallery: the delete X always shows on hover**, also on a picture that slid under a still mouse (after a delete or
+  a scroll), and deleting a picture keeps the row where it was instead of jumping back to the start.
+- **The wheel scrolls a long synopsis** while the pointer is over it; a synopsis that fits leaves the wheel to the page.
+- **Tidier .nfo files.** Fields come in groups, with each note beside its field in one column. *Update .nfo* writes a
+  file Media Vault made the same way every time (notes no longer drop under their fields, genres no longer move to
+  the end), keeping what you added: actors, the original description, other tags. Files from elsewhere keep their own
+  layout. A file that already got messed up is put right by the next *Update .nfo* or *Rewrite .nfo*.
+- **Several genres in one tag.** `<genre>Drama, Comedy</genre>` becomes two genres when Media Vault reads the .nfo;
+  the note beside the genres says so.
+
 ### 1.5.6
 - **Fixed: Gallery pictures and cast faces showed nothing on hover.** The layer that shows the ‹ › arrows over those
   rows took the pointer's hover for itself, so the effects added in 1.5.0 and the hand cursor never appeared (clicks
