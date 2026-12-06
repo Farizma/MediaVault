@@ -69,8 +69,9 @@ Item {
                 id: headCol
                 anchors { left: parent.left; right: closeBtn.left; rightMargin: 16; verticalCenter: parent.verticalCenter }
                 spacing: 3
-                Text { Layout.fillWidth: true; text: root.title; color: Theme.text; font.pixelSize: 22; font.weight: Font.ExtraBold; font.letterSpacing: -0.4; elide: Text.ElideRight }
-                Text { Layout.fillWidth: true; visible: root.sub !== ""; text: root.sub; color: Theme.faint; font.pixelSize: 12; wrapMode: Text.Wrap }
+                // the title and the line under it can be selected and copied (an actor's name, a title's code...)
+                Copyable { width: parent.width; text: root.title; color: Theme.text; font.pixelSize: 22; font.weight: Font.ExtraBold; font.letterSpacing: -0.4 }
+                Copyable { width: parent.width; visible: root.sub !== ""; text: root.sub; color: Theme.faint; font.pixelSize: 12 }
             }
             Rectangle {
                 id: closeBtn

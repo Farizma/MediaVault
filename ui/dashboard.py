@@ -2534,7 +2534,7 @@ class Dashboard(QObject):
         self.toast.emit("Saved. Your changes are kept")
         return self.actorPage(pid, name)
 
-    @Slot("QVariant", result="QVariant")
+    @Slot("QVariantList", result="QVariant")       # a list: QML's array arrives as one (QVariant gave a QJSValue)
     def actorLabels(self, facts):
         """Labels to suggest for a new detail: all Media Vault uses, less those already on the page being edited."""
         from utils import people

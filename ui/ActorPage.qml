@@ -26,7 +26,10 @@ Sheet {
     property bool editing: false
     property var editFacts: []
     property var labelIdeas: []                    // labels to add: all Media Vault uses, less those on this page
-    function refreshLabels() { labelIdeas = Backend.actorLabels(editFacts.filter(function(f) { return String(f[0]).trim() })) }
+    function refreshLabels() {                     // only suggestions: editing opens even if this fails
+        try { labelIdeas = Backend.actorLabels(editFacts.filter(function(f) { return String(f[0]).trim() })) || [] }
+        catch (e) { labelIdeas = [] }
+    }
     function startEdit() {
         // "?" is an empty field; Born and Died without the age the page adds
         editFacts = (info.facts || []).map(function(f) {

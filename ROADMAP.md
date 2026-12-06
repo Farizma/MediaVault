@@ -30,6 +30,7 @@ _Nothing decided yet._
 
 | Version | What came in |
 |---|---|
+| 1.5.10 | Edit details on actors opens again; window titles (an actor's name) selectable |
 | 1.5.9 | Gallery hover after scrolling; full .nfo template everywhere; ordered actor details with live age, ? and label chips; selectable text; random thumbnail frames with reroll |
 | 1.5.8 | File names starting with a date (25.07 Name) keep their whole title; cut titles put right once |
 | 1.5.7 | Edit an actor's details; Fix actor combines several sources without repeats; face chosen with a movable, resizable circle |

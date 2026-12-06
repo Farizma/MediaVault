@@ -1,7 +1,13 @@
-## Media Vault 1.5.9
+## Media Vault 1.5.10
 
 **Install or update:** Settings › About & Updates › Download & install (it installs inside Media Vault and reopens),
-or download `MediaVault_v1.5.9_setup.exe` below.
+or download `MediaVault_v1.5.10_setup.exe` below.
+
+### 1.5.10
+- **Edit details on an actor works again.** In 1.5.9 the button did nothing: the details reached the label
+  suggestions in a form they could not read, which stopped editing from opening. Editing now opens even if the
+  suggestions ever fail.
+- **The name at the top of a window can be selected and copied**, like an actor's name, along with the line under it.
 
 ### 1.5.9
 - **Gallery: hover works across the whole row.** After scrolling, pictures toward the right got no glow and no delete
