@@ -3123,7 +3123,7 @@ class Dashboard(QObject):
     @Slot(str)
     def readNfo(self, key: str):
         """View More > Read .nfo: what the .nfo says becomes the title's details (title, original title, description,
-        release date, age rating, genres, studios), over what was there."""
+        release date, age rating, genres, studios, cast, box set), over what was there."""
         item = self._one_file(key)
         n = item and nfo.read(item["file_path"])
         if not n:
@@ -3131,8 +3131,8 @@ class Dashboard(QObject):
             return
 
         def work():
-            nfo.apply(db.uuids_for(key), n)
-            self.toast.emit("Details read from the .nfo")
+            nfo.apply(db.uuids_for(key), n, move_set=True)     # asked for: its <set> wins over the box set it is in
+            self.toast.emit("Details read from the .nfo" + (f" \u00B7 in {' '.join(n['set'].split())}" if n.get("set") else ""))
             self.boxArtChanged.emit(key)
             self.libraryChanged.emit()
         threading.Thread(target=work, daemon=True, name="read-nfo").start()

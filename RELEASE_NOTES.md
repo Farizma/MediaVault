@@ -30,6 +30,10 @@ Choose *More info* › *Run anyway*. The SHA-256 of the setup file is listed bel
 - **Several genres in one tag.** `<genre>Drama, Comedy</genre>` becomes two genres when Media Vault reads the .nfo;
   the note beside the genres says so.
 
+- **An .nfo's box set is used.** `<set><name>Office Stories</name></set>` puts the film in the box set of that name
+  (any case), and makes it when there is none. On a scan, or when you edit the .nfo, it only fills in a film that is
+  in no box set; *Read .nfo* moves it there from the one it is in.
+
 ### 1.5.6
 - **Fixed: Gallery pictures and cast faces showed nothing on hover.** The layer that shows the ‹ › arrows over those
   rows took the pointer's hover for itself, so the effects added in 1.5.0 and the hand cursor never appeared (clicks

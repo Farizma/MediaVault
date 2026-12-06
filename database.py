@@ -759,6 +759,23 @@ def new_set_id() -> int:
     return min(int(low or 0), 0) - 1
 
 
+def set_named(name: str, pending: dict | None = None) -> tuple[int, str]:
+    """The box set called `name` (any case or spacing): (its id, its name as the library has it); none yet: a new
+    id and the name as given. pending: sets made earlier in the same run and not saved yet (name -> (id, name)),
+    so two titles naming one new set share it and two new sets never share an id."""
+    name = " ".join(name.split())
+    key = name.casefold()
+    if pending is not None and key in pending:
+        return pending[key]
+    found = next(((b["id"], b["name"]) for b in box_sets() if " ".join((b["name"] or "").split()).casefold() == key), None)
+    if not found:
+        low = min([new_set_id()] + [cid - 1 for cid, _ in (pending or {}).values()])
+        found = (low, name)
+    if pending is not None:
+        pending[key] = found
+    return found
+
+
 def add_to_set(uids, cid: int, name: str) -> None:
     with _tx() as c:
         c.executemany("UPDATE media_items SET collection_id=?, collection_name=? WHERE uuid=? AND media_type='movie'",

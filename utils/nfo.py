@@ -121,6 +121,7 @@ def overlay(hit: dict | None, n: dict | None) -> dict | None:
     if not hit.get("cast") and n.get("actors"):
         hit["cast"] = cast_from(n["actors"])                # the .nfo's actors when the source had no cast
     hit["_original_plot"] = n["original_plot"]
+    hit["_nfo_set"] = n.get("set") or ""                   # its box set: joined when the title is in none
     return hit
 
 
@@ -226,9 +227,11 @@ def update(item: dict, info: dict | None = None) -> Path:
     return path
 
 
-def apply(uids: list[str], n: dict) -> None:
+def apply(uids: list[str], n: dict, move_set: bool = False) -> None:
     """What an .nfo says becomes the titles' details (title, original title, description, date, age rating, genres,
-    studios, cast), over what was there. A Japanese-only description is translated when that is on."""
+    studios, cast), over what was there. A Japanese-only description is translated when that is on.
+    Its <set> puts the films in the box set of that name (made when there is none): only films in no set, unless
+    move_set (Read .nfo, which you asked for), which moves them out of the one they are in."""
     import database as db
     from utils import translate
     plot = n["plot"]
@@ -245,6 +248,11 @@ def apply(uids: list[str], n: dict) -> None:
                       [(n["original_title"] or None, n["release_date"] or None, n["certification"] or None, u) for u in uids])
     if plot:
         db.set_synopsis_many(uids, plot)
+    if n.get("set"):
+        films = [u for u in uids if (it := db.get_media(u)) and it.get("media_type") == "movie"
+                 and (move_set or it.get("collection_id") is None)]
+        if films:
+            db.add_to_set(films, *db.set_named(n["set"]))
     if n["genres"]:
         db.set_tag_group(uids, "genre:", n["genres"])
     if n["studios"]:
@@ -355,7 +363,7 @@ def write(item: dict, dest: Path, info: dict, extra: list | None = None) -> None
     field("studio", info.get("studios"), "one studio per tag, e.g. Studio Ghibli")
     rows.append(("", None))
     for i, name in enumerate(values("set") or [""]):
-        rows += [("  <set>", None), (f"    <name>{e(name)}</name>", "the series or box set, e.g. The Lord of the Rings Collection" if i == 0 else None),
+        rows += [("  <set>", None), (f"    <name>{e(name)}</name>", "the box set it joins (made when there is none), e.g. The Lord of the Rings Collection" if i == 0 else None),
                  ("  </set>", None)]
     rows.append(("", None))
     actors = info.get("actors") or []

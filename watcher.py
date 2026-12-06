@@ -139,6 +139,7 @@ def _scrape_into(rows, tags, opts=None, source: str = "tmdb", task=None, tab: st
     task.update(label=f"Downloading artwork \u00B7 {tab}", done=0, total=len(todo), detail="")
     gallery_done = set()
     images, missed, cast_done = {}, [], set()
+    nfo_sets = {}                       # box sets this scan makes from .nfo files, before they are saved
     for (row, parsed), hit in zip(todo, answers):
         task.step(detail=parsed.title)
         if isinstance(hit, Exception):
@@ -181,6 +182,8 @@ def _scrape_into(rows, tags, opts=None, source: str = "tmdb", task=None, tab: st
                 row["collection_id"], row["collection_name"] = hit.get("collection_id"), hit.get("collection_name")
                 if hit.get("collection_id") and hit.get("collection_poster_url") and "poster" in opts:
                     scraper.save_collection_poster(hit["collection_id"], hit["collection_poster_url"], images)
+            if hit.get("_nfo_set") and not row.get("collection_id") and row["media_type"] == "movie":
+                row["collection_id"], row["collection_name"] = db.set_named(hit["_nfo_set"], nfo_sets)   # its .nfo's <set>
             if ova and hit.get("poster_url") and "poster" in opts:
                 scraper.save_collection_poster(row["collection_id"], hit["poster_url"], images)
             if "genres" in opts:
@@ -486,7 +489,9 @@ def _fetch_groups(directory, groups, opts, keys, anime, redo_images, t, adult: s
                        original_title=hit.get("original_title") if "titles" in opts else None,
                        romaji_title=hit.get("romaji_title") if "titles" in opts else None,
                        alt_titles=hit.get("alt_titles") if "titles" in opts else None)
-        if need["sets"] and hit.get("collection_id"):
+        if kind == "movie" and first.get("collection_id") is None and hit.get("_nfo_set") and not hit.get("collection_id"):
+            db.add_to_set(uids, *db.set_named(hit["_nfo_set"]))                   # its .nfo's <set>
+        elif need["sets"] and hit.get("collection_id"):
             db.add_to_set(uids, hit["collection_id"], hit["collection_name"])
             if hit.get("collection_poster_url"):
                 scraper.save_collection_poster(hit["collection_id"], hit["collection_poster_url"])

@@ -823,7 +823,7 @@ Item {
                             tip: "The title and description, whichever is in Japanese (the Japanese title is kept as the original). DeepL with a key in Settings \u203A Integrations & APIs, else Google Translate"
                             onClicked: Backend.translateSynopsis(root.infoKey) }
                         GlassButton { small: true; visible: root.info.nfo === "has"; label: "Read .nfo"
-                            tip: "Use the title, description, date, genres and studios from the .nfo beside the video"
+                            tip: "Use the title, description, date, genres, studios, cast and box set from the .nfo beside the video"
                             onClicked: Backend.readNfo(root.infoKey) }
                         GlassButton { small: true; visible: root.info.nfo === "has"; label: "Update .nfo"
                             tip: "Write the details shown here into the .nfo (what you changed in Media Vault)"

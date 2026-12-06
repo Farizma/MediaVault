@@ -12,6 +12,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+os.environ.setdefault("LOCALAPPDATA", tempfile.mkdtemp())
 
 INFO = {"title": "The Long Quiet", "original_title": "静かな夜", "synopsis": "A keeper maps the coast.",
         "release_date": "2026-10-03", "certification": "18+", "genres": ["Drama"], "studios": ["North Pier"], "set": "",
@@ -92,6 +93,75 @@ class NfoLayoutTests(unittest.TestCase):
         p = self.dir / "x.nfo"
         p.write_text("<movie><title>a</title><genre>Drama, Comedy</genre><genre>Drama</genre></movie>", encoding="utf-8")
         self.assertEqual(nfo.read_file(p)["genres"], ["Drama", "Comedy"])
+
+
+class NfoBoxSetTests(unittest.TestCase):
+    """<set><name> puts a film in the box set of that name, made when there is none."""
+    def setUp(self):
+        import database as db
+        db.init_db()
+        with db._tx() as c:
+            for t in ("media_items", "scanned_directories", "tags"):
+                c.execute(f"DELETE FROM {t}")
+        self.root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.root, True)
+
+    def add(self, name, did, cid=None, cname=None):
+        import database as db
+        f = self.root / name
+        f.write_bytes(b"")
+        uid = db.file_id(f)
+        db.add_items([{"uuid": uid, "file_path": db.norm(f), "parent_directory_id": did, "title": f.stem,
+                       "media_type": "movie", "collection_id": cid, "collection_name": cname}], [])
+        return uid
+
+    def n(self, set_name):
+        return {"title": "", "original_title": "", "plot": "", "original_plot": "", "release_date": "", "genres": [],
+                "studios": [], "certification": "", "set": set_name, "actors": []}
+
+    def test_set_named(self):
+        import database as db
+        did = db.add_directory(str(self.root), "Movies", False, [], "tmdb")
+        self.add("a.mkv", did, 10, "Quiet Nights")
+        self.assertEqual(db.set_named("  quiet   NIGHTS "), (10, "Quiet Nights"))       # the library's own, any case
+        pending = {}
+        one, two = db.set_named("Harbour", pending), db.set_named("Lighthouse", pending)
+        self.assertLess(one[0], 0)
+        self.assertNotEqual(one[0], two[0])                                              # new sets never share an id
+        self.assertEqual(db.set_named("harbour", pending), one)                          # one name, one set
+
+    def test_read_fills_and_read_nfo_moves(self):
+        import database as db
+        from utils import nfo
+        did = db.add_directory(str(self.root), "Movies", False, [], "tmdb")
+        loose = self.add("a.mkv", did)
+        other = self.add("b.mkv", did)
+        in_tmdb = self.add("c.mkv", did, 10, "TMDB Set")
+        nfo.apply([loose], self.n("Quiet Nights"))
+        nfo.apply([other], self.n("quiet nights"))
+        nfo.apply([in_tmdb], self.n("Quiet Nights"))                                     # automatic: fills only
+        a, b, c = (db.get_media(u) for u in (loose, other, in_tmdb))
+        self.assertEqual((a["collection_name"], b["collection_id"]), ("Quiet Nights", a["collection_id"]))
+        self.assertEqual(c["collection_id"], 10)
+        nfo.apply([in_tmdb], self.n("Quiet Nights"), move_set=True)                      # Read .nfo: the .nfo wins
+        self.assertEqual(db.get_media(in_tmdb)["collection_id"], a["collection_id"])
+
+    def test_scan_makes_the_sets(self):
+        from unittest import mock
+        import database as db
+        import watcher
+        from utils import r18
+        d = db.get_directory(db.add_directory(str(self.root), "JAV", True, ["titles", "sets"], "r18"))
+        for code, name in (("ABC-001", "Office Stories"), ("ABC-002", "office stories"), ("ABC-003", "Harbour Tales")):
+            (self.root / f"{code}.mp4").write_bytes(b"")
+            (self.root / f"{code}.nfo").write_text(f"<movie><title>{code}</title><set><name>{name}</name></set></movie>",
+                                                    encoding="utf-8")
+        with mock.patch.object(r18, "lookup", return_value=None), mock.patch.object(watcher, "_headless", lambda: None):
+            watcher.scan_directory(d)
+        rows = {Path(r["file_path"]).stem: r for r in db.list_media(d["id"])}
+        self.assertEqual(rows["ABC-001"]["collection_id"], rows["ABC-002"]["collection_id"])
+        self.assertNotEqual(rows["ABC-001"]["collection_id"], rows["ABC-003"]["collection_id"])
+        self.assertEqual({b["name"] for b in db.box_sets()}, {"Office Stories", "Harbour Tales"})
 
 
 class WheelAndHoverTests(unittest.TestCase):
