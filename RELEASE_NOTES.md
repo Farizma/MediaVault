@@ -1,7 +1,13 @@
-## Media Vault 1.5.10
+## Media Vault 1.5.11
 
 **Install or update:** Settings › About & Updates › Download & install (it installs inside Media Vault and reopens),
-or download `MediaVault_v1.5.10_setup.exe` below.
+or download `MediaVault_v1.5.11_setup.exe` below.
+
+### 1.5.11
+- **Generate screengrabs for the Gallery.** *Add or Import images… › Generate screengrabs from the video* asks how
+  many (1 to 24), then grabs that many frames from random moments spread over the video (never its first or last
+  8 %), each showing where it is from. Click the ones to keep; *Reroll unselected* grabs new ones for the rest, each
+  from a new moment in the same part of the video; *Add to Gallery* saves the kept ones as your own images.
 
 ### 1.5.10
 - **Edit details on an actor works again.** In 1.5.9 the button did nothing: the details reached the label

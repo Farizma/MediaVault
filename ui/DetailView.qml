@@ -1598,6 +1598,7 @@ Item {
 
     // Fix Scraped Data: a window of its own (search every source, pick, then choose field by field)
     FixMatch { id: fixMatch; anchors.fill: parent }
+    ScreengrabView { id: screengrabs; anchors.fill: parent }
 
     // box sets: the title is a dropdown of the set and its films; picking one turns the carousel to it
     Popup {
@@ -1695,6 +1696,15 @@ Item {
                 Text { x: 10; anchors.verticalCenter: parent.verticalCenter; text: "+  Add image files from this PC\u2026"; color: "#E6FFFFFF"; font.pixelSize: 13 }
                 MouseArea { id: fileArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                     onClicked: { galleryMenu.close(); Backend.addGalleryImages(root.infoKey) } }
+            }
+            Rectangle {
+                Layout.fillWidth: true; height: 36; radius: 8
+                visible: !String(root.infoKey).startsWith("set:")       // a box set's page has no video of its own
+                color: grabArea.containsMouse ? Qt.rgba(1, 1, 1, 0.12) : "transparent"
+                Behavior on color { ColorAnimation { duration: 120 * Theme.motion } }
+                Text { x: 10; anchors.verticalCenter: parent.verticalCenter; text: "\u25A3  Generate screengrabs from the video\u2026"; color: "#E6FFFFFF"; font.pixelSize: 13 }
+                MouseArea { id: grabArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                    onClicked: { galleryMenu.close(); screengrabs.begin(root.infoKey, root.info.title || "") } }
             }
             Rectangle {      // or drop them here
                 Layout.fillWidth: true; height: 64; radius: 10

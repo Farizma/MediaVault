@@ -852,6 +852,7 @@ class Dashboard(QObject):
     padButton = Signal(str)            # a controller button, while Settings > Controls waits for one
     minimizeWindow = Signal()          # picture in picture: only the small video window stays on screen
     thumbnailsReady = Signal(int)
+    screengrabsReady = Signal(str, "QVariantList")     # title key, [{id, at, ok}] per slot
     boxArtChanged = Signal(str)        # key whose covers changed: the open detail view reloads its textures
     offlineChanged = Signal()
     streamChanged = Signal()
@@ -884,6 +885,7 @@ class Dashboard(QObject):
     matchFilesPicked = Signal(str, str, "QVariantList")   # key, field, [{url, choice}] from "Upload file"
     assetsScanned = Signal("QVariantMap")                 # Settings > Storage: {total, unused, unusedCount, yours} in bytes
     _thumbnailsDone = Signal(str, object)
+    _grabsDone = Signal(str, object)
 
     def __init__(self, app, library: LibraryModel, tabs: TabsModel, frames: dvd_box.FrameProvider, parent=None):
         super().__init__(parent)
@@ -921,6 +923,8 @@ class Dashboard(QObject):
         self._reload_soon.timeout.connect(self.reload)
         self.libraryChanged.connect(self._reload_soon.start)
         self._thumbnailsDone.connect(self._store_thumbnails)
+        self._grabsDone.connect(self._store_grabs)
+        self._grabs, self._grab_n, self._grab_gen = [], 0, 0          # screengrabs in RAM until added or dropped
         self._update_count = 0
         self._startup_ready = False
         self.componentsChecked.connect(self._count_updates)
@@ -3208,6 +3212,98 @@ class Dashboard(QObject):
         for i, f in enumerate(self._thumbs):
             self.frames.set_pil(f"thumb{i}", f)
         self.thumbnailsReady.emit(len(self._thumbs))
+
+    # Gallery > Generate screengrabs: n frames from random moments (each part of the video, never its first or last
+    # 8 %), held in RAM; reroll the ones not picked (each stays in its part); the picked ones go into the Gallery.
+    @Slot(str, int)
+    def grabScreens(self, key: str, n: int):
+        item = self._target(key)
+        if not item:
+            return
+        n = max(1, min(24, int(n)))
+
+        def work():
+            try:
+                dur = item.get("duration") or media_probe.duration_of(item["file_path"])
+                frames = media_probe.frames_at(item["file_path"], media_probe.pick_times(dur, n)) if dur else []
+            except Exception:
+                log.exception("screengrabs failed")
+                frames = []
+            self._grabsDone.emit(key, ("all", n, frames))
+        threading.Thread(target=work, daemon=True, name="screengrabs").start()
+
+    @Slot(str, "QVariantList")
+    def rerollScreens(self, key: str, slots):
+        """New frames for these slots (the ones not picked), each from a new moment in its own part of the video."""
+        item = self._target(key)
+        slots = [int(i) for i in slots or [] if 0 <= int(i) < len(self._grabs)]
+        if not item or not slots:
+            return
+        n = self._grab_n
+
+        def work():
+            try:
+                dur = item.get("duration") or media_probe.duration_of(item["file_path"])
+                frames = media_probe.frames_at(item["file_path"], [media_probe.slot_time(dur, n, i) for i in slots])
+            except Exception:
+                log.exception("screengrab reroll failed")
+                frames = [None] * len(slots)
+            self._grabsDone.emit(key, ("some", slots, frames))
+        threading.Thread(target=work, daemon=True, name="screengrabs").start()
+
+    def _store_grabs(self, key, result):
+        what, which, frames = result
+        if what == "all":
+            for i in range(len(self._grabs)):
+                self.frames.clear(f"grab{i}")
+            self._grabs, self._grab_n = list(frames), which
+            slots = range(len(frames))
+        else:
+            slots = which
+            for i, f in zip(which, frames):
+                if f is not None:                       # a frame that could not be read keeps the old one
+                    self._grabs[i] = f
+        self._grab_gen += 1
+        for i in slots:
+            if self._grabs[i] is not None:
+                self.frames.set_pil(f"grab{i}", self._grabs[i])
+        self.screengrabsReady.emit(key, self._grab_slots())
+
+    def _grab_slots(self):
+        out = []
+        for i, f in enumerate(self._grabs):
+            t = int((f.info.get("at") if f is not None else 0) or 0)
+            out.append({"id": f"grab{i}?g={self._grab_gen}", "ok": f is not None,
+                        "at": f"{t // 3600}:{t // 60 % 60:02d}:{t % 60:02d}" if t >= 3600 else f"{t // 60}:{t % 60:02d}"})
+        return out
+
+    @Slot(str, "QVariantList")
+    def saveScreens(self, key: str, slots):
+        """The picked screengrabs into the title's Gallery as your own images."""
+        item = self._target(key)
+        picked = [self._grabs[int(i)] for i in slots or [] if 0 <= int(i) < len(self._grabs) and self._grabs[int(i)] is not None]
+        self.discardScreens()
+        if not item or not picked or key.startswith("set:"):
+            return
+
+        def work():
+            d = scraper.gallery_dir(item)
+            stamp, n = int(time.time() * 1000), 0
+            for i, im in enumerate(sorted(picked, key=lambda f: f.info.get("at") or 0)):
+                try:
+                    scraper.save_webp(im, d / f"c-{stamp}-{i:02d}.webp", box=scraper.GALLERY_BOX)
+                    n += 1
+                except Exception:
+                    log.warning("screengrab %d", i, exc_info=True)
+            self.toast.emit(f"Added {n} screengrab{'s' if n != 1 else ''} to the Gallery")
+            self.boxArtChanged.emit(key)
+        threading.Thread(target=work, daemon=True, name="gallery-add").start()
+
+    @Slot()
+    def discardScreens(self):
+        for i in range(len(self._grabs)):
+            self.frames.clear(f"grab{i}")
+        self._grabs, self._grab_n = [], 0
 
     @Slot(result="QVariant")
     def thumbnailTimes(self):

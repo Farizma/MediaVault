@@ -117,19 +117,42 @@ def pick_times(duration: float, n: int = 4, rng=None) -> list[float]:
     return [lo + step * (i + rng.random()) for i in range(n)]
 
 
-def grab_frames(path, duration: float = 0.0) -> list:
-    """4 frames from random moments (pick_times: new ones every time), as PIL images held in RAM."""
+def slot_time(duration: float, n: int, i: int, rng=None) -> float:
+    """A random moment in part i of n (as pick_times cuts the video): a reroll of one frame stays in its part."""
+    import random
+    rng = rng or random
+    lo, hi = duration * EDGE, duration * (1 - EDGE)
+    step = (hi - lo) / n
+    return lo + step * (i + rng.random())
+
+
+def frames_at(path, times: list[float]) -> list:
+    """Frames at these moments (seconds), as PIL images held in RAM, each knowing where it is from (.info["at"]);
+    None where one could not be read."""
     hp = HeadlessPlayer()
     try:
         if not hp.open(path):
-            return []
-        duration = duration or hp.info()["duration"]
-        frames = []
-        for t in pick_times(duration) if duration else []:
+            return [None] * len(times)
+        out = []
+        for t in times:
             f = hp.frame_at(t)
             if f is not None:
                 f.info["at"] = t                     # where it is from, shown under it
-                frames.append(f)
-        return frames
+            out.append(f)
+        return out
     finally:
         hp.close()
+
+
+def duration_of(path) -> float:
+    hp = HeadlessPlayer()
+    try:
+        return hp.info()["duration"] if hp.open(path) else 0.0
+    finally:
+        hp.close()
+
+
+def grab_frames(path, duration: float = 0.0, n: int = 4) -> list:
+    """n frames from random moments (pick_times: new ones every time), as PIL images held in RAM."""
+    duration = duration or duration_of(path)
+    return [f for f in frames_at(path, pick_times(duration, n)) if f is not None] if duration else []

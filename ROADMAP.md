@@ -30,6 +30,7 @@ _Nothing decided yet._
 
 | Version | What came in |
 |---|---|
+| 1.5.11 | Gallery screengrabs: choose how many, pick, reroll the rest |
 | 1.5.10 | Edit details on actors opens again; window titles (an actor's name) selectable |
 | 1.5.9 | Gallery hover after scrolling; full .nfo template everywhere; ordered actor details with live age, ? and label chips; selectable text; random thumbnail frames with reroll |
 | 1.5.8 | File names starting with a date (25.07 Name) keep their whole title; cut titles put right once |
