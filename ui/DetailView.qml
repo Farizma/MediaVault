@@ -84,7 +84,7 @@ Item {
     readonly property real sheetIn: Math.max(0, Math.min(1, (f - 0.35) / 0.65))   // the sheet arrives in the second half
     signal chooseThumbnail(string key, var source)
     signal addActor(var keys, var source)       // the dashboard's Add an actor window
-    signal actorAsked(int id, string name, var source)   // a face in Cast: the actor's page
+    signal actorAsked(real id, string name, var source)  // real: person ids go past a 32-bit int   // a face in Cast: the actor's page
     signal resumeAsked(string key, string at)    // stopped part-way: the dashboard asks "resume or start over", then calls play()
     signal playRequested(var start)          // start() begins playback; the dashboard runs the fade to black first
 

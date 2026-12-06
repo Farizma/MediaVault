@@ -1,10 +1,19 @@
-## Media Vault 1.5.3
+## Media Vault 1.5.4
 
 **Install or update:** Settings › About & Updates › Download & install (it installs inside Media Vault and reopens),
-or download `MediaVault_v1.5.3_setup.exe` below.
+or download `MediaVault_v1.5.4_setup.exe` below.
 
 **Windows SmartScreen:** this build is not code-signed yet, so Windows may say it "protected your PC".
 Choose *More info* › *Run anyway*. The SHA-256 of the setup file is listed below.
+
+### 1.5.4
+- **Fixed: linking actors did nothing for JAV and ThePornDB actors.** Their ids are larger than a 32-bit number, and
+  the actor page passed them as one, so they wrapped around to negative numbers: Fix actor linked to an id that
+  points nowhere, the page showed "Added by you" with no details, and the update for the page never matched it.
+  Ids now go through whole. Ids saved wrong by 1.5.0 to 1.5.3 are mended at the first start, photos included.
+- **Actor counts are right.** Cast lists left behind by titles that are no longer in the library (a moved or
+  renamed file gets a new id) are cleared, at start and whenever titles are removed.
+- **Fix actor lists only ids that still have titles** (and the one you are on).
 
 ### 1.5.3
 - **Rewrite .nfo files.** A folder's Configure window has *Rewrite .nfo files* (it asks once more), and View More has

@@ -16,7 +16,7 @@ Sheet {
     property bool ownPhoto: false      // the photo above is a file you chose just now
     property var online: []            // the same name on TMDB, AniList and ThePornDB (arrives a moment later)
     property string token: ""
-    property int chosenPid: 0          // picked from a site: added with that site's id (their page and photo from there)
+    property real chosenPid: 0         // real: person ids go past a 32-bit int          // picked from a site: added with that site's id (their page and photo from there)
     property string chosenName: ""
     property string chosenPhoto: ""
     readonly property var rows: found.concat(online)

@@ -258,6 +258,12 @@ def init_db() -> None:
                       ("alt_titles", "TEXT"), ("tpdb_id", "TEXT"), ("episode_title", "TEXT"), ("episode_synopsis", "TEXT"), ("score_source", "TEXT")):
         if col not in cols:
             c.execute(f"ALTER TABLE media_items ADD COLUMN {col} {kind}")
+    # person ids wrapped negative by 1.5.0-1.5.3 (a 32-bit int in the actor pages): back to their real ids
+    _unwrap_person_ids(c)
+    # cast lists left behind by titles that are gone (a moved or renamed file gets a new id): they made counts wrong
+    gone = c.execute("DELETE FROM cast_members WHERE owner NOT LIKE 'show:%' AND owner NOT IN (SELECT uuid FROM media_items)").rowcount
+    if gone:
+        logging.getLogger(__name__).info("cleared %d cast entries of titles no longer in the library", gone)
     # OMDb dates saved as written ("04 Jun 2004") before 1.5.0: ISO, so the year reads right
     from datetime import datetime
     for uid, d in c.execute("SELECT uuid, release_date FROM media_items WHERE release_date GLOB "
@@ -371,6 +377,7 @@ def remove_directory(dir_id: int) -> None:
     with _tx() as c:
         c.execute("DELETE FROM media_items WHERE parent_directory_id=?", (dir_id,))
         c.execute("DELETE FROM scanned_directories WHERE id=?", (dir_id,))
+        c.execute("DELETE FROM cast_members WHERE owner NOT LIKE 'show:%' AND owner NOT IN (SELECT uuid FROM media_items)")
 
 
 # ---------------------------------------------------------------- media items
@@ -414,6 +421,7 @@ def remove_under(paths) -> None:
             prefix = p + os.sep
             c.execute("DELETE FROM media_items WHERE file_path=? OR substr(file_path,1,?)=?",
                       (p, len(prefix), prefix))
+        c.execute("DELETE FROM cast_members WHERE owner NOT LIKE 'show:%' AND owner NOT IN (SELECT uuid FROM media_items)")
 
 
 _SELECT = ("SELECT m.*, COALESCE(w.last_position,0) AS last_position, "
@@ -760,6 +768,33 @@ def add_to_set(uids, cid: int, name: str) -> None:
 def remove_from_set(uids) -> None:
     with _tx() as c:
         c.executemany("UPDATE media_items SET collection_id=NULL, collection_name=NULL WHERE uuid=?", [(u,) for u in uids])
+
+
+WRAP = 1 << 32
+
+
+def _unwrap_person_ids(c) -> int:
+    """Every person id is positive; a negative one is a real id that went through a 32-bit int (1.5.0-1.5.3 actor
+    pages), so 2^32 brings it back. Their photos are renamed to match. Returns rows mended."""
+    n = c.execute("UPDATE cast_members SET person_id = person_id + ? WHERE person_id < 0", (WRAP,)).rowcount
+    for col in ("from_id", "to_id"):
+        n += c.execute(f"UPDATE OR REPLACE person_alias SET {col} = {col} + ? WHERE {col} < 0", (WRAP,)).rowcount
+    c.execute("DELETE FROM person_alias WHERE from_id = to_id")
+    n += c.execute("UPDATE OR REPLACE person_info SET person_id = person_id + ? WHERE person_id < 0", (WRAP,)).rowcount
+    if n:
+        for sub, ext in (("people", ".webp"), ("cache/people", ".webp"), ("cache/people_full", ".jpg")):
+            folder = data_dir() / sub
+            for f in folder.glob(f"-*{ext}") if folder.is_dir() else []:
+                try:
+                    good = folder / f"{int(f.stem) + WRAP}{ext}"
+                    if not good.exists():
+                        f.replace(good)
+                    else:
+                        f.unlink()
+                except (ValueError, OSError):
+                    pass
+        logging.getLogger(__name__).info("mended %d person ids wrapped negative", n)
+    return n
 
 
 def name_key(name: str) -> str:
