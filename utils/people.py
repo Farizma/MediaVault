@@ -68,13 +68,82 @@ def nice_date(iso: str) -> str:
 
 
 def _born(born: str, died: str = "") -> list:
-    if not born:
-        return []
-    a = age(born, died)
-    out = [["Born", nice_date(born) + (f" (age {a})" if a and not died else "")]]
-    if died:
-        out.append(["Died", nice_date(died) + (f" (aged {a})" if a else "")])
+    """Born and Died as dates (1990-03-14): the age is worked out when the page is shown, so it never goes stale."""
+    return ([["Born", born]] if born else []) + ([["Died", died]] if died else [])
+
+
+# the order an actor's details are shown in; labels not here follow, in the order they came
+ORDER = ("Born", "Died", "Birthplace", "Hometown", "Nationality", "Ethnicity", "Gender", "Height", "Weight",
+         "Measurements", "Cup size", "Hair", "Eyes", "Blood type", "Tattoos", "Piercings", "Occupation", "Career",
+         "Active since", "Japanese name", "Native name", "Reading")
+ALWAYS = ("Born", "Birthplace", "Height")       # shown even when unknown, as "?"
+DROPPED = {"known for", "age"}                   # not shown: a department, and an age the Born date gives
+UNKNOWN = "?"
+
+
+def store_date(value: str) -> str:
+    """A date as Media Vault keeps it: 1990-03-14, or 1990 alone; anything else as it was written."""
+    v = " ".join(str(value or "").split())
+    key = _date_key(v)
+    if key:
+        return key
+    m = re.fullmatch(r"(\d{4})(?:\s*\(age \d+\))?", v)
+    return m[1] if m else v
+
+
+def stored_facts(facts) -> list:
+    """Details as kept: label and value tidied, dates standardised, "?" and empty values and dropped labels out."""
+    out = []
+    for f in facts or []:
+        if len(f) != 2:
+            continue
+        label, value = " ".join(str(f[0]).split())[:40], " ".join(str(f[1]).split())[:300]
+        if not label or not value or value == UNKNOWN or label.casefold() in DROPPED:
+            continue
+        if label.casefold() in ("born", "died"):
+            label, value = label.capitalize(), store_date(value)
+        out.append([label, value])
     return out
+
+
+def shown_facts(facts) -> list:
+    """Details as an actor's page shows them: in ORDER, Born with today's age (Died with the age they reached),
+    Born, Birthplace and Height always there ("?" when unknown), "Known for" left out."""
+    kept = stored_facts(facts)
+    labels = {f[0].casefold() for f in kept}
+    kept += [[a, ""] for a in ALWAYS if a.casefold() not in labels]
+    born = next((store_date(v) for k, v in kept if k == "Born"), "")
+    died = next((store_date(v) for k, v in kept if k == "Died"), "")
+    out = []
+    for label, value in kept:
+        if label == "Born" and value:
+            a = age(value, died)
+            value = nice_date(value) + (f" (age {a})" if a and not died else "")
+        elif label == "Died" and value:
+            a = age(born, value)
+            value = nice_date(value) + (f" (aged {a})" if a else "")
+        out.append([label, value or UNKNOWN])
+    rank = {k.casefold(): i for i, k in enumerate(ORDER)}
+    return [f for _, f in sorted(enumerate(out), key=lambda x: (rank.get(x[1][0].casefold(), len(ORDER)), x[0]))]
+
+
+def labels_for(facts) -> list:
+    """Labels to suggest when adding a detail: every one Media Vault uses (its own and any on an actor's page),
+    in ORDER, without those this actor already has."""
+    import database as db
+    seen = {k.casefold() for k in ORDER} | DROPPED
+    extra = []
+    for (data,) in db.conn().execute("SELECT data FROM person_info").fetchall():
+        try:
+            for f in (json.loads(data) or {}).get("facts") or []:
+                k = " ".join(str(f[0]).split())
+                if k and k.casefold() not in seen:
+                    seen.add(k.casefold())
+                    extra.append(k)
+        except (ValueError, TypeError, IndexError):
+            continue
+    have = {" ".join(str(f[0]).split()).casefold() for f in facts or [] if f}
+    return [k for k in list(ORDER) + sorted(extra, key=str.casefold) if k.casefold() not in have]
 
 
 def _tmdb(pid: int) -> dict:
@@ -84,7 +153,7 @@ def _tmdb(pid: int) -> dict:
     p = scraper._tmdb_json(f"person/{pid}", key, append_to_response="external_ids")
     if not p.get("id"):
         return {}
-    facts = [["Known for", p.get("known_for_department") or ""], *_born(p.get("birthday") or "", p.get("deathday") or ""),
+    facts = [*_born(p.get("birthday") or "", p.get("deathday") or ""),
              ["Birthplace", p.get("place_of_birth") or ""]]
     imdb = (p.get("external_ids") or {}).get("imdb_id") or p.get("imdb_id")
     links = [["TMDB", f"https://www.themoviedb.org/person/{pid}"]] + ([["IMDb", f"https://www.imdb.com/name/{imdb}/"]] if imdb else [])
@@ -252,7 +321,7 @@ def fetch(pid: int, name: str) -> dict:
 def keep_chosen(pid: int, info: dict) -> dict:
     """Fix actor's choices as the person's page: kept as they are (no monthly look-up overwrites them; the refresh
     button still can). info: {name, bio, facts, aliases, photo_url, links, source}."""
-    info = {"bio": (info.get("bio") or "").strip(), "facts": [list(f) for f in info.get("facts") or [] if f and f[1]],
+    info = {"bio": (info.get("bio") or "").strip(), "facts": stored_facts(info.get("facts")),
             "aliases": [a for a in info.get("aliases") or [] if a][:12],
             "links": [list(lk) for lk in info.get("links") or [] if lk and lk[1]],
             "photo_url": info.get("photo_url") or "", "source": info.get("source") or source_of(pid), "chosen": True}

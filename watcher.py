@@ -109,6 +109,7 @@ def _index(directory: dict, new: list, t, taken=frozenset()) -> int:
         db.group_parts(directory["id"])
     if scrape and "nfo" in db.scrape_opts(directory):        # Save .nfo files: one beside each new film (never over yours)
         nfo.write_many([i for i in (db.get_media(r["uuid"]) for r, _ in rows) if i])
+        nfo.upgrade_many(db.list_media(directory["id"]))     # its own older .nfo files to today's template
     if scrape and "poster" in db.scrape_opts(directory):      # a DVD / Blu-ray scan kept beside the new files
         try:
             boxart.scan(directory, only={r["uuid"] for r, _ in rows})

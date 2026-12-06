@@ -644,13 +644,12 @@ Item {
                     Item { Layout.fillWidth: true }
                 }
                 // the original title (or the English one, with Titles set to Original): small, searchable too
-                Text {
+                Copyable {
                     visible: (root.info.subtitle || "") !== ""
                     Layout.fillWidth: true
                     Layout.rightMargin: 40
                     text: root.info.subtitle || ""
                     color: Theme.muted; font.pixelSize: 15; font.weight: Font.Medium
-                    elide: Text.ElideRight
                 }
                 // a JAV film: its code (SONE-360); a click copies it
                 RowLayout {
@@ -693,15 +692,15 @@ Item {
                                 spacing: 12
                                 Text { Layout.preferredWidth: 104; Layout.alignment: Qt.AlignTop; topPadding: 1
                                     text: modelData.label.toUpperCase(); color: Theme.faint; font.family: Theme.mono; font.pixelSize: 10 }
-                                Text {
+                                Copyable {                  // the titles can be selected; folded, a click shows them
                                     Layout.fillWidth: true
                                     text: parent.parent.folded ? modelData.titles.length + (modelData.titles.length === 1 ? " title" : " titles") + " \u2014 show"
                                                                : modelData.titles.join("  \u00B7  ")
                                     color: parent.parent.folded ? Theme.blue : Theme.muted
-                                    font.pixelSize: 12; wrapMode: Text.Wrap
-                                    MouseArea { anchors.fill: parent; enabled: modelData.group === "other"
-                                        cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
-                                        onClicked: altGrid.showOther = !altGrid.showOther }
+                                    font.pixelSize: 12
+                                    MouseArea { anchors.fill: parent; enabled: parent.parent.parent.folded
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: altGrid.showOther = true }
                                 }
                             }
                         }
@@ -780,7 +779,7 @@ Item {
                             Row {
                                 id: lockRow; anchors.centerIn: parent; spacing: 6
                                 Text { text: modelData.label.toUpperCase(); color: "#66FFFFFF"; font.family: Theme.mono; font.pixelSize: 10; anchors.verticalCenter: parent.verticalCenter }
-                                Text { text: modelData.value; color: "#D9FFFFFF"; font.family: Theme.mono; font.pixelSize: 11; anchors.verticalCenter: parent.verticalCenter }
+                                Copyable { text: modelData.value; color: "#D9FFFFFF"; font.family: Theme.mono; font.pixelSize: 11; anchors.verticalCenter: parent.verticalCenter; wrapMode: TextEdit.NoWrap }
                             }
                         }
                     }
@@ -1018,15 +1017,15 @@ Item {
                         onContentWidthChanged: Qt.callLater(restore)
                         // Hover from the row, not each tile: a tile that slides under a still mouse (after a delete, a
                         // scroll or the arrows) gets no hover of its own until the mouse moves, so its X stayed hidden
-                        HoverHandler { id: galleryHover }
+                        HoverHandler { id: galleryHover }   // inside a ListView it sits on the moving contents: use its window position
                         ScrollBar.horizontal: ScrollBar { policy: galleryListArrows.hovered && galleryListArrows.more ? ScrollBar.AlwaysOn : ScrollBar.AsNeeded }
                         delegate: Rectangle {
                             id: shot
                             y: 6; width: 160; height: 90; radius: 8; color: Theme.slate
                             readonly property bool over: {
                                 if (!galleryHover.hovered) return false
-                                var p = galleryHover.point.position, cx = galleryList.contentX, mx = x     // moves re-check it
-                                var q = shot.mapFromItem(galleryList, p.x, p.y)
+                                var p = galleryHover.point.scenePosition, cx = galleryList.contentX, mx = x     // moves re-check it
+                                var q = shot.mapFromItem(null, p.x, p.y)
                                 return cx === cx && mx === mx && q.x >= 0 && q.y >= 0 && q.x < width && q.y < height
                             }
                             border.color: shot.over ? Theme.blue : Theme.line

@@ -185,6 +185,18 @@ class App:
                     self.dashboard.toast.emit(f"{n} OVA series {'is' if n == 1 else 'are'} now box sets")
             except Exception:
                 logging.warning("OVA box sets: will try again at the next start", exc_info=True)
+        # once after updating to 1.5.9: Media Vault's own older .nfo files brought to today's template (in the background)
+        if self.db.get_setting("nfo_template_2") != "1":
+            def upgrade_nfos():
+                from utils import nfo
+                try:
+                    n = sum(nfo.upgrade_many(self.db.list_media(d["id"])) for d in self.db.list_directories()
+                            if "nfo" in self.db.scrape_opts(d))
+                    self.db.set_setting("nfo_template_2", "1")
+                    logging.info("%d .nfo files brought to the new template", n)
+                except Exception:
+                    logging.warning(".nfo upgrade: will try again at the next start", exc_info=True)
+            threading.Thread(target=upgrade_nfos, daemon=True, name="nfo-upgrade").start()
         # once after updating to 1.5.7: names starting with a date ("25.07 Name") titled in full, not cut to "25"
         if self.db.get_setting("dated_titles_done") != "1":
             from watcher import retitle_dated

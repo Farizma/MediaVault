@@ -104,5 +104,27 @@ class TpdbJavLinkTests(unittest.TestCase):
         self.assertTrue(any(p.startswith("/jav?") for p in asked))
 
 
+class NfoUpgradeTests(unittest.TestCase):
+    """1.5.9: Media Vault's own .nfo files from older versions are brought to today's template; others are not."""
+    def test_old_ones_upgraded_others_left(self):
+        from utils import nfo
+        d = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, d, True)
+        old = "<?xml version='1.0'?>\n<!-- Made by Media Vault (Kodi format) -->\n<movie><title>Old</title><plot>P</plot>" \
+              "<rating>7</rating><actor><name>Kai Moreno</name></actor></movie>"
+        for name, text in (("a", old), ("b", "<movie><title>Theirs</title></movie>")):
+            (d / f"{name}.mp4").write_bytes(b"")
+            (d / f"{name}.nfo").write_text(text, encoding="utf-8")
+        items = [{"file_path": str(d / f"{n}.mp4"), "media_type": "movie"} for n in "ab"]
+        self.assertEqual(nfo.upgrade_many(items), 1)
+        a = (d / "a.nfo").read_text(encoding="utf-8")
+        self.assertIn(nfo.TEMPLATE, a)
+        for kept in ("<title>Old</title>", "<plot>P</plot>", "<rating>7</rating>", "<name>Kai Moreno</name>",
+                     "<originaltitle></originaltitle>", "<mpaa></mpaa>", "<originalplot></originalplot>"):
+            self.assertIn(kept, a)                          # nothing lost, the missing fields there to fill in
+        self.assertEqual((d / "b.nfo").read_text(encoding="utf-8"), "<movie><title>Theirs</title></movie>")
+        self.assertEqual(nfo.upgrade_many(items), 0)        # once
+
+
 if __name__ == "__main__":
     unittest.main()

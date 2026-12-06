@@ -51,7 +51,7 @@ class PageTests(unittest.TestCase):
         info = page["info"]
         self.assertEqual(info["bio"], "Short bio. With more detail.")
         self.assertEqual(info["aliases"], ["Runa", "Luna Sato"])                 # her own name and repeats left out
-        self.assertEqual(info["facts"], [["Birthplace", "Tokyo, Japan"], ["Born", "2001-09-14"]])
+        self.assertEqual(info["facts"], people.shown_facts([["Birthplace", "Tokyo, Japan"], ["Born", "2001-09-14"]]))   # 1.5.9: as shown
 
     def test_edit_on_the_page(self):
         pid = r18.PERSON_OFFSET + 888_002
@@ -59,7 +59,7 @@ class PageTests(unittest.TestCase):
         page = self.d.editActor(float(pid), "Luna", {"facts": [["Birthplace", " Osaka,  Japan "], ["Born", "2001"], ["Empty", " "]],
                                                      "bio": "Mine.", "aliases": ["Runa", "luna"]})
         info = page["info"]
-        self.assertEqual(info["facts"], [["Birthplace", "Osaka, Japan"], ["Born", "2001"]])
+        self.assertEqual(info["facts"], people.shown_facts([["Birthplace", "Osaka, Japan"], ["Born", "2001"]]))
         self.assertEqual((info["bio"], info["aliases"]), ("Mine.", ["Runa"]))
         self.assertEqual(info["links"], [["r18.dev", "https://r18.dev"]])       # the rest stays
         self.assertTrue(info["chosen"])

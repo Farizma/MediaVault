@@ -25,14 +25,25 @@ Sheet {
     // editing the page yourself: details, other names, biography (kept; a look-up does not overwrite them)
     property bool editing: false
     property var editFacts: []
+    property var labelIdeas: []                    // labels to add: all Media Vault uses, less those on this page
+    function refreshLabels() { labelIdeas = Backend.actorLabels(editFacts.filter(function(f) { return String(f[0]).trim() })) }
     function startEdit() {
-        editFacts = (info.facts || []).map(function(f) { return [f[0], f[1]] })
+        // "?" is an empty field; Born and Died without the age the page adds
+        editFacts = (info.facts || []).map(function(f) {
+            var v = f[1] === "?" ? "" : /^(Born|Died)$/.test(f[0]) ? String(f[1]).replace(/\s*\(aged? \d+\)$/, "") : f[1]
+            return [f[0], v]
+        })
         if (!editFacts.length) editFacts = [["", ""]]
+        refreshLabels()
         aliasEdit.text = (info.aliases || []).join(", ")
         bioEdit.text = info.bio || ""
         editing = true
     }
-    function setFact(i, part, v) { editFacts[i][part] = v }        // in place: the fields keep their focus
+    function setFact(i, part, v) { editFacts[i][part] = v; if (part === 0) refreshLabels() }   // in place: fields keep focus
+    function addFact(label) {
+        editFacts = editFacts.filter(function(f) { return String(f[0]).trim() || String(f[1]).trim() }).concat([[label, ""]])
+        refreshLabels()
+    }
     function saveEdit() {
         var facts = editFacts.filter(function(f) { return String(f[0]).trim() && String(f[1]).trim() })
         var names = aliasEdit.text.split(",").map(function(x) { return x.trim() }).filter(function(x) { return x })
@@ -321,17 +332,15 @@ Sheet {
             GridLayout {                                    // their details (click one to edit)
                 Layout.fillWidth: true
                 visible: (root.info.facts || []).length > 0 && !root.editing
-                HoverHandler { id: factsHover; cursorShape: Qt.PointingHandCursor }
-                TapHandler { onTapped: root.startEdit() }
                 columns: 2
                 columnSpacing: 18; rowSpacing: 7
                 Repeater {
                     model: (root.info.facts || []).reduce(function(a, f) { return a.concat([[0, f[0]], [1, f[1]]]) }, [])
-                    Text {
+                    Copyable {
                         Layout.fillWidth: modelData[0] === 1
                         Layout.alignment: Qt.AlignTop
                         text: modelData[0] === 0 ? modelData[1].toUpperCase() : modelData[1]
-                        color: modelData[0] === 0 ? Theme.faint : Theme.text
+                        color: modelData[0] === 0 ? Theme.faint : modelData[1] === "?" ? Theme.muted : Theme.text
                         font.pixelSize: modelData[0] === 0 ? 10 : 13
                         font.family: modelData[0] === 0 ? Theme.mono : Qt.application.font.family
                         font.letterSpacing: modelData[0] === 0 ? 0.8 : 0
@@ -353,13 +362,36 @@ Sheet {
                         spacing: 8
                         Field { Layout.preferredWidth: 140; placeholderText: "Label, e.g. Birthplace"; text: root.editFacts[index][0]
                             onTextEdited: root.setFact(index, 0, text) }
-                        Field { Layout.fillWidth: true; placeholderText: "Value, e.g. Tokyo, Japan"; text: root.editFacts[index][1]
+                        Field { Layout.fillWidth: true; text: root.editFacts[index][1]
+                            placeholderText: /^(Born|Died)$/i.test(root.editFacts[index][0]) ? "A date, e.g. 1990-03-14 or 14 March 1990"
+                                           : ({ birthplace: "e.g. Tokyo, Japan", height: "e.g. 160 cm", weight: "e.g. 48 kg",
+                                                measurements: "e.g. B84 W58 H86", "cup size": "e.g. D" })[String(root.editFacts[index][0]).toLowerCase()]
+                                             || "Value"
                             onTextEdited: root.setFact(index, 1, text) }
                         GlassButton { small: true; label: "\u2715"; tip: "Remove this detail"
-                            onClicked: { var f = root.editFacts.slice(); f.splice(index, 1); root.editFacts = f } }
+                            onClicked: { var f = root.editFacts.slice(); f.splice(index, 1); root.editFacts = f; root.refreshLabels() } }
                     }
                 }
-                GlassButton { small: true; label: "+ Add detail"; onClicked: root.editFacts = root.editFacts.concat([["", ""]]) }
+                Flow {                                      // one tap adds a detail with that label
+                    Layout.fillWidth: true
+                    spacing: 6
+                    Repeater {
+                        model: root.labelIdeas
+                        Rectangle {
+                            required property string modelData
+                            width: ideaText.implicitWidth + 22; height: 26; radius: 13
+                            color: ideaHover.hovered ? Qt.rgba(1, 1, 1, 0.12) : Qt.rgba(1, 1, 1, 0.06)
+                            border.color: Qt.rgba(1, 1, 1, 0.14)
+                            Behavior on color { ColorAnimation { duration: 120 * Theme.motion } }
+                            scale: ideaTap.pressed ? 0.95 : 1
+                            Behavior on scale { NumberAnimation { duration: 100 * Theme.motion; easing.type: Easing.OutCubic } }
+                            Text { id: ideaText; anchors.centerIn: parent; text: "+ " + parent.modelData; color: Theme.text; font.pixelSize: 12 }
+                            HoverHandler { id: ideaHover; cursorShape: Qt.PointingHandCursor }
+                            TapHandler { id: ideaTap; onTapped: root.addFact(parent.modelData) }
+                        }
+                    }
+                    GlassButton { small: true; label: "+ Other detail"; onClicked: root.addFact("") }
+                }
                 Caption { text: "OTHER NAMES"; Layout.topMargin: 6 }
                 Field { id: aliasEdit; Layout.fillWidth: true; placeholderText: "Separated by commas, e.g. Runa, Luna Sato" }
                 Caption { text: "BIOGRAPHY"; Layout.topMargin: 6 }
@@ -375,11 +407,11 @@ Sheet {
                 }
             }
 
-            Text {
+            Copyable {
                 Layout.fillWidth: true
                 visible: (root.info.aliases || []).length > 0 && !root.editing
                 text: "Also known as " + (root.info.aliases || []).join(", ")
-                color: Theme.faint; font.pixelSize: 12; wrapMode: Text.Wrap
+                color: Theme.faint; font.pixelSize: 12
             }
 
             ColumnLayout {                                  // biography: a few lines, More shows it all
@@ -387,16 +419,15 @@ Sheet {
                 visible: (root.info.bio || "") !== "" && !root.editing
                 spacing: 4
                 Caption { text: "BIOGRAPHY" }
-                Text {
-                    id: bio
+                Item {                                      // six lines until More; the text in it can be selected
                     Layout.fillWidth: true
-                    text: root.info.bio || ""
-                    color: "#D9FFFFFF"; font.pixelSize: 13; lineHeight: 1.35; wrapMode: Text.Wrap
-                    maximumLineCount: root.bioOpen ? 400 : 6
-                    elide: Text.ElideRight
+                    implicitHeight: root.bioOpen ? bio.implicitHeight : Math.min(bio.implicitHeight, Math.ceil(bioLine.height * 6))
+                    clip: true
+                    Copyable { id: bio; width: parent.width; text: root.info.bio || ""; color: "#D9FFFFFF" }
+                    TextMetrics { id: bioLine; font: bio.font; text: "Hg" }
                 }
                 Text {
-                    visible: bio.truncated || root.bioOpen
+                    visible: bio.implicitHeight > Math.ceil(bioLine.height * 6) + 2 || root.bioOpen
                     text: root.bioOpen ? "Less" : "More"
                     color: Theme.blue; font.pixelSize: 12; font.weight: Font.DemiBold
                     MouseArea { anchors.fill: parent; anchors.margins: -6; cursorShape: Qt.PointingHandCursor; onClicked: root.bioOpen = !root.bioOpen }

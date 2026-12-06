@@ -13,7 +13,6 @@ log = logging.getLogger(__name__)
 
 _CODECS = {"h264": "H.264", "hevc": "HEVC", "av1": "AV1", "vp9": "VP9", "mpeg4": "MPEG-4",
            "mpeg2video": "MPEG-2", "vc1": "VC-1", "wmv3": "WMV"}
-FRACTIONS = (0.10, 0.30, 0.50, 0.70)  # avoids dark intro and credits
 
 
 def resolution_label(w: int, h: int) -> str | None:
@@ -105,13 +104,32 @@ def probe(path, player: HeadlessPlayer | None = None) -> dict:
     return result
 
 
+EDGE = 0.08          # frames are never from the first or last 8 % (intros, credits, black)
+
+
+def pick_times(duration: float, n: int = 4, rng=None) -> list[float]:
+    """n moments to take frames at, chosen at random each time but spread out: the video between its first and last
+    8 % cut in n equal parts, one moment anywhere in each."""
+    import random
+    rng = rng or random
+    lo, hi = duration * EDGE, duration * (1 - EDGE)
+    step = (hi - lo) / n
+    return [lo + step * (i + rng.random()) for i in range(n)]
+
+
 def grab_frames(path, duration: float = 0.0) -> list:
-    """4 frames at 10/30/50/70 % of the file, as PIL images held in RAM."""
+    """4 frames from random moments (pick_times: new ones every time), as PIL images held in RAM."""
     hp = HeadlessPlayer()
     try:
         if not hp.open(path):
             return []
         duration = duration or hp.info()["duration"]
-        return [hp.frame_at(duration * f) for f in FRACTIONS] if duration else []
+        frames = []
+        for t in pick_times(duration) if duration else []:
+            f = hp.frame_at(t)
+            if f is not None:
+                f.info["at"] = t                     # where it is from, shown under it
+                frames.append(f)
+        return frames
     finally:
         hp.close()

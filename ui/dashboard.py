@@ -2431,6 +2431,7 @@ class Dashboard(QObject):
                            "kind": "Series" if show else "Film"})
         titles.sort(key=lambda t: t["year"] or "0000", reverse=True)
         info = people.cached(pid) or {}
+        info = {**info, "facts": people.shown_facts(info.get("facts"))} if info else {}
         full = people.shown_photo(pid)
         face = scraper.person_photo_path(pid)
         stats = [["In your vault", f"{len(titles)} title{'s' if len(titles) != 1 else ''}"]]
@@ -2525,14 +2526,19 @@ class Dashboard(QObject):
         pid = db.canonical(round(pid) or db.give_person_id(name))
         cur = people.cached(pid) or {}
         edits = dict(edits or {})
-        facts = [[" ".join(str(f[0]).split())[:40], " ".join(str(f[1]).split())[:300]] for f in edits.get("facts") or []
-                 if len(f) == 2 and str(f[0]).strip() and str(f[1]).strip()]
+        facts = people.stored_facts(edits.get("facts"))        # dates standardised, "?" left out
         aliases = people.combine_names([[a for a in (edits.get("aliases") or [])]], name)
         people.keep_chosen(pid, {**cur, "facts": facts, "bio": edits.get("bio", cur.get("bio", "")), "aliases": aliases,
                                  "photo_url": cur.get("photo_url") or "", "links": cur.get("links") or [],
                                  "source": cur.get("source") or people.source_of(pid)})
         self.toast.emit("Saved. Your changes are kept")
         return self.actorPage(pid, name)
+
+    @Slot("QVariant", result="QVariant")
+    def actorLabels(self, facts):
+        """Labels to suggest for a new detail: all Media Vault uses, less those already on the page being edited."""
+        from utils import people
+        return people.labels_for([list(f) for f in (facts or []) if f])
 
     @Slot(float, str, "QVariantMap", result="QVariantMap")
     def applyActor(self, pid: float, name: str, choice):
@@ -2564,7 +2570,8 @@ class Dashboard(QObject):
                     (db.data_dir() / "cache" / "people" / f"{to_pid}.webp").unlink(missing_ok=True)
                     scraper.save_person_photos([{"id": to_pid, "name": to_name, "photo_url": url}])
                 full = people.shown_photo(to_pid)
-                self.actorReady.emit(to_pid, {**people.cached(to_pid), "photo": file_url(full) if full else ""})
+                got = people.cached(to_pid)
+                self.actorReady.emit(to_pid, {**got, "facts": people.shown_facts(got.get("facts")), "photo": file_url(full) if full else ""})
                 self.libraryChanged.emit()
             threading.Thread(target=work, daemon=True, name="actor-photo").start()
         self.toast.emit(f"{to_name}: your choices are kept")
@@ -2621,7 +2628,7 @@ class Dashboard(QObject):
         def work():
             info = people.fetch(pid, name)
             full = people.shown_photo(pid)
-            self.actorReady.emit(pid, {**info, "photo": file_url(full) if full else ""})
+            self.actorReady.emit(pid, {**info, "facts": people.shown_facts(info.get("facts")), "photo": file_url(full) if full else ""})
         threading.Thread(target=work, daemon=True, name="actor").start()
 
     # -- actors you add: to one title or many at once, with a photo you choose (shown wherever they appear)
@@ -3201,6 +3208,15 @@ class Dashboard(QObject):
         for i, f in enumerate(self._thumbs):
             self.frames.set_pil(f"thumb{i}", f)
         self.thumbnailsReady.emit(len(self._thumbs))
+
+    @Slot(result="QVariant")
+    def thumbnailTimes(self):
+        """Where in the video each grabbed frame is from: "12:34" (or "1:02:03")."""
+        out = []
+        for f in self._thumbs:
+            t = int(getattr(f, "info", {}).get("at") or 0)
+            out.append(f"{t // 3600}:{t // 60 % 60:02d}:{t % 60:02d}" if t >= 3600 else f"{t // 60}:{t % 60:02d}")
+        return out
 
     @Slot(str, int)
     def useThumbnail(self, key: str, index: int):
@@ -4174,6 +4190,14 @@ class Dashboard(QObject):
         from PySide6.QtGui import QGuiApplication
         QGuiApplication.clipboard().setText(text)
         self.toast.emit("Link copied")
+
+    @Slot(str)
+    def copyPlain(self, text: str):
+        """A right-click on text you can select: that text to the clipboard."""
+        from PySide6.QtGui import QGuiApplication
+        if text:
+            QGuiApplication.clipboard().setText(text)
+            self.toast.emit("Copied")
 
     @Slot()
     def openStream(self):

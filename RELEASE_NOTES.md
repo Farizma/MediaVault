@@ -1,7 +1,25 @@
-## Media Vault 1.5.8
+## Media Vault 1.5.9
 
 **Install or update:** Settings › About & Updates › Download & install (it installs inside Media Vault and reopens),
-or download `MediaVault_v1.5.8_setup.exe` below.
+or download `MediaVault_v1.5.9_setup.exe` below.
+
+### 1.5.9
+- **Gallery: hover works across the whole row.** After scrolling, pictures toward the right got no glow and no delete
+  X (the hover was measured from the start of the row, not where it is scrolled to).
+- **Every .nfo gets the full template.** *Update .nfo* now writes Media Vault's template (each field with its note,
+  the empty ones there to fill in) for any .nfo, keeping its cast, what the details leave empty, other tags and its
+  comments; one from another program is backed up first. Media Vault's own .nfo files from older versions are
+  brought to the new template by themselves (once at the first start, and on each scan with *Save .nfo files* on).
+- **Actor details in one order:** Born, Died, Birthplace, Height, Weight, Measurements and so on; others follow.
+  Born, Birthplace and Height always show, with **?** when unknown. *Known for* is gone.
+- **Born is a date; the age is worked out when the page opens**, so it never goes out of date. However you type it
+  (14 March 1990, March 14, 1990, 1990-03-14), it is kept as 1990-03-14.
+- **Suggested labels.** Editing an actor shows every label Media Vault uses as a chip (your own ones too), minus the
+  ones already on the page; a tap adds it.
+- **Select and copy text** on title and actor pages: other titles, the original title, file details, an actor's
+  details, other names and biography. Drag over it and press Ctrl+C, or right-click to copy.
+- **Choose thumbnail picks 4 random frames**, one from each part of the video, never from its first or last 8 %, and
+  shows where each is from. *New frames* grabs four others.
 
 ### 1.5.8
 - **File names that start with a date keep their whole title.** `25.07 Yae Miko (Genshin)` was titled `25`: the

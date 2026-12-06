@@ -179,7 +179,7 @@ class PeopleTests(unittest.TestCase):
         with mock.patch.object(people.scraper, "api_keys", return_value={"tmdb": "k"}), \
              mock.patch.object(people.scraper, "_tmdb_json", return_value=p):
             out = people._tmdb(287)
-        self.assertTrue(out["facts"][1][1].startswith("18 December 1963 (age "))
+        self.assertEqual(out["facts"][0], ["Born", "1963-12-18"])          # 1.5.9: a date; the age is added when shown
         self.assertEqual(out["photo_url"], "https://image.tmdb.org/t/p/h632/a.jpg")
         self.assertIn(["IMDb", "https://www.imdb.com/name/nm0000093/"], out["links"])
         with mock.patch.object(people.scraper, "api_keys", return_value={"tmdb": ""}):

@@ -167,64 +167,70 @@ KNOWN = {"title", "originaltitle", "original_title", "plot", "outline", "origina
          "releasedate", "release_date", "aired", "year", "mpaa", "genre", "studio", "label", "set", "actor"}
 
 
+TEMPLATE = "template 2"          # in the header of files with today's layout; older ones are brought up to it
+_FROM_FILE = {"synopsis": "plot"}  # the file's name for a field where it differs from the details'
+_FIELDS = ("title", "original_title", "synopsis", "original_plot", "release_date", "certification", "genres",
+           "studios", "set", "actors")
+
+
+def _regenerate(item: dict, path: Path, info: dict | None) -> None:
+    """The .nfo at path written again from the template: the details given (when given) win; every field they leave
+    empty keeps what the file says, and tags Media Vault does not read stay, after the template's fields."""
+    raw = path.read_bytes()
+    root = ET.fromstring(raw, parser=ET.XMLParser(target=ET.TreeBuilder(insert_comments=True)))
+    had = read_file(path) or {}
+    info = info or {}
+    merged = {k: info.get(k) or had.get(_FROM_FILE.get(k, k)) or ([] if k in ("genres", "studios", "actors") else "")
+              for k in _FIELDS}
+    merged["actors"] = had.get("actors") or info.get("actors") or []     # cast in the file is yours: kept
+    ours = HEADER.encode() in raw
+    if not ours:
+        _backup(path)                    # from another program: a copy first, as its layout is replaced
+    # kept after the template's fields: tags Media Vault does not read, and the comments of a file from elsewhere
+    # (Media Vault's own notes are written fresh)
+    extra = [x for x in root if (isinstance(x.tag, str) and x.tag not in KNOWN) or (x.tag is ET.Comment and not ours)]
+    write(item, path, merged, extra=extra)
+
+
 def update(item: dict, info: dict | None = None) -> Path:
-    """The .nfo beside a title brought up to date with its details: only the tags Media Vault keeps (title, original
-    title, description, date, age rating, genres, studios, box set) change; everything else in it (actors, the
-    original description, ratings, ids, your notes) stays. No .nfo yet: a new one.
-    One Media Vault made is written again from its template, so its layout never drifts; one from elsewhere
-    (Kodi, Javinizer...) keeps its own layout: each tag changes where it stands."""
+    """The .nfo beside a title brought up to date with its details, in Media Vault's template (title, original title,
+    description, date, age rating, genres, studios, box set, actors, each with its note): the details win; what they
+    leave empty keeps the file's value; actors and tags Media Vault does not read stay. A file from another program is
+    backed up first. No .nfo yet: a new one."""
     info = info or details_of(item)
     path = find(item["file_path"])
     if not path:
         dest = Path(item["file_path"]).with_suffix(".nfo")
         write(item, dest, info)
         return dest
-    raw = path.read_bytes()
-    root = ET.fromstring(raw, parser=ET.XMLParser(target=ET.TreeBuilder(insert_comments=True)))
-    if HEADER.encode() in raw:
-        had = read_file(path) or {}
-        extra = [x for x in root if isinstance(x.tag, str) and x.tag not in KNOWN]
-        write(item, path, dict(info, original_plot=had.get("original_plot") or info.get("original_plot") or "",
-                               actors=had.get("actors") or []), extra=extra)
-        return path
-
-    def put(names, value):
-        e = next((root.find(n) for n in names if root.find(n) is not None), None)
-        if e is None:
-            if not value:
-                return
-            e = ET.SubElement(root, names[0])
-        e.text = str(value or "")
-    put(("title",), info.get("title"))
-    put(("originaltitle", "original_title"), info.get("original_title"))
-    put(("plot",), info.get("synopsis"))
-    put(("premiered", "releasedate"), info.get("release_date"))
-    put(("mpaa",), info.get("certification"))
-    for name, values in (("genre", info.get("genres") or []), ("studio", info.get("studios") or [])):
-        kids = list(root)
-        old = [e for e in kids if e.tag == name]
-        at = kids.index(old[0]) if old else len(kids)          # where they were, so nothing moves to the end
-        for e in old:
-            root.remove(e)
-        for i, v in enumerate(values):
-            new = ET.Element(name)
-            new.text = v
-            root.insert(at + i, new)
-    if info.get("set"):
-        s = root.find("set")
-        if s is None:
-            s = ET.SubElement(root, "set")
-        n = s.find("name")
-        if n is None and not (s.text or "").strip():
-            n = ET.SubElement(s, "name")
-        if n is not None:
-            n.text = info["set"]
-        else:
-            s.text = info["set"]
-    ET.indent(root, "  ")
-    path.write_bytes(b'<?xml version="1.0" encoding="utf-8" standalone="yes"?>\n' + ET.tostring(root, encoding="utf-8") + b"\n")
-    _remember(path)
+    _regenerate(item, path, info)
     return path
+
+
+def outdated(path: Path) -> bool:
+    """A .nfo Media Vault made with an older template (a file from another program is not: it is never changed
+    unless you ask)."""
+    try:
+        with open(path, "rb") as f:
+            head = f.read(600)
+    except OSError:
+        return False
+    return HEADER.encode() in head and TEMPLATE.encode() not in head
+
+
+def upgrade_many(items: list[dict]) -> int:
+    """Media Vault's own .nfo files from older versions brought to today's template, keeping everything in them.
+    Returns how many."""
+    n = 0
+    for it in items:
+        if it.get("media_type") != "movie" or not (path := find(it["file_path"])) or not outdated(path):
+            continue
+        try:
+            _regenerate(it, path, None)
+            n += 1
+        except (OSError, ET.ParseError) as e:
+            log.warning("could not bring %s up to date: %s", path, e)
+    return n
 
 
 def apply(uids: list[str], n: dict, move_set: bool = False) -> None:
@@ -381,7 +387,7 @@ def write(item: dict, dest: Path, info: dict, extra: list | None = None) -> None
         ET.indent(x, "  ", level=1)
         rows += [("", None)] + [(line, None) for line in ("  " + ET.tostring(x, encoding="unicode").strip()).split("\n")]
     out = ["<?xml version=\"1.0\" encoding=\"utf-8\" standalone=\"yes\"?>\n",
-           f"<!-- {HEADER} (Kodi format): only the fields Media Vault reads. They fill what the online source left\n"
+           f"<!-- {HEADER} ({TEMPLATE}, Kodi format): only the fields Media Vault reads. They fill what the online source left\n"
            "     empty, and <plot> wins over the scraped description. When a field appears twice, the first is used;\n"
            "     delete the one you do not want. The notes are examples; Media Vault ignores them. -->\n",
            "<movie>\n"]

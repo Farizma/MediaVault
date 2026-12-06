@@ -77,16 +77,21 @@ class NfoLayoutTests(unittest.TestCase):
         self.assertIn("<rating>8.1</rating>", once)
         self.assertLess(once.index("<genre>Mystery</genre>"), once.index("<actor>"))
 
-    def test_foreign_file_keeps_its_order(self):
+    def test_foreign_file_gets_the_template(self):
+        """1.5.9: Update writes Media Vault's template for any .nfo (a backup of the old one first), keeping its
+        cast, the fields the details leave empty, and tags Media Vault does not read."""
         from utils import nfo
         p = self.dir / "x.nfo"
-        p.write_text("<movie><title>a</title><genre>Old</genre><studio>S</studio><actor><name>B</name></actor>"
-                     "<fanart>f</fanart></movie>", encoding="utf-8")
-        nfo.update({"file_path": str(self.video)}, dict(INFO, genres=["Drama", "Mystery"]))
+        p.write_text("<movie><title>a</title><genre>Old</genre><studio>S</studio><mpaa>R</mpaa>"
+                     "<actor><name>B</name></actor><fanart>f</fanart></movie>", encoding="utf-8")
+        nfo.update({"file_path": str(self.video)}, dict(INFO, genres=["Drama", "Mystery"], certification=""))
         t = p.read_text(encoding="utf-8")
-        self.assertLess(t.index("<genre>Mystery</genre>"), t.index("<studio>"))   # where the old genres were
+        self.assertIn(nfo.HEADER, t)
+        self.assertIn("<genre>Mystery</genre>", t)
+        self.assertIn("<mpaa>R</mpaa>", t)                          # the details had none: the file's stays
+        self.assertIn("<name>B</name>", t)
         self.assertIn("<fanart>f</fanart>", t)
-        self.assertNotIn(nfo.HEADER, t)
+        self.assertNotIn("<genre>Old</genre>", t)
 
     def test_commas_in_one_genre_are_split(self):
         from utils import nfo
@@ -211,7 +216,7 @@ Item { width: 400; height: 600
 
     def test_gallery_row_logic(self):
         dv = (ROOT / "ui/DetailView.qml").read_text(encoding="utf-8")
-        self.assertIn("HoverHandler { id: galleryHover }", dv)
+        self.assertIn("HoverHandler { id: galleryHover }   // inside a ListView it sits on the moving contents: use its window position", dv)
         self.assertIn("visible: shot.over", dv)
         self.assertIn("galleryList.keepX = galleryList.contentX; Backend.removeGalleryImage", dv)
         # the same row logic, live: a rebuilt row under a still mouse shows the tile as hovered, and keeps its place
@@ -229,12 +234,12 @@ Item { width: 600; height: 200
     }
     onModelChanged: { reloaded = true; Qt.callLater(restore) }
     onContentWidthChanged: Qt.callLater(restore)
-    HoverHandler { id: galleryHover }
+    HoverHandler { id: galleryHover }   // inside a ListView it sits on the moving contents: use its window position
     delegate: Rectangle { id: shot; width: 160; height: 90; objectName: "t" + modelData
       readonly property bool over: {
           if (!galleryHover.hovered) return false
-          var p = galleryHover.point.position, cx = galleryList.contentX, mx = x
-          var q = shot.mapFromItem(galleryList, p.x, p.y)
+          var p = galleryHover.point.scenePosition, cx = galleryList.contentX, mx = x
+          var q = shot.mapFromItem(null, p.x, p.y)
           return cx === cx && mx === mx && q.x >= 0 && q.y >= 0 && q.x < width && q.y < height
       }
       MouseArea { id: area; anchors.fill: parent; hoverEnabled: true } } } }""")
@@ -249,8 +254,13 @@ Item { width: 600; height: 200
         row.setProperty("items", [1, 2, 4, 5, 6, 7, 8, 9, 10])          # one deleted: the row is rebuilt
         spin(app, 150)
         self.assertAlmostEqual(row.property("contentX"), 340, delta=1)
-        tiles = [i for i in walk(row) if i.objectName().startswith("t") and i.property("over")]
-        self.assertEqual(len(tiles), 1)                                  # the tile now under the mouse, at once
+        tiles = [i.objectName() for i in walk(row) if i.objectName().startswith("t") and i.property("over")]
+        # mouse at 80 + scrolled 340 = 420 into the row: the third tile (0-160, 170-330, 340-500) is "t4" now
+        self.assertEqual(tiles, ["t4"])
+        QTest.mouseMove(v, QPoint(560, 40))          # near the right edge: 900 into the row, the sixth tile ("t7")
+        spin(app, 50)
+        tiles = [i.objectName() for i in walk(row) if i.objectName().startswith("t") and i.property("over")]
+        self.assertEqual(tiles, ["t7"])
 
 
 if __name__ == "__main__":

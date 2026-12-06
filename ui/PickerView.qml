@@ -1,4 +1,5 @@
-// Four frames grabbed from the video (10 / 30 / 50 / 70 %), served straight from RAM.
+// Four frames grabbed from random moments of the video (never its first or last 8 %), served straight from RAM;
+// New frames grabs four others.
 import QtQuick
 import QtQuick.Layouts
 
@@ -25,7 +26,9 @@ Item {
     function begin(key, source) {
         if (source) { var p = source.mapToItem(root, source.width / 2, source.height / 2); originX = p.x; originY = p.y }
         itemKey = key; count = 0; busy = true; visible = true; forceActiveFocus(); hide.stop(); appear.restart(); Backend.chooseThumbnail(key) }
-    function show(n) { count = n; busy = false; if (n === 0) dismiss() }
+    property var times: []                      // where in the video each frame is from ("12:34")
+    function show(n) { times = Backend.thumbnailTimes() || []; count = n; busy = false; if (n === 0) dismiss() }
+    function reroll() { if (!busy) { busy = true; count = 0; Backend.chooseThumbnail(itemKey) } }
     function dismiss() { if (visible && !hide.running) { appear.stop(); hide.restart() } }
     function close() { busy = false; Backend.discardThumbnails(); dismiss() }
     NumberAnimation { id: appear; target: root; property: "shown"; to: 1; duration: 380 * Theme.motion; easing.type: Easing.OutQuint }
@@ -54,7 +57,7 @@ Item {
                 Layout.alignment: Qt.AlignHCenter
                 spacing: 4
                 Text { anchors.horizontalCenter: parent.horizontalCenter; text: root.busy ? "Grabbing frames…" : root.wide ? "Pick the thumbnail" : "Pick your favourite frame"; color: "#FFFFFF"; font.pixelSize: 20; font.weight: Font.ExtraBold; font.letterSpacing: -0.3 }
-                Text { anchors.horizontalCenter: parent.horizontalCenter; text: "FRAMES AT 10 · 30 · 50 · 70 %  ·  HELD IN RAM UNTIL YOU PICK"; color: Theme.faint; font.family: Theme.mono; font.pixelSize: 10 }
+                Text { anchors.horizontalCenter: parent.horizontalCenter; text: "4 RANDOM FRAMES, NOT FROM THE START OR END  ·  HELD IN RAM UNTIL YOU PICK"; color: Theme.faint; font.family: Theme.mono; font.pixelSize: 10 }
             }
             Row {
                 Layout.alignment: Qt.AlignHCenter
@@ -78,10 +81,10 @@ Item {
                             visible: !root.busy
                             source: root.busy ? "" : "image://frames/thumb" + index
                             fillMode: Image.PreserveAspectCrop    // the whole frame, or the centre 2:3 of it for a cover
-                            cache: false
+                            cache: false                          // New frames reuses these names: never the old picture
                         }
                         Text { visible: !root.busy; anchors { left: parent.left; bottom: parent.bottom; margins: 8 }
-                            text: [10, 30, 50, 70][index] + "%"; color: "#CCFFFFFF"; font.family: Theme.mono; font.pixelSize: 10
+                            text: root.times[index] || ""; color: "#CCFFFFFF"; font.family: Theme.mono; font.pixelSize: 10
                             Rectangle { z: -1; anchors { fill: parent; margins: -4 } radius: 4; color: "#BF000000" } }
                         MouseArea {
                             id: pick; anchors.fill: parent; hoverEnabled: !root.busy; enabled: !root.busy; cursorShape: Qt.PointingHandCursor
@@ -90,7 +93,13 @@ Item {
                     }
                 }
             }
-            GlassButton { label: "Cancel"; Layout.alignment: Qt.AlignHCenter; onClicked: root.close() }
+            Row {
+                Layout.alignment: Qt.AlignHCenter
+                spacing: 10
+                GlassButton { label: "\u21BB  New frames"; tip: "Four other random moments"; enabled: !root.busy
+                    opacity: enabled ? 1 : 0.45; onClicked: root.reroll() }
+                GlassButton { label: "Cancel"; onClicked: root.close() }
+            }
         }
     }
 }
