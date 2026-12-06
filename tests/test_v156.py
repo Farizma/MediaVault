@@ -129,7 +129,7 @@ class StaticTests(unittest.TestCase):
         self.assertIn("id: pickFlow", fm)                                 # the picks wrap in their own band
         self.assertIn("verticalCenter: btnBand.verticalCenter", fm)
         page = (ROOT / "ui/ActorPage.qml").read_text(encoding="utf-8")
-        self.assertIn("Backend.linkActor(", page)
+        self.assertIn("Backend.applyActor(", page)
         self.assertIn("Backend.actorSearch(", page)
         sheet = (ROOT / "ui/ActorSheet.qml").read_text(encoding="utf-8")
         self.assertIn("Backend.addActorAs(", sheet)

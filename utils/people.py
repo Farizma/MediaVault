@@ -175,8 +175,11 @@ def cached(pid: int) -> dict | None:
 
 
 def is_stale(info: dict | None) -> bool:
+    """Time to look again: never fetched, or a month ago. A page you put together (Fix actor) is never stale."""
     if not info:
         return True
+    if info.get("chosen"):
+        return False
     try:
         then = datetime.fromisoformat(info["fetched"])
     except (KeyError, TypeError, ValueError):
@@ -184,9 +187,9 @@ def is_stale(info: dict | None) -> bool:
     return (datetime.now(timezone.utc) - then).days >= STALE_DAYS
 
 
-def fetch(pid: int, name: str) -> dict:
-    """Look the person up now (network), keep it, and save the full-size photo. {} when the site has nothing
-    (or no key is set); errors are logged and also give {}, so a page never fails to open."""
+def lookup(pid: int, name: str) -> dict:
+    """What the person's site says, without keeping it: {source, bio, facts, aliases, photo_url, links}, only the
+    known facts. {} when the site has nothing, no key is set, or it fails (logged)."""
     src = source_of(pid)
     if src not in FETCH:
         return {}
@@ -195,21 +198,48 @@ def fetch(pid: int, name: str) -> dict:
     except Exception:
         log.warning("actor details failed for %s (%s)", name, src, exc_info=True)
         return {}
-    if not info:                       # not found, or no key yet: not kept, so adding a key works at once
+    if not info:
         return {}
-    info["facts"] = [f for f in info.get("facts", []) if f[1]]          # only what is known
-    info["links"] = [lk for lk in info.get("links", []) if lk[1]]
+    info["facts"] = [list(f) for f in info.get("facts", []) if f[1]]
+    info["links"] = [list(lk) for lk in info.get("links", []) if lk[1]]
     info["source"] = src
-    if (url := info.get("photo_url")) and scraper.safe_url(url):
-        try:
-            from PIL import ImageOps
-            img = scraper.fetch_image(url).convert("RGB")
-            img = ImageOps.contain(img, PHOTO_BOX)
-            dest = photo_path(pid)
-            dest.parent.mkdir(parents=True, exist_ok=True)
-            img.save(dest, "JPEG", quality=88)
-        except Exception:
-            log.warning("actor photo failed for %s", name, exc_info=True)
+    return info
+
+
+def save_photo(pid: int, url: str, name: str = "") -> bool:
+    """The full-size photo for an actor page, from a link (resized to fit PHOTO_BOX)."""
+    if not url or not scraper.safe_url(url):
+        return False
+    try:
+        from PIL import ImageOps
+        img = ImageOps.contain(scraper.fetch_image(url).convert("RGB"), PHOTO_BOX)
+        dest = photo_path(pid)
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        img.save(dest, "JPEG", quality=88)
+        return True
+    except Exception:
+        log.warning("actor photo failed for %s", name, exc_info=True)
+        return False
+
+
+def fetch(pid: int, name: str) -> dict:
+    """Look the person up now (network), keep it, and save the full-size photo. {} when the site has nothing
+    (or no key is set): not kept, so adding a key works at once. A page never fails to open."""
+    info = lookup(pid, name)
+    if not info:
+        return {}
+    save_photo(pid, info.get("photo_url") or "", name)
+    db.set_person_info(pid, json.dumps(info))
+    return {**info, "fetched": datetime.now(timezone.utc).isoformat()}
+
+
+def keep_chosen(pid: int, info: dict) -> dict:
+    """Fix actor's choices as the person's page: kept as they are (no monthly look-up overwrites them; the refresh
+    button still can). info: {name, bio, facts, aliases, photo_url, links, source}."""
+    info = {"bio": (info.get("bio") or "").strip(), "facts": [list(f) for f in info.get("facts") or [] if f and f[1]],
+            "aliases": [a for a in info.get("aliases") or [] if a][:12],
+            "links": [list(lk) for lk in info.get("links") or [] if lk and lk[1]],
+            "photo_url": info.get("photo_url") or "", "source": info.get("source") or source_of(pid), "chosen": True}
     db.set_person_info(pid, json.dumps(info))
     return {**info, "fetched": datetime.now(timezone.utc).isoformat()}
 

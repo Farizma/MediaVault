@@ -2441,6 +2441,81 @@ class Dashboard(QObject):
                 "source": people.source_of(pid), "ids": len(ids)}
 
     actorSearchReady = Signal(str, "QVariantMap")   # token, {results, errors}: Fix actor and Add actor
+    actorDetailsReady = Signal(str, "QVariantList")  # token, what each picked match says: Fix actor's choose step
+
+    @Slot(str, "QVariantList")
+    def actorDetails(self, token: str, picks):
+        """Fix actor, step 2: what every picked match says (name, photo, biography, details, other names, links),
+        looked up but not kept, so you can choose each part from any of them."""
+        from utils import people
+        picks = [dict(p) for p in picks or []]
+
+        def one(p):
+            pid = round(p.get("pid") or 0)
+            src = p.get("source") or people.source_of(pid)
+            info = people.lookup(pid, p.get("name") or "") if src != "custom" else {}
+            if not info and p.get("local"):
+                info = people.cached(pid) or {}
+            face = scraper.person_photo_path(pid)
+            photo = info.get("photo_url") or p.get("photo") or (file_url(face) if face.exists() else "")
+            return {"pid": pid, "name": p.get("name") or "", "source": src, "label": people.LABEL.get(src, src),
+                    "local": bool(p.get("local")), "photo": photo, "bio": info.get("bio") or "",
+                    "facts": info.get("facts") or [], "aliases": info.get("aliases") or [], "links": info.get("links") or []}
+
+        def work():
+            from concurrent.futures import ThreadPoolExecutor
+            with ThreadPoolExecutor(min(6, max(1, len(picks)))) as pool:
+                out = list(pool.map(one, picks))
+            self.actorDetailsReady.emit(token, out)
+        threading.Thread(target=work, daemon=True, name="actor-details").start()
+
+    def _merge_actor(self, pid: int, name: str, to_pid: int, to_name: str) -> int:
+        """Every id this actor has here becomes to_pid, named to_name (kept through later scrapes)."""
+        from utils import people
+        moved = db.merge_people(to_pid, to_name, db.same_person(pid, name) | {pid})
+        own = scraper.custom_person_photo_path(pid)
+        if own.exists() and not scraper.custom_person_photo_path(to_pid).exists() and pid != to_pid:
+            own.replace(scraper.custom_person_photo_path(to_pid))          # a photo you chose stays theirs
+        if pid != to_pid:
+            people.photo_path(to_pid).unlink(missing_ok=True)
+        log.info("linked actor %s (%s) to %s (%s): %d cast entries", name, pid, to_name, to_pid, moved)
+        return moved
+
+    @Slot(float, str, "QVariantMap", result="QVariantMap")
+    def applyActor(self, pid: float, name: str, choice):
+        """Fix actor, done: the actor is linked to the identity you chose (choice.pid), named choice.name, and their
+        page is what you picked from each source (kept; a monthly look-up does not overwrite it)."""
+        from utils import people
+        choice = dict(choice or {})
+        pid = db.canonical(round(pid) or db.give_person_id(name))
+        to_pid = round(choice.get("pid") or pid)
+        to_name = " ".join((choice.get("name") or name).split())[:120] or name
+        self._merge_actor(pid, name, to_pid, to_name)
+        photo = choice.get("photo") or ""
+        url = photo if photo.startswith("https://") else ""
+        people.keep_chosen(to_pid, {**choice, "photo_url": url, "source": people.source_of(to_pid)})
+        if photo.startswith("file:"):                                   # a picture already here (their face, yours)
+            src = Path(QUrl(photo).toLocalFile())
+            if src.is_file() and src != people.photo_path(to_pid):
+                people.photo_path(to_pid).parent.mkdir(parents=True, exist_ok=True)
+                try:
+                    from PIL import Image
+                    Image.open(src).convert("RGB").save(people.photo_path(to_pid), "JPEG", quality=88)
+                except Exception:
+                    log.warning("could not use %s as the photo", src, exc_info=True)
+        if url:
+            def work():
+                people.save_photo(to_pid, url, to_name)
+                if not scraper.custom_person_photo_path(to_pid).exists():   # the round face too, unless yours
+                    (db.data_dir() / "cache" / "people" / f"{to_pid}.webp").unlink(missing_ok=True)
+                    scraper.save_person_photos([{"id": to_pid, "name": to_name, "photo_url": url}])
+                full = people.photo_path(to_pid)
+                self.actorReady.emit(to_pid, {**people.cached(to_pid), "photo": file_url(full) if full.exists() else ""})
+                self.libraryChanged.emit()
+            threading.Thread(target=work, daemon=True, name="actor-photo").start()
+        self.toast.emit(f"{to_name}: your choices are kept")
+        self.libraryChanged.emit()
+        return self.actorPage(to_pid, to_name)
 
     @Slot(str, str, float)
     def actorSearch(self, token: str, name: str, pid: float = 0):
@@ -2472,15 +2547,10 @@ class Dashboard(QObject):
         from utils import people
         pid, to_pid = db.canonical(round(pid) or db.give_person_id(name)), round(to_pid)
         to_name = " ".join((to_name or name).split())
-        moved = db.merge_people(int(to_pid), to_name, db.same_person(pid, name) | {pid})
-        own = scraper.custom_person_photo_path(pid)
-        if own.exists() and not scraper.custom_person_photo_path(to_pid).exists() and pid != to_pid:
-            own.replace(scraper.custom_person_photo_path(to_pid))          # a photo you chose stays theirs
-        people.photo_path(to_pid).unlink(missing_ok=True)
+        self._merge_actor(pid, name, int(to_pid), to_name)
         if photo_url.startswith("https://") and not scraper.person_photo_path(to_pid).exists():
             threading.Thread(target=lambda: (scraper.save_person_photos([{"id": to_pid, "name": to_name, "photo_url": photo_url}]),
                                              self.libraryChanged.emit()), daemon=True, name="actor-photo").start()
-        log.info("linked actor %s (%s) to %s (%s): %d cast entries", name, pid, to_name, to_pid, moved)
         self.toast.emit(f"{to_name} linked to {people.LABEL.get(people.source_of(int(to_pid)), 'their site')}")
         self.libraryChanged.emit()
         self.loadActor(int(to_pid), to_name, True)

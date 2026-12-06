@@ -30,6 +30,7 @@ _Nothing decided yet._
 
 | Version | What came in |
 |---|---|
+| 1.5.5 | Fix actor: pick several matches and choose each part of the page from any of them |
 | 1.5.4 | Fixed actor linking for large ids (JAV, ThePornDB, yours); wrong ids mended; stale cast lists cleared |
 | 1.5.3 | Rewrite .nfo files: only the fields Media Vault reads, every .nfo beside the video combined, old ones backed up |
 | 1.5.2 | One What's new button; backups renamed (kept for good) and deleted; .nfo template with every Kodi block explained; actors read from and written to .nfo; forgiving .nfo reading |

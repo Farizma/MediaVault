@@ -23,11 +23,31 @@ Sheet {
     property bool bioOpen: false
     // Fix actor: the same name on every site, and the ids they already have here; pick the right person
     property bool fixing: false
+    property string fixStep: "search"        // "search": pick matches; "choose": each part from any of them
+    property var picks: []
+    property var details: []                  // what each pick says (step 2)
+    property bool detailing: false
     property bool searching: false
     property var found: []
     property var searchErrors: []
     property string token: ""
+    function isPicked(r) { return picks.some(function(p) { return p.pid === r.pid }) }
+    function togglePick(r) {
+        picks = isPicked(r) ? picks.filter(function(p) { return p.pid !== r.pid }) : picks.concat([r])
+    }
+    function toChoose() {
+        fixStep = "choose"; detailing = true; details = []
+        token = String(Date.now())
+        Backend.actorDetails(token, picks)
+    }
+    function applyChoice(choice) {
+        page = Backend.applyActor(page.id, page.name, choice)
+        photo = page.photo || ""
+        fixing = false; fixStep = "search"; picks = []; details = []
+        loading = false
+    }
     function startFix() {
+        fixStep = "search"; picks = []; details = []
         fixing = true
         fixField.text = page.name
         search()
@@ -35,12 +55,6 @@ Sheet {
     function search() {
         token = String(Date.now()); searching = true; found = []; searchErrors = []
         Backend.actorSearch(token, fixField.text, page.id)
-    }
-    function pickFix(r) {
-        page = Backend.linkActor(page.id, page.name, r.pid, r.name, r.local ? "" : (r.photo || ""))
-        photo = page.photo || ""
-        fixing = false
-        loading = page.source !== "custom"
     }
     signal openTitle(string key)
     component Caption: Text { color: Theme.faint; font.family: Theme.mono; font.pixelSize: 11; font.letterSpacing: 0.8 }
@@ -57,6 +71,15 @@ Sheet {
     }
     Connections {
         target: Backend
+        function onActorDetailsReady(token, out) {
+            if (token !== root.token) return
+            root.detailing = false
+            var info = root.page.info || {}
+            var now = { pid: root.page.id, name: root.page.name, label: "Now", source: root.page.source, now: true, local: true,
+                        photo: root.photo || root.page.face || "", bio: info.bio || "", facts: info.facts || [],
+                        aliases: info.aliases || [], links: info.links || [] }
+            root.details = [now].concat(out)
+        }
         function onActorSearchReady(token, out) {
             if (token !== root.token) return
             root.searching = false
@@ -75,8 +98,23 @@ Sheet {
   ColumnLayout {
     width: parent.width
     spacing: 0
+    ColumnLayout {                                     // Fix actor, step 2
+        Layout.fillWidth: true
+        visible: root.fixing && root.fixStep === "choose"
+        spacing: 10
+        Text { text: "Choose what their page shows"; color: Theme.text; font.pixelSize: 15; font.weight: Font.Bold }
+        Text { visible: root.detailing; text: "Looking up each match\u2026"; color: Theme.faint; font.pixelSize: 12 }
+        ActorChoose {
+            Layout.fillWidth: true
+            visible: !root.detailing && root.details.length > 0
+            sources: root.details
+            onBack: root.fixStep = "search"
+            onApply: (choice) => root.applyChoice(choice)
+        }
+    }
     RowLayout {
         Layout.fillWidth: true
+        visible: !(root.fixing && root.fixStep === "choose")
         spacing: 24
 
         // ---- the photo: full size when the site has one, else the round face, else initials
@@ -139,7 +177,7 @@ Sheet {
             spacing: 10
             Text { text: "Who is this?"; color: Theme.text; font.pixelSize: 15; font.weight: Font.Bold }
             Text { Layout.fillWidth: true; wrapMode: Text.Wrap; color: Theme.faint; font.pixelSize: 12
-                text: "Pick the right person. Every title they are in here is linked to them, also after later scrapes, and their details come from that site." }
+                text: "Pick one match or several, then Next: choose each part of their page (name, photo, biography, details) from any of them. Every title they are in here is linked to the one you choose, also after later scrapes." }
             RowLayout {
                 Layout.fillWidth: true
                 spacing: 8
@@ -157,8 +195,10 @@ Sheet {
                     Layout.fillWidth: true
                     implicitHeight: 64
                     radius: 12
+                    readonly property bool picked: root.isPicked(modelData)
                     color: hitHover.hovered ? Theme.fillHover : Theme.fill
-                    border.color: hitHover.hovered ? Theme.blue : Theme.line
+                    border.color: picked ? Theme.blue : hitHover.hovered ? Qt.rgba(1, 1, 1, 0.22) : Theme.line
+                    border.width: picked ? 2 : 1
                     scale: hitTap.pressed ? 0.98 : 1
                     Behavior on scale { NumberAnimation { duration: 120 * Theme.motion; easing.type: Easing.OutCubic } }
                     Behavior on border.color { ColorAnimation { duration: 140 * Theme.motion } }
@@ -179,15 +219,32 @@ Sheet {
                     }
                     Rectangle {
                         id: srcTag
-                        anchors { right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter }
+                        anchors { right: pickDot.left; rightMargin: 10; verticalCenter: parent.verticalCenter }
                         width: srcText.implicitWidth + 12; height: 20; radius: 5
                         color: "transparent"; border.color: modelData.local ? Theme.green : Theme.line
                         Text { id: srcText; anchors.centerIn: parent; text: (modelData.local ? "HERE · " : "") + modelData.label.toUpperCase()
                             color: modelData.local ? Theme.green : Theme.muted; font.family: Theme.mono; font.pixelSize: 9; font.weight: Font.Bold }
                     }
+                    Rectangle {                                     // picked
+                        id: pickDot
+                        anchors { right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter }
+                        width: 20; height: 20; radius: 10
+                        color: parent.picked ? Theme.blue : "transparent"; border.color: parent.picked ? Theme.blue : Theme.line
+                        Text { anchors.centerIn: parent; visible: parent.parent.picked; text: "\u2713"; color: "#FFFFFF"; font.pixelSize: 11; font.weight: Font.Bold }
+                    }
                     HoverHandler { id: hitHover; cursorShape: Qt.PointingHandCursor }
-                    TapHandler { id: hitTap; onTapped: root.pickFix(modelData) }
+                    TapHandler { id: hitTap; onTapped: root.togglePick(modelData) }
                 }
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                Layout.topMargin: 4
+                spacing: 8
+                Text { text: root.picks.length === 0 ? "Pick one or more" : root.picks.length + " picked"; color: Theme.faint; font.pixelSize: 12 }
+                Item { Layout.fillWidth: true }
+                GlassButton { small: true; label: "Cancel"; onClicked: root.fixing = false }
+                GlassButton { small: true; primary: true; label: "Next"; enabled: root.picks.length > 0; opacity: enabled ? 1 : 0.45
+                    onClicked: root.toChoose() }
             }
         }
 
@@ -286,9 +343,10 @@ Sheet {
         }
     }
 
-    // ---- every title of theirs in the vault, newest first
+    // ---- every title of theirs in the vault, newest first (out of the way while choosing)
     ColumnLayout {
         Layout.fillWidth: true
+        visible: !(root.fixing && root.fixStep === "choose")
         spacing: 10
         Item { implicitHeight: 14 }
         Caption { text: "IN YOUR VAULT" }

@@ -1,10 +1,17 @@
-## Media Vault 1.5.4
+## Media Vault 1.5.5
 
 **Install or update:** Settings › About & Updates › Download & install (it installs inside Media Vault and reopens),
-or download `MediaVault_v1.5.4_setup.exe` below.
+or download `MediaVault_v1.5.5_setup.exe` below.
 
 **Windows SmartScreen:** this build is not code-signed yet, so Windows may say it "protected your PC".
 Choose *More info* › *Run anyway*. The SHA-256 of the setup file is listed below.
+
+### 1.5.5
+- **Fix actor works like Fix Scraped Data.** Pick one match or several (TMDB, AniList, ThePornDB, and the entries the
+  actor already has in your vault), then Next: one row for each part of their page (who every title is linked to,
+  name, photo, biography, other names, and each detail such as born, birthplace or height), with a tile from every
+  match and from the page as it is now. Choose a tile in each row and Apply. Links from every match are kept.
+  What you choose stays: the monthly look-up no longer overwrites a page you put together (the refresh button still can).
 
 ### 1.5.4
 - **Fixed: linking actors did nothing for JAV and ThePornDB actors.** Their ids are larger than a 32-bit number, and
