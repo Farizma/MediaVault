@@ -80,5 +80,29 @@ class RetitleTests(unittest.TestCase):
         self.assertEqual([r["title"] for r in db.list_media(self.did)], ["25.07 Yae Miko (Genshin)"])
 
 
+class TpdbJavLinkTests(unittest.TestCase):
+    """A theporndb.net/jav/<slug> page pasted into Fix Scraped Data is that JAV entry (it used to be searched as text)."""
+    URL = "https://theporndb.net/jav/firststar-knmb-136-example-title"
+
+    def test_link_is_read(self):
+        self.assertEqual(scraper.parse_link(self.URL), {"source": "tpdb", "id": "jav:firststar-knmb-136-example-title", "kind": "movie"})
+
+    def test_details_and_search_ask_for_jav(self):
+        from unittest import mock
+        from utils import tpdb
+        asked = []
+
+        def get(path, key):
+            asked.append(path)
+            return {"data": {"id": "u-1", "title": "KNMB-136 Example", "date": "2025-01-02", "site": {"id": 7, "name": "FIRSTSTAR"}}} \
+                if "?" not in path else {"data": []}
+        with mock.patch.object(tpdb, "_get", side_effect=get):
+            hit = tpdb.details("jav:firststar-knmb-136-example-title", "token")
+            tpdb.search("KNMB-136", "token")
+        self.assertEqual(asked[0], "/jav/firststar-knmb-136-example-title")
+        self.assertEqual((hit["title"], hit["tpdb_id"]), ("KNMB-136 Example", "jav:u-1"))
+        self.assertTrue(any(p.startswith("/jav?") for p in asked))
+
+
 if __name__ == "__main__":
     unittest.main()

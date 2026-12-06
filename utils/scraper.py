@@ -253,14 +253,14 @@ _LINKS = (
     (re.compile(r"imdb\.com/(?:[a-z]{2}/)?title/(tt\d{5,10})", re.I), "omdb"),
     (re.compile(r"tvmaze\.com/shows/(\d+)", re.I), "tvmaze"),
     (re.compile(r"kitsu\.(?:app|io)/anime/([\w-]+)", re.I), "kitsu"),
-    (re.compile(r"theporndb\.net/(scenes|movies)/([\w-]+)", re.I), "tpdb"),
+    (re.compile(r"theporndb\.net/(scenes|movies|jav)/([\w-]+)", re.I), "tpdb"),
     (re.compile(r"r18\.dev/videos/vod/movies/detail/-/(?:id|combined)=(\w+)", re.I), "r18"),
 )
 
 
 def parse_link(text: str) -> dict | None:
     """A TMDB, AniList, MyAnimeList, IMDb, TVmaze, Kitsu or ThePornDB page address pasted into Fix Scraped Data:
-    {"source", "id", "kind"}. ThePornDB's id is "scenes:<slug>" or "movies:<slug>" (its API takes the page's slug).
+    {"source", "id", "kind"}. ThePornDB's id is "scenes:<slug>", "movies:<slug>" or "jav:<slug>" (its API takes the page's slug).
     TMDB episode and season pages count as their series ("/tv/90395-x/season/1/episode/1" -> series 90395)."""
     text = (text or "").strip()
     if not text or " " in text:

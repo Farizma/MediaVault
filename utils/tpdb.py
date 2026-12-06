@@ -86,6 +86,9 @@ def _person_id(p: dict) -> int:
     return PERSON_OFFSET + (n if n is not None else zlib.crc32(str(p.get("id") or p.get("name")).encode()))
 
 
+KINDS = ("scenes", "movies", "jav")      # ThePornDB's three kinds of page (theporndb.net/<kind>/<slug>)
+
+
 @scraper._plain
 def _shape(s: dict, kind: str = "scenes") -> dict:
     """A ThePornDB scene or movie in the shape of a TMDB hit."""
@@ -157,9 +160,9 @@ def lookup(path: str, key: str) -> dict | None:
 
 
 def details(ident: str, key: str) -> dict:
-    """ident: "scenes:<id>" or "movies:<id>" (a bare id is a scene)."""
+    """ident: "scenes:<id>", "movies:<id>" or "jav:<id>" (a bare id is a scene)."""
     kind, _, num = ident.rpartition(":")
-    kind = kind if kind in ("scenes", "movies") else "scenes"
+    kind = kind if kind in KINDS else "scenes"
     data = _get(f"/{kind}/{urllib.parse.quote(num, safe='')}", key).get("data")
     if not isinstance(data, dict):
         raise TPDBError("ThePornDB has no entry with that id")
@@ -167,11 +170,11 @@ def details(ident: str, key: str) -> dict:
 
 
 def search(query: str, key: str) -> list[dict]:
-    """Fix Scraped Data candidates, in the same shape as scraper.tmdb_search."""
+    """Fix Scraped Data candidates, in the same shape as scraper.tmdb_search: scenes, movies and JAV."""
     if not key:
         return []
     out = []
-    for kind in ("scenes", "movies"):
+    for kind in KINDS:
         found = _get(f"/{kind}?" + urllib.parse.urlencode({"q": query, "limit": 12}), key).get("data") or []
         for s in found if isinstance(found, list) else []:
             if not isinstance(s, dict) or not s.get("id"):

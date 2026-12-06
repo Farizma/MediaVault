@@ -2061,6 +2061,10 @@ class Dashboard(QObject):
                     self.matchFailed.emit(key, "; ".join(errors))
                 else:
                     self.matchResults.emit(key, [])
+        if q and not link and re.match(r"https?://", q, re.I):     # a page Media Vault cannot read: say so, not search its address
+            self.matchFailed.emit(key, "Media Vault does not read links from that site. It reads TMDB, AniList, MyAnimeList, "
+                                       "IMDb, TVmaze, Kitsu, ThePornDB (scenes, movies, JAV) and r18.dev pages")
+            return
         if q:
             threading.Thread(target=from_link if link else work, daemon=True, name="match-search").start()
 

@@ -9,6 +9,10 @@ or download `MediaVault_v1.5.8_setup.exe` below.
   `2023-06-05`) now stay as written, with the rest of the name after them. Titles already cut short are put right
   once when Media Vault starts, unless you renamed them yourself.
 
+- **ThePornDB JAV pages work in Fix Scraped Data.** A pasted `theporndb.net/jav/...` link is that title (only
+  `/scenes/` and `/movies/` links were read; a JAV link was searched as text), and searching ThePornDB includes its
+  JAV entries. A link from a site Media Vault does not read now says so instead of searching the address.
+
 ### 1.5.7
 - **Edit an actor's page.** *Edit details* (or a click on any detail) turns their details, other names and biography
   into fields: change one (Birthplace, say), add a detail, or remove one. What you change is kept: a look-up does not
