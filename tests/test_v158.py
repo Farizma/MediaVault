@@ -1,4 +1,4 @@
-"""1.5.2: backups can be named (kept for good) and deleted; one What's new button (Release notes folded in)."""
+"""1.5.2: backups named (kept for good) and deleted; one What's new button; .nfo template with examples."""
 import json
 import os
 import sys
@@ -73,3 +73,24 @@ class StaticTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class NfoTemplateTests(unittest.TestCase):
+    def test_examples_and_forgiving_reader(self):
+        from utils import nfo
+        d = Path(tempfile.mkdtemp()) / "x.nfo"
+        nfo.write({}, d, {"title": "Spirited Away", "release_date": "2001-07-20", "genres": ["Animation", "Fantasy"]})
+        text = d.read_text(encoding="utf-8")
+        self.assertIn("YYYY-MM-DD", text)
+        self.assertIn("one genre per tag", text)
+        self.assertIn("age rating", text)
+        r = nfo.read(d)                                          # the examples are comments: not read as data
+        self.assertEqual((r["title"], r["release_date"], r["genres"]), ("Spirited Away", "2001-07-20", ["Animation", "Fantasy"]))
+        d.write_text("<movie><premiered>2024/3/5</premiered><genre>Drama / Comedy, Romance</genre><genre>Drama</genre>"
+                     "<studio>Warner Bros., Inc.</studio><studio>A / B</studio></movie>", encoding="utf-8")
+        r = nfo.read(d)
+        self.assertEqual(r["genres"], ["Drama", "Comedy", "Romance"])
+        self.assertEqual(r["studios"], ["Warner Bros., Inc.", "A", "B"])
+        self.assertEqual(r["release_date"], "2024-03-05")
+        d.write_text("<movie><premiered>March 5th</premiered><year>2024</year></movie>", encoding="utf-8")
+        self.assertEqual(nfo.read(d)["release_date"], "2024")     # a date it cannot read: the year instead

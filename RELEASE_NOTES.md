@@ -12,6 +12,10 @@ Choose *More info* › *Run anyway*. The SHA-256 of the setup file is listed bel
 - **Backups can be renamed and deleted.** Name a backup ("Before the big cleanup") to keep it for good: only unnamed
   ones make way for new ones. Delete asks once more before it removes a backup. Every backup is listed now, with its
   date and size.
+- **New .nfo files show how to fill them in.** Each tag has an example beside it: the date as YYYY-MM-DD, what an age
+  rating looks like, one genre per line. Media Vault ignores the notes, so they can stay.
+- **.nfo files written by hand are read more kindly.** "Drama / Comedy" or "Drama, Comedy" in one genre tag is two
+  genres, and a date as 2024/03/15 or just 2024 works too.
 
 ### 1.5.1
 - **Fewer, better automatic tags.** Folders that sort by date (2017, 1 Jan, 2017-03, March 2017), folders named by a
