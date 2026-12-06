@@ -862,7 +862,7 @@ Item {
                     Caption { text: "CAST" }
                     ListView {
                         Layout.fillWidth: true
-                        Layout.preferredHeight: 132
+                        Layout.preferredHeight: 140
                         id: castList
                         orientation: ListView.Horizontal
                         interactive: false                      // the page's wheel passes over it (SideWheel scrolls it)
@@ -871,6 +871,7 @@ Item {
                         SideArrows { id: castListArrows; view: castList }
                         spacing: 12
                         clip: true
+                        leftMargin: 8; rightMargin: 8       // room for the hover glow (the faces sit 8 down for the top)
                         boundsBehavior: Flickable.StopAtBounds
                         model: root.info.cast || []
                         ScrollBar.horizontal: ScrollBar { policy: castListArrows.hovered && castListArrows.more ? ScrollBar.AlwaysOn : ScrollBar.AsNeeded }
@@ -881,6 +882,7 @@ Item {
                                 x: castList.count ? 12 : 0
                                 width: 76
                                 spacing: 5
+                                topPadding: 8               // in line with the faces
                                 Rectangle {
                                     id: addFace
                                     width: 64; height: 64; radius: 32
@@ -903,6 +905,7 @@ Item {
                             id: person
                             width: 76
                             spacing: 5
+                            topPadding: 8                       // room above for the hover glow
                             property string photo: modelData.photo
                             Rectangle {
                                 width: 64; height: 64; radius: 32
@@ -914,6 +917,15 @@ Item {
                                 Text { visible: person.photo === ""; anchors.centerIn: parent; color: "#B3FFFFFF"; font.pixelSize: 18; font.weight: Font.Bold
                                     text: modelData.name.split(" ").filter(function(w) { return w.length }).slice(0, 2).map(function(w) { return w[0] }).join("") }
                                 id: faceDisc
+                                Rectangle {  // hover: a soft blue glow around the face
+                                    anchors { fill: parent; margins: -5 }
+                                    radius: width / 2
+                                    z: -1
+                                    color: "transparent"; border.width: 4
+                                    border.color: Theme.blue
+                                    opacity: faceHover.hovered ? 0.4 : 0
+                                    Behavior on opacity { NumberAnimation { duration: 160 * Theme.motion; easing.type: Easing.OutCubic } }
+                                }
                                 // hover: the face lifts a little and its ring lights, so it reads as something to click
                                 scale: faceTap.pressed ? 0.95 : faceHover.hovered ? 1.08 : 1
                                 border.width: faceHover.hovered ? 2 : 1
@@ -983,7 +995,8 @@ Item {
                         id: galleryList
                         visible: (root.info.gallery || []).length > 0
                         Layout.fillWidth: true
-                        Layout.preferredHeight: 122
+                        Layout.preferredHeight: 134
+                        leftMargin: 6; rightMargin: 6       // room for the hover glow (the tiles sit 6 down for the top)
                         orientation: ListView.Horizontal
                         interactive: false
                         SideWheel { view: galleryList }
@@ -995,7 +1008,18 @@ Item {
                         model: root.info.gallery || []
                         ScrollBar.horizontal: ScrollBar { policy: galleryListArrows.hovered && galleryListArrows.more ? ScrollBar.AlwaysOn : ScrollBar.AsNeeded }
                         delegate: Rectangle {
-                            width: 160; height: 90; radius: 8; color: Theme.slate; border.color: shotArea.containsMouse ? "#66FFFFFF" : Theme.line
+                            y: 6; width: 160; height: 90; radius: 8; color: Theme.slate
+                            border.color: shotArea.containsMouse ? Theme.blue : Theme.line
+                            border.width: shotArea.containsMouse ? 2 : 1
+                            Behavior on border.color { ColorAnimation { duration: 140 * Theme.motion } }
+                            Rectangle {      // hover: a soft blue glow around it, so it reads as something to click
+                                anchors { fill: parent; margins: -5 }
+                                radius: parent.radius + 5
+                                color: "transparent"; border.width: 4
+                                border.color: Theme.blue
+                                opacity: shotArea.containsMouse ? 0.4 : 0
+                                Behavior on opacity { NumberAnimation { duration: 160 * Theme.motion; easing.type: Easing.OutCubic } }
+                            }
                             Text {      // its resolution, small and light, under the picture
                                 anchors { top: parent.bottom; topMargin: 4; left: parent.left }
                                 text: modelData.size || ""; color: Theme.faint; font.family: Theme.mono; font.pixelSize: 10 }

@@ -23,7 +23,9 @@ Item {
     }
     NumberAnimation { id: glide; target: root.view; property: "contentX"; duration: 420 * Theme.motion; easing.type: Easing.OutCubic }
 
-    HoverHandler { id: hover }       // only watches: hover and clicks still reach the tiles underneath
+    // on the row itself, not this layer: a hover handler on a layer above the tiles takes their hover away
+    // (no glow, no hand cursor); on the row it watches alongside them
+    HoverHandler { id: hover; parent: root.view }
 
     Repeater {
         model: [-1, 1]

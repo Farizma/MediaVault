@@ -1,10 +1,16 @@
-## Media Vault 1.5.5
+## Media Vault 1.5.6
 
 **Install or update:** Settings › About & Updates › Download & install (it installs inside Media Vault and reopens),
-or download `MediaVault_v1.5.5_setup.exe` below.
+or download `MediaVault_v1.5.6_setup.exe` below.
 
 **Windows SmartScreen:** this build is not code-signed yet, so Windows may say it "protected your PC".
 Choose *More info* › *Run anyway*. The SHA-256 of the setup file is listed below.
+
+### 1.5.6
+- **Fixed: Gallery pictures and cast faces showed nothing on hover.** The layer that shows the ‹ › arrows over those
+  rows took the pointer's hover for itself, so the effects added in 1.5.0 and the hand cursor never appeared (clicks
+  still worked). Hover now reaches them, and both glow on hover: a soft blue outline around the picture or face, a
+  blue edge, and the hand cursor. Pictures still lean in with a *View* mark; faces still lift, with their name in blue.
 
 ### 1.5.5
 - **Fix actor works like Fix Scraped Data.** Pick one match or several (TMDB, AniList, ThePornDB, and the entries the
