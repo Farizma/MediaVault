@@ -195,34 +195,41 @@ Window {
             }
         }
 
-        // ---------------------------------------------------------------- top bar
-        Rectangle {
+        // ---------------------------------------------------------------- top: no band, just the controls over the picture
+        // (the title carries a soft shadow so it reads on any frame); they drop in with a gentle spring
+        readonly property bool hudOn: controlsOn && !cropping && !shrunk && !pip
+        Item {
             id: top
             anchors { left: parent.left; right: parent.right; top: parent.top }
             height: 120
-            opacity: root.controlsOn && !root.cropping && !root.shrunk && !root.pip ? 1 : 0
+            opacity: root.hudOn ? 1 : 0
             visible: opacity > 0
-            Behavior on opacity { NumberAnimation { duration: 200 * Theme.motion; easing.type: Easing.OutCubic } }
-            gradient: Gradient {
-                GradientStop { position: 0; color: Theme.glass ? "#59000000" : "#CC000000" }
-                GradientStop { position: 1; color: "transparent" }
-            }
-            Glass {                        // Liquid Glass: the title floats in a capsule
-                visible: Theme.glass === true
-                anchors { fill: topRow; margins: -10 }
-                radius: height / 2
-            }
+            Behavior on opacity { NumberAnimation { duration: 180 * Theme.motion; easing.type: Easing.OutCubic } }
+            transform: Translate { y: root.hudOn ? 0 : -12
+                Behavior on y { enabled: Theme.motion > 0; SpringAnimation { spring: 6; damping: 0.5; epsilon: 0.2 } } }
             RowLayout {
                 id: topRow
-                anchors { left: parent.left; right: parent.right; top: parent.top; margins: 28; leftMargin: Theme.glass ? 34 : 28; rightMargin: Theme.glass ? 34 : 28 }
+                anchors { left: parent.left; right: parent.right; top: parent.top; margins: 28 }
                 spacing: 14
                 GlassButton { tip: win.st.playerOnly ? "Close (Esc)" : "Back to the library (Esc)"; label: win.st.playerOnly ? "Close" : "Back"
                     glyph: win.st.playerOnly ? "\u2715" : "\u2039"; small: true; onClicked: Player.stop() }
-                Text {
+                // the title over the picture: a soft shadow made of faint offset copies (draws on any renderer,
+                // GPU or not; a blur effect draws nothing without one)
+                Item {
                     Layout.fillWidth: true
-                    text: win.st.title || ""
-                    color: Theme.text; font.pixelSize: 18; font.weight: Font.Bold; font.letterSpacing: -0.3
-                    elide: Text.ElideRight
+                    implicitHeight: titleText.implicitHeight
+                    Repeater {
+                        model: [[0, 2, 0.35], [0, 1, 0.45], [-1, 1, 0.22], [1, 1, 0.22], [-2, 2, 0.1], [2, 2, 0.1], [0, 3, 0.15], [-1, 0, 0.18], [1, 0, 0.18]]
+                        Text { x: modelData[0]; y: modelData[1]; width: parent.width; opacity: modelData[2]
+                            text: titleText.text; color: "#000000"; font: titleText.font; elide: Text.ElideRight }
+                    }
+                    Text {
+                        id: titleText
+                        width: parent.width
+                        text: win.st.title || ""
+                        color: "#FFFFFF"; font.pixelSize: 18; font.weight: Font.Bold; font.letterSpacing: -0.3
+                        elide: Text.ElideRight
+                    }
                 }
                 // a 3D / VR video: what format it is, and a quick way to change it (180 SBS, 360, ...)
                 Rectangle {
@@ -237,113 +244,150 @@ Window {
                     MouseArea { id: vrChipArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                         onClicked: root.togglePopup("vrfmt", vrChip) }
                 }
-                Rectangle {
-                    implicitWidth: coreText.implicitWidth + 16; implicitHeight: 22; radius: 6
-                    color: Theme.lineStrong
+                Glass {
+                    clear: true
+                    implicitWidth: coreText.implicitWidth + 18; implicitHeight: 24; radius: 12
                     Text { id: coreText; anchors.centerIn: parent; text: (win.st.core || "").toUpperCase() + " CORE"; color: Theme.soft; font.family: Theme.mono; font.pixelSize: 11; font.weight: Font.DemiBold }
                 }
             }
         }
 
-        // ---------------------------------------------------------------- bottom control bar
-        Glass {
+        // ---------------------------------------------------------------- bottom: each group its own glass bubble
+        // (playback line; play / skip; volume; the rest). They rise one after another with a light spring:
+        // well damped, so a bubble is where you expect it before you get there.
+        component Bubble: Glass {
+            id: bub
+            property int order: 0
+            property bool up: false
+            clear: true
+            opacity: up ? 1 : 0
+            visible: opacity > 0.01
+            enabled: up
+            transform: Translate { y: bub.up ? 0 : 14
+                Behavior on y { enabled: Theme.motion > 0; SpringAnimation { spring: 6; damping: 0.5; epsilon: 0.2 } } }
+            Behavior on opacity { NumberAnimation { duration: (bub.up ? 160 : 140) * Theme.motion } }
+            Timer { id: turn; onTriggered: bub.up = root.hudOn }
+            Connections { target: root; function onHudOnChanged() { turn.interval = (root.hudOn ? bub.order * 35 : 0) * Theme.motion; turn.restart() } }
+            Component.onCompleted: up = root.hudOn
+        }
+        Item {
             id: bar
             anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: win.width < 1100 ? 16 : 28 }
-            height: barCol.implicitHeight + 32
-            radius: Theme.glass ? 26 : 16
-            opacity: root.controlsOn && !root.cropping && !root.shrunk && !root.pip ? 1 : 0
-            visible: opacity > 0
-            Behavior on opacity { NumberAnimation { duration: 200 * Theme.motion; easing.type: Easing.OutCubic } }
+            height: barCol.implicitHeight
+            visible: root.hudOn || seekBubble.visible
 
             ColumnLayout {
                 id: barCol
-                anchors { left: parent.left; right: parent.right; top: parent.top; margins: 16 }
-                spacing: 12
+                anchors { left: parent.left; right: parent.right; top: parent.top }
+                spacing: 10
+                Bubble {
+                    id: seekBubble
+                    Layout.fillWidth: true
+                    implicitHeight: 44; radius: 22
+                    order: 0
+                    RowLayout {
+                        anchors { fill: parent; leftMargin: 18; rightMargin: 18 }
+                        spacing: 12
+                        Text { text: win.fmt(win.st.position); color: Theme.text; font.family: Theme.mono; font.pixelSize: 12; Layout.preferredWidth: 64 }
+                        Slider {
+                            id: seek
+                            Layout.fillWidth: true
+                            from: 0; to: Math.max(1, win.st.duration || 1)
+                            value: win.st.position || 0
+                            onMoved: Player.seekTo(value)
+                            background: Rectangle {
+                                x: seek.leftPadding; y: seek.topPadding + seek.availableHeight / 2 - height / 2
+                                width: seek.availableWidth; height: seek.hovered || seek.pressed ? 8 : 5; radius: height / 2; color: Theme.edge
+                                Behavior on height { NumberAnimation { duration: 120 * Theme.motion } }
+                                Rectangle { width: seek.visualPosition * parent.width; height: parent.height; radius: parent.radius; color: Theme.green }
+                            }
+                            handle: Rectangle {
+                                x: seek.leftPadding + seek.visualPosition * (seek.availableWidth - width)
+                                y: seek.topPadding + seek.availableHeight / 2 - height / 2
+                                width: 16; height: 16; radius: 8; color: Theme.text
+                                scale: seek.pressed ? 1.25 : 1
+                                Behavior on scale { NumberAnimation { duration: 120 * Theme.motion } }
+                            }
+                        }
+                        Text { text: "-" + win.fmt((win.st.duration || 0) - (win.st.position || 0)); color: Theme.faint; font.family: Theme.mono; font.pixelSize: 12; Layout.preferredWidth: 64; horizontalAlignment: Text.AlignRight }
+                    }
+                }
+                // play / skip on the left, then volume; snapshot and the Audio & Video panel on the right
                 RowLayout {
                     Layout.fillWidth: true
-                    spacing: 12
-                    Text { text: win.fmt(win.st.position); color: Theme.text; font.family: Theme.mono; font.pixelSize: 12; Layout.preferredWidth: 64 }
-                    Slider {
-                        id: seek
-                        Layout.fillWidth: true
-                        from: 0; to: Math.max(1, win.st.duration || 1)
-                        value: win.st.position || 0
-                        onMoved: Player.seekTo(value)
-                        background: Rectangle {
-                            x: seek.leftPadding; y: seek.topPadding + seek.availableHeight / 2 - height / 2
-                            width: seek.availableWidth; height: seek.hovered || seek.pressed ? 8 : 5; radius: height / 2; color: Theme.edge
-                            Behavior on height { NumberAnimation { duration: 120 * Theme.motion } }
-                            Rectangle { width: seek.visualPosition * parent.width; height: parent.height; radius: parent.radius; color: Theme.green }
-                        }
-                        handle: Rectangle {
-                            x: seek.leftPadding + seek.visualPosition * (seek.availableWidth - width)
-                            y: seek.topPadding + seek.availableHeight / 2 - height / 2
-                            width: 16; height: 16; radius: 8; color: Theme.text
-                            scale: seek.pressed ? 1.25 : 1
-                            Behavior on scale { NumberAnimation { duration: 120 * Theme.motion } }
+                    spacing: 10
+                    Bubble {
+                        order: 1
+                        implicitWidth: transport.implicitWidth + 12; implicitHeight: 60; radius: 20
+                        Row {
+                            id: transport
+                            anchors.centerIn: parent
+                            spacing: 6
+                            GlassButton { label: win.st.paused ? "Play" : "Pause"; glyph: win.st.paused ? "\u25B6" : "\u275A\u275A"; primary: true; width: 104; implicitHeight: 48; radius: 14; onClicked: Player.togglePause() }
+                            RevealButton { tip: "Shortcut  \u2190"; iconKind: "back"; label: "Back 10s"; onClicked: Player.seekBy(-10) }
+                            RevealButton { tip: "Shortcut  \u2192"; iconKind: "forward"; label: "Forward 10s"; onClicked: Player.seekBy(10) }
+                            RevealButton { visible: (win.st.nextTitle || "") !== ""; tip: "Shortcut  Shift+N"; iconKind: "forward"; label: "Next episode"; onClicked: Player.playNext() }
                         }
                     }
-                    Text { text: "-" + win.fmt((win.st.duration || 0) - (win.st.position || 0)); color: Theme.faint; font.family: Theme.mono; font.pixelSize: 12; Layout.preferredWidth: 64; horizontalAlignment: Text.AlignRight }
-                }
-                // playback on the left; snapshot and the Audio & Video panel on the right
-                RowLayout {
-                    Layout.fillWidth: true
-                    spacing: 8
-                    GlassButton { label: win.st.paused ? "Play" : "Pause"; glyph: win.st.paused ? "\u25B6" : "\u275A\u275A"; primary: true; Layout.preferredWidth: 104; implicitHeight: 48; radius: 14; onClicked: Player.togglePause() }
-                    RevealButton { tip: "Shortcut  \u2190"; iconKind: "back"; label: "Back 10s"; onClicked: Player.seekBy(-10) }
-                    RevealButton { tip: "Shortcut  \u2192"; iconKind: "forward"; label: "Forward 10s"; onClicked: Player.seekBy(10) }
-                    RevealButton { visible: (win.st.nextTitle || "") !== ""; tip: "Shortcut  Shift+N"; iconKind: "forward"; label: "Next episode"; onClicked: Player.playNext() }
-                    // volume, right by the playback buttons: speaker (click = mute), slider, percentage
-                    Rectangle {
-                        Layout.leftMargin: 6
-                        implicitWidth: volRow.implicitWidth + 24; implicitHeight: 48; radius: Theme.glass ? 24 : 14
-                        color: Theme.glass ? "#14FFFFFF" : Theme.fillHover; border.color: Theme.glass ? "#2EFFFFFF" : Theme.lineStrong
-                        Row {
-                            id: volRow
-                            anchors.centerIn: parent
-                            spacing: 8
-                            Speaker {
-                                level: root.vol; anchors.verticalCenter: parent.verticalCenter
-                                MouseArea { anchors.fill: parent; anchors.margins: -6; cursorShape: Qt.PointingHandCursor; onClicked: root.toggleMute() }
-                            }
-                            Slider {
-                                id: barVol
-                                width: win.width < 1100 ? 90 : 130
-                                anchors.verticalCenter: parent.verticalCenter
-                                from: 0; to: 100; stepSize: 1
-                                value: root.vol
-                                onMoved: root.setVol(value)
-                                background: Rectangle {
-                                    x: barVol.leftPadding; y: barVol.topPadding + barVol.availableHeight / 2 - height / 2
-                                    width: barVol.availableWidth; height: barVol.hovered || barVol.pressed ? 6 : 4; radius: 3; color: Theme.edge
-                                    Behavior on height { NumberAnimation { duration: 120 * Theme.motion } }
-                                    Rectangle { width: barVol.visualPosition * parent.width; height: parent.height; radius: 3; color: Theme.green }
+                    // volume: speaker (click = mute), slider, percentage
+                    Bubble {
+                        order: 2
+                        implicitWidth: volRow.implicitWidth + 28; implicitHeight: 60; radius: 30
+                            Row {
+                                id: volRow
+                                anchors.centerIn: parent
+                                spacing: 8
+                                Speaker {
+                                    level: root.vol; anchors.verticalCenter: parent.verticalCenter
+                                    MouseArea { anchors.fill: parent; anchors.margins: -6; cursorShape: Qt.PointingHandCursor; onClicked: root.toggleMute() }
                                 }
-                                handle: Rectangle {
-                                    x: barVol.leftPadding + barVol.visualPosition * (barVol.availableWidth - width)
-                                    y: barVol.topPadding + barVol.availableHeight / 2 - height / 2
-                                    width: 14; height: 14; radius: 7; color: Theme.text
-                                    scale: barVol.pressed ? 1.2 : 1
-                                    Behavior on scale { NumberAnimation { duration: 120 * Theme.motion } }
+                                Slider {
+                                    id: barVol
+                                    width: win.width < 1100 ? 90 : 130
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    from: 0; to: 100; stepSize: 1
+                                    value: root.vol
+                                    onMoved: root.setVol(value)
+                                    background: Rectangle {
+                                        x: barVol.leftPadding; y: barVol.topPadding + barVol.availableHeight / 2 - height / 2
+                                        width: barVol.availableWidth; height: barVol.hovered || barVol.pressed ? 6 : 4; radius: 3; color: Theme.edge
+                                        Behavior on height { NumberAnimation { duration: 120 * Theme.motion } }
+                                        Rectangle { width: barVol.visualPosition * parent.width; height: parent.height; radius: 3; color: Theme.green }
+                                    }
+                                    handle: Rectangle {
+                                        x: barVol.leftPadding + barVol.visualPosition * (barVol.availableWidth - width)
+                                        y: barVol.topPadding + barVol.availableHeight / 2 - height / 2
+                                        width: 14; height: 14; radius: 7; color: Theme.text
+                                        scale: barVol.pressed ? 1.2 : 1
+                                        Behavior on scale { NumberAnimation { duration: 120 * Theme.motion } }
+                                    }
                                 }
+                                Text { text: root.vol + "%"; width: 34; color: Theme.text; font.family: Theme.mono; font.pixelSize: 12
+                                    horizontalAlignment: Text.AlignRight; anchors.verticalCenter: parent.verticalCenter }
                             }
-                            Text { text: root.vol + "%"; width: 34; color: Theme.text; font.family: Theme.mono; font.pixelSize: 12
-                                horizontalAlignment: Text.AlignRight; anchors.verticalCenter: parent.verticalCenter }
-                        }
                     }
                     Item { Layout.fillWidth: true }
-                    RevealButton { tip: "AirPlay or Chromecast"; id: castBtn; label: "Cast"; iconKind: "airplay"; active: root.popup === "cast"
-                        onClicked: { root.castList = Backend.devices(); if (root.castList.length === 0) Backend.findDevices(); root.togglePopup("cast", castBtn) } }
-                    RevealButton { tip: (win.st.screens || 1) > 1 ? "Shortcut  B" : "Only one screen is connected"; iconKind: "blackout"; label: "Black Out"
-                        toggled: win.st.blackout === true; opacity: (win.st.screens || 1) > 1 ? 1 : 0.45
-                        onClicked: Player.toggleBlackout() }
-                    RevealButton { tip: "Shortcut  F, double-click or wheel-click the picture"; iconKind: win.st.fullscreen ? "windowed" : "fullscreen"
-                        label: win.st.fullscreen ? "Exit full screen" : "Full screen"; onClicked: Player.toggleFullscreen() }
-                    RevealButton { tip: "Shortcut  P"; id: pipBtn; label: "Picture in picture"; iconKind: "pip"; onClicked: { root.popup = ""; Player.togglePip() } }
-                    RevealButton { tip: "Use this frame as box art or fanart (C)"; id: snapBtn; label: "Snapshot"; iconKind: "snapshot"; iconColor: Theme.blue
-                        active: root.popup === "camera"; onClicked: root.togglePopup("camera", snapBtn) }
-                    RevealButton { tip: "Tracks, subtitles, speed, upscaling"; id: panelBtn; label: "Audio & Video"; iconKind: "panel"; iconColor: Theme.green
-                        active: root.popup === "panel"; onClicked: root.togglePopup("panel", panelBtn) }
+                    Bubble {
+                        order: 3
+                        implicitWidth: tools.implicitWidth + 12; implicitHeight: 60; radius: 20
+                        Row {
+                            id: tools
+                            anchors.centerIn: parent
+                            spacing: 6
+                            RevealButton { tip: "AirPlay or Chromecast"; id: castBtn; label: "Cast"; iconKind: "airplay"; active: root.popup === "cast"
+                                onClicked: { root.castList = Backend.devices(); if (root.castList.length === 0) Backend.findDevices(); root.togglePopup("cast", castBtn) } }
+                            RevealButton { tip: (win.st.screens || 1) > 1 ? "Shortcut  B" : "Only one screen is connected"; iconKind: "blackout"; label: "Black Out"
+                                toggled: win.st.blackout === true; opacity: (win.st.screens || 1) > 1 ? 1 : 0.45
+                                onClicked: Player.toggleBlackout() }
+                            RevealButton { tip: "Shortcut  F, double-click or wheel-click the picture"; iconKind: win.st.fullscreen ? "windowed" : "fullscreen"
+                                label: win.st.fullscreen ? "Exit full screen" : "Full screen"; onClicked: Player.toggleFullscreen() }
+                            RevealButton { tip: "Shortcut  P"; id: pipBtn; label: "Picture in picture"; iconKind: "pip"; onClicked: { root.popup = ""; Player.togglePip() } }
+                            RevealButton { tip: "Use this frame as box art or fanart (C)"; id: snapBtn; label: "Snapshot"; iconKind: "snapshot"; iconColor: Theme.blue
+                                active: root.popup === "camera"; onClicked: root.togglePopup("camera", snapBtn) }
+                            RevealButton { tip: "Tracks, subtitles, speed, upscaling"; id: panelBtn; label: "Audio & Video"; iconKind: "panel"; iconColor: Theme.green
+                                active: root.popup === "panel"; onClicked: root.togglePopup("panel", panelBtn) }
+                        }
+                    }
                 }
             }
         }
@@ -402,7 +446,8 @@ Window {
             readonly property bool on: Theme.glass === true
             property color classic: Theme.hud
             property color classicBorder: Theme.line
-            color: on ? "#7A0C0C10" : classic
+            property bool clear: false     // controls over the picture: lighter tint, so the video's colour shows through
+            color: on ? (clear ? "#470C0C10" : "#7A0C0C10") : classic
             border.color: on ? "#3DFFFFFF" : classicBorder
             Rectangle {                    // shine across the top, as light catches the glass
                 visible: g.on

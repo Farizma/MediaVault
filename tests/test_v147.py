@@ -184,7 +184,7 @@ class GlassHudTests(unittest.TestCase):
             ui.THEME["glass"] = True
         hud = (ROOT / "player" / "Hud.qml").read_text(encoding="utf-8")
         self.assertIn("component Glass: Rectangle", hud)
-        self.assertIn("Glass {\n            id: bar", hud)
+        self.assertIn("component Bubble: Glass", hud)          # 1.5.13: the controls are glass bubbles
         sv = (ROOT / "ui" / "SettingsView.qml").read_text(encoding="utf-8")
         self.assertIn('Backend.setSetting("hud_style", checked ? "glass" : "classic")', sv)
 
