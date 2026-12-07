@@ -530,6 +530,42 @@ Item {
                         checked: Backend.setting("start_fullscreen") !== "0"
                         onToggled: Backend.setSetting("start_fullscreen", checked ? "1" : "0")
                     }
+                    ColumnLayout {               // Player window size: remembered, a preset, or your own
+                        id: winSize
+                        Layout.fillWidth: true
+                        spacing: 8
+                        property string value: Backend.setting("player_window_size") || ""
+                        function pick(v) { value = v; Backend.setSetting("player_window_size", v) }
+                        readonly property bool custom: value !== "" && ["854x480", "1280x720", "1600x900", "1920x1080", "2560x1440"].indexOf(value) < 0
+                        Text { text: "Player window size"; color: Theme.text; font.pixelSize: 14; font.weight: Font.DemiBold }
+                        Text { Layout.fillWidth: true; wrapMode: Text.Wrap; color: Theme.faint; font.pixelSize: 11
+                            text: "How big a video's window opens (in screen pixels; shrunk to fit a smaller screen), and the size full screen goes back to. Remember: where and how big it was last." }
+                        Flow {
+                            Layout.fillWidth: true
+                            spacing: 6
+                            Repeater {
+                                model: [["", "Remember"], ["854x480", "854 \u00D7 480"], ["1280x720", "1280 \u00D7 720"], ["1600x900", "1600 \u00D7 900"],
+                                        ["1920x1080", "1920 \u00D7 1080"], ["2560x1440", "2560 \u00D7 1440"]]
+                                GlassButton { small: true; label: modelData[1]; active: winSize.value === modelData[0]; onClicked: winSize.pick(modelData[0]) }
+                            }
+                            GlassButton { small: true; label: "Custom\u2026"; active: winSize.custom
+                                onClicked: { if (!winSize.custom) winSize.pick("1440x810"); winW.forceActiveFocus() } }
+                        }
+                        RowLayout {
+                            visible: winSize.custom
+                            spacing: 8
+                            Field { id: winW; Layout.preferredWidth: 90; text: winSize.custom ? winSize.value.split("x")[0] : ""
+                                validator: IntValidator { bottom: 480; top: 7680 }
+                                placeholderText: "Width"
+                                onEditingFinished: if (acceptableInput && winH.acceptableInput) winSize.pick(text + "x" + winH.text) }
+                            Text { text: "\u00D7"; color: Theme.muted; font.pixelSize: 14 }
+                            Field { id: winH; Layout.preferredWidth: 90; text: winSize.custom ? winSize.value.split("x")[1] : ""
+                                validator: IntValidator { bottom: 270; top: 4320 }
+                                placeholderText: "Height"
+                                onEditingFinished: if (acceptableInput && winW.acceptableInput) winSize.pick(winW.text + "x" + text) }
+                            Text { text: "pixels"; color: Theme.faint; font.pixelSize: 12 }
+                        }
+                    }
                     Toggle {
                         Layout.fillWidth: true
                         text: "Ask: resume or start over"

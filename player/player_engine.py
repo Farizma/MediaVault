@@ -50,6 +50,19 @@ def vr_formats() -> dict:
         return {}
 
 
+def window_size(setting: str, dpr: float, avail_w: int, avail_h: int):
+    """Settings > Player window size ("1920x1080", in screen pixels) as a window size in Qt's units (screen pixels
+    over the display scaling), no larger than the screen's free area; None for "remember" or anything unreadable."""
+    import re
+    m = re.fullmatch(r"\s*(\d{3,5})\s*[x\u00D7]\s*(\d{3,5})\s*", setting or "")
+    if not m:
+        return None
+    dpr = dpr or 1.0
+    w, h = int(m[1]) / dpr, int(m[2]) / dpr
+    k = min(1.0, avail_w / w, avail_h / h)          # too big for the screen: shrunk, same shape
+    return max(480, int(w * k)), max(270, int(h * k))
+
+
 @dataclass
 class Session:
     path: str
@@ -494,6 +507,7 @@ class PlayerEngine(QObject):
         self.audio_delay = 0.0      # lip sync: kept from file to file (it belongs to the speakers / headphones)
         self.hdr = {"mode": "tonemap", "peak": 0, "scene": True}   # restored from settings by the app
         self.start_full = True      # a video opens full screen (Settings > Playback can open it in a window)
+        self.window_size = ""       # "1280x720" (screen pixels) for the window; "" = where and how big it was last
         self.auto_credits = True    # series: the next-episode countdown starts where the credits start
         self.pip = False
         self._full_geo = None
@@ -563,10 +577,14 @@ class PlayerEngine(QObject):
     def _window_geometry(self, screen):
         """Where the theater window opens: where it was last time if that is still on a screen, else centred over
         most of the screen Media Vault is on."""
+        a = screen.availableGeometry()
+        size = window_size(self.window_size, screen.devicePixelRatio(), a.width(), a.height())
+        if size:                                    # Settings > Player window size: that size, centred
+            w, h = size
+            return QRect(a.x() + (a.width() - w) // 2, a.y() + (a.height() - h) // 2, w, h)
         g = self.player_geo
         if g and g.width() >= 480 and any(sc.availableGeometry().intersects(g) for sc in QGuiApplication.screens()):
             return g
-        a = screen.availableGeometry()
         w, h = int(a.width() * 0.8), int(a.height() * 0.8)
         return QRect(a.x() + (a.width() - w) // 2, a.y() + (a.height() - h) // 2, w, h)
 

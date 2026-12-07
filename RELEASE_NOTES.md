@@ -1,7 +1,21 @@
-## Media Vault 1.5.11
+## Media Vault 1.5.12
 
 **Install or update:** Settings › About & Updates › Download & install (it installs inside Media Vault and reopens),
-or download `MediaVault_v1.5.11_setup.exe` below.
+or download `MediaVault_v1.5.12_setup.exe` below.
+
+### 1.5.12
+- **Spotlight.** *Search* in the top bar (or Ctrl+K) opens a search box over the library: titles from every tab as
+  you type (best match first, with their poster and tab), actors, and genres, studios, tags and tabs whose name
+  matches. Up and Down move, Enter opens, Esc closes.
+- **The Search page.** *Advanced* (next to the Spotlight box, or *Show all results*) opens its own page: no banner,
+  your search and filters at the top, all editable. Filter by tabs, genres, actors, tags and studios: typing in a
+  filter suggests what is in your library (with how many titles), a click picks it, its − leaves it out. Also
+  quality, years and unwatched. Sort by best match, title, recently or first added, newest or oldest release,
+  longest or shortest, highest rated, your rating or most watched; Grid, Shelf or Landscape. Box sets are never
+  results: their films come one by one. Back, Esc or any tab returns to the library.
+- **Player window size.** Settings › Playback › *Player window size*: Remember (as before), 854 × 480, 1280 × 720,
+  1600 × 900, 1920 × 1080, 2560 × 1440, or your own, in screen pixels (shrunk to fit a smaller screen). Full
+  screen goes back to it.
 
 ### 1.5.11
 - **Generate screengrabs for the Gallery.** *Add or Import images… › Generate screengrabs from the video* asks how

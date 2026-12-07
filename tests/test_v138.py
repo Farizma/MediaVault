@@ -112,7 +112,7 @@ class WiringTests(unittest.TestCase):
         self.assertIn("!root.discOut", box)                                    # the box hides its own disc once it is out
         self.assertIn("createConicalGradient", disc)
         self.assertIn('model: ["Grid", "Shelf", "Landscape"]', dash)
-        self.assertIn("readonly property bool shelfView: shelf && !landscape", dash)
+        self.assertIn('readonly property bool shelfView: (searchMode ? searchLayout === "shelf" : shelf) && !landscape', dash)
         self.assertIn("tests.test_v138", read(".github", "workflows", "release.yml"))
 
 

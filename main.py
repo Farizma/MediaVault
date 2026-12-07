@@ -95,6 +95,7 @@ class App:
         self.engine.core_pref = db.get_setting("core") or "auto"
         self.engine.auto_credits = db.get_setting("auto_credits") != "0"
         self.engine.start_full = db.get_setting("start_fullscreen") != "0"
+        self.engine.window_size = db.get_setting("player_window_size") or ""
         try:
             scale, pos, box = (db.get_setting("sub_style") or "1.0,100,0").split(",")
             self.engine.sub = {"scale": float(scale), "pos": int(pos), "box": box == "1"}
@@ -525,6 +526,7 @@ def main() -> int:
     ctx = engine.rootContext()
     app.qml_context = ctx
     for name, obj in (("Theme", ui.THEME), ("Backend", app.dashboard), ("Library", app.library),
+                      ("SearchResults", app.dashboard.search_model),
                       ("Tabs", app.tabs), ("Onboarding", app.wizard), ("Player", app.engine)):
         ctx.setContextProperty(name, obj)
     engine.load(QUrl.fromLocalFile(str(ui.QML_DIR / "Main.qml")))

@@ -23,7 +23,7 @@ log = logging.getLogger(__name__)
 BILLBOARD_SIZE = 8  # titles in the recommended carousel
 SETTINGS = {"tour_pending", "tmdb_key", "omdb_key", "tpdb_key", "deepl_key", "translate_japanese", "folder_card_size", "night_mode", "reduce_motion", "hud_style", "upscale_level", "show_insights", "core", "theme",
             "custom_accent", "custom_highlight", "custom_page", "custom_surface", "custom_card", "custom_text",
-            "custom_muted", "custom_amber", "custom_red", "auto_credits", "start_fullscreen", "auto_tags",
+            "custom_muted", "custom_amber", "custom_red", "auto_credits", "start_fullscreen", "player_window_size", "auto_tags",
             "fanart_key", "animated_theme", "hover_preview", "detail_order", "title_language", "group_collections", "discord", "discord_detail", "discord_app_id",
             "discord_details", "discord_state", "discord_paused", "discord_hide_adult", "discord_image_text",
             "discord_folders", "discord_hide_tags", "image_quality", "gpu_high_performance", "continue_watching", "lock_scope", "opensubtitles_key", "subtitle_language",
@@ -735,6 +735,15 @@ class LibraryModel(QAbstractListModel):
         else:
             shown = [c for c in cards if (c.get("file_path") or "").startswith(self.under)] if self.under else cards
         shown = library_view(shown, index, **self.view, marked=marked) if (self.view or marked is not None) else shown
+        self.show_cards(shown, fresh, online)
+        return cards
+
+    def show_cards(self, shown: list[dict], fresh: bool = False, online: dict | None = None) -> None:
+        """These cards in the grid (in this order): in place when they are the same cards, step by step when a few
+        come or go (the grid animates them), else rebuilt."""
+        if online is None:
+            self._marks = db.marks()
+            online = {d["id"]: os.path.isdir(d["folder_path"]) for d in db.list_directories()}
         files = FolderIndex()               # one listing per art folder instead of several file checks per card
         rows = [self._row(c, online.get(c["parent_directory_id"], True), files) for c in shown]
         old_art = self._art
@@ -746,17 +755,16 @@ class LibraryModel(QAbstractListModel):
             changed += [i for i, r in enumerate(rows) if r["key"] in old_art and self.art_of(i) != old_art[r["key"]]]
             if changed:        # only the cards that changed redraw
                 self.dataChanged.emit(self.index(min(changed)), self.index(max(changed)))
-            return cards
+            return
         # another change while the last one is still animating: interrupted view transitions can strand cards
         # half-faded or out of place, so rebuild the list at once instead
         busy = time.monotonic() - self._stepped_at < self.SETTLE
         if not fresh and not busy and self._step_to(rows):
             self._stepped_at = time.monotonic()
-            return cards
+            return
         self.beginResetModel()
         self._rows = rows
         self.endResetModel()
-        return cards
 
     MAX_STEPS = 150      # more cards than this coming or going at once: rebuild the list instead
     SETTLE = 0.9         # seconds the grid's filter animation takes, start to finish
@@ -890,6 +898,8 @@ class Dashboard(QObject):
     def __init__(self, app, library: LibraryModel, tabs: TabsModel, frames: dvd_box.FrameProvider, parent=None):
         super().__init__(parent)
         self.app, self.library, self.tabs, self.frames = app, library, tabs, frames
+        self.search_model = LibraryModel()          # the Search page's results: apart from the tab's own grid
+        self._search_spec: dict = {}
         self._needs_setup = True
         self._tab = -1
         self._subtabs: list = []
@@ -3277,6 +3287,60 @@ class Dashboard(QObject):
                         "at": f"{t // 3600}:{t // 60 % 60:02d}:{t % 60:02d}" if t >= 3600 else f"{t // 60}:{t % 60:02d}"})
         return out
 
+    # ------------------------------------------------------------------ search (Spotlight and the Search page)
+    searchCountChanged = Signal(int)
+
+    def _search_closed(self) -> set:
+        return set(self.library.private_closed)
+
+    @Slot(result="QVariant")
+    def searchFacets(self):
+        """What the Search page can filter on, most used first: {tabs, genres, tags, studios, actors}: [{value, label,
+        count}]; plus the sorts [{value, label}]."""
+        from utils import search
+        f = search.facets(self._search_closed())
+        f["sorts"] = [{"value": k, "label": v} for k, v in search.SORTS.items()]
+        return f
+
+    @Slot(str, result="QVariant")
+    def spotlight(self, query: str):
+        """The Spotlight box as you type: titles (with their poster), actors, and filters whose name matches."""
+        from utils import search
+        got = search.spotlight(query, self._search_closed())
+        files, out = FolderIndex(), []
+        self.search_model.title_pref = db.get_setting("title_language", "english") or "english"
+        for c in got["titles"]:
+            row = self.search_model._card_row(c, True, files)
+            art = self.search_model._find_art(c, True, files)
+            out.append({"key": c["key"], "title": row["title"], "meta": row["meta"] or row["badge"], "poster": art["poster"],
+                        "tab": next((d["tab_name"] for d in db.list_directories() if d["id"] == c["parent_directory_id"]), "")})
+        people = [{"id": float(p["id"]), "name": p["name"], "titles": p["titles"],
+                   "face": file_url(scraper.person_photo_path(p["id"])) if os.path.exists(scraper.person_photo_path(p["id"])) else ""}
+                  for p in got["people"]]
+        return {"titles": out, "people": people, "filters": got["filters"]}
+
+    @Slot("QVariantMap")
+    def runSearch(self, spec):
+        """The Search page: these filters, this sort, into SearchResults."""
+        from utils import search
+        self._search_spec = dict(spec or {})
+        m = self.search_model
+        m.title_pref = db.get_setting("title_language", "english") or "english"
+        m.private_closed = self.library.private_closed
+        m.nowatch = self.library.nowatch
+        found = search.run(self._search_spec, self._search_closed())
+        m.show_cards(found, fresh=True)
+        self.searchCountChanged.emit(len(found))
+
+    @Slot(bool, bool)
+    def searchLayout(self, spines: bool, landscape: bool):
+        """The Search page's Shelf / Landscape view: those look up spine art or 16:9 pictures."""
+        m = self.search_model
+        if (m.spines, m.landscape) != (spines, landscape):
+            m.spines, m.landscape = spines, landscape
+            if self._search_spec:
+                self.runSearch(self._search_spec)
+
     @Slot(str, "QVariantList")
     def saveScreens(self, key: str, slots):
         """The picked screengrabs into the title's Gallery as your own images."""
@@ -3590,6 +3654,8 @@ class Dashboard(QObject):
             engine.auto_credits = value != "0"
         elif key == "start_fullscreen":
             engine.start_full = value != "0"
+        elif key == "player_window_size":
+            engine.window_size = value
         elif key == "hud_style":       # "glass" or "classic": the player controls change at once
             import ui
             ui.THEME["glass"] = value != "classic"

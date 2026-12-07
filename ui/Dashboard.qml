@@ -131,8 +131,8 @@ Item {
     property bool unwatched: false
     readonly property bool boxSets: Backend.boxSetsOn           // per tab (the pill), Settings has the default
     // a tab shows DVD cases (the grid, or the shelf) or Landscape cards with 16:9 thumbnails: chosen per tab
-    readonly property bool landscape: Backend.landscape
-    readonly property bool shelfView: shelf && !landscape
+    readonly property bool landscape: searchMode ? searchLayout === "landscape" : Backend.landscape
+    readonly property bool shelfView: (searchMode ? searchLayout === "shelf" : shelf) && !landscape
     readonly property int cardW: landscape ? 300 : 180
     readonly property int cardH: landscape ? 169 : 270
     // the two rows above the catalog: on or off from the filter bar (also in Settings > Library, and per tab)
@@ -148,6 +148,29 @@ Item {
     property int tabDragTo: -1
     property real tabDragW: 0
     property bool shelf: false
+    // ---- the Search page: the grid shows SearchResults (every tab, films on their own) under your filters
+    property bool searchMode: false
+    property string searchLayout: Backend.setting("search_layout") || "grid"
+    property var searchSpec: ({})
+    property int searchCount: 0
+    property var searchFacets: ({})
+    function openSearch(spec) {
+        selClear(); keyNav = false
+        searchFacets = Backend.searchFacets()
+        searchSpec = spec || {}
+        Backend.searchLayout(searchLayout === "shelf", searchLayout === "landscape")
+        Backend.runSearch(searchSpec)
+        searchMode = true
+        grid.userScrolled = false; grid.positionViewAtBeginning()
+    }
+    function editSearch(spec) { searchSpec = spec; searchRun.restart() }
+    function exitSearch() { searchMode = false; selClear(); grid.userScrolled = false; grid.positionViewAtBeginning() }
+    function setSearchLayout(v) {
+        if (v === searchLayout) return
+        dash.stagger = true; staggerOff.restart()
+        searchLayout = v; Backend.setSetting("search_layout", v)
+        Backend.searchLayout(v === "shelf", v === "landscape")
+    }
     property var opts: ({})
     property var searchField: null
     property var toolsRow: null                  // sort, filters and search (the tour points at them)
@@ -169,7 +192,7 @@ Item {
     }
     function selRange(idx) {
         var s = Object.assign({}, selection)
-        Library.keysBetween(selAnchor < 0 ? idx : selAnchor, idx).forEach(function(k) { s[k] = true })
+        grid.model.keysBetween(selAnchor < 0 ? idx : selAnchor, idx).forEach(function(k) { s[k] = true })
         selection = s
     }
     function selClear() { selection = ({}); selAnchor = -1 }
@@ -189,6 +212,7 @@ Item {
     property bool keyNav: false
     function openTab(id, name, locked) {
         if (locked) { Backend.requestPrivate(id); return }        // private: sign in first
+        if (dash.searchMode) { dash.exitSearch(); if (id === dash.currentTab) return }   // a tab leaves the Search page
         if (id === dash.currentTab) return
         dash.selClear()
         dash.stagger = true; staggerOff.restart()
@@ -227,6 +251,11 @@ Item {
     }
     function setShelf(on) { shelf = on; stagger = true; staggerOff.restart(); grid.keptY = -1; Backend.setShelf(on); grid.keptY = -1; grid.userScrolled = false; grid.positionViewAtBeginning() }
     Timer { id: searchDebounce; interval: 160; onTriggered: dash.applyView() }
+    Timer { id: searchRun; interval: 60; onTriggered: Backend.runSearch(dash.searchSpec) }
+    Connections { target: Backend; function onSearchCountChanged(n) { dash.searchCount = n } }
+    // Spotlight: Ctrl+K (or Ctrl+Space) from anywhere in the library; Esc leaves the Search page
+    Shortcut { sequences: ["Ctrl+K", "Ctrl+Space"]; enabled: !dash.overlayOpen; onActivated: spotlight.open() }
+    Shortcut { sequences: ["Esc"]; enabled: dash.searchMode && !dash.overlayOpen && !spotlight.visible && dash.selCount === 0; onActivated: dash.exitSearch() }
     Shortcut { sequences: [StandardKey.Find]; onActivated: if (dash.searchField) { grid.contentY = grid.originY; dash.searchField.forceActiveFocus() } }
     Component.onCompleted: { opts = Backend.viewOptions(); if (Backend.setting("tour_pending") === "1") tourDelay.start() }
     Connections { target: Library; function onModelReset() { dash.opts = Backend.viewOptions() } }
@@ -278,7 +307,7 @@ Item {
             property bool userScrolled: false
             anchors { fill: parent; topMargin: topBar.height; leftMargin: dash.gutter - gap / 2; rightMargin: dash.gutter - gap / 2 }
             clip: true
-            model: Library
+            model: dash.searchMode ? SearchResults : Library
             cellWidth: itemW + gap
             cellHeight: dash.shelfView ? 276 : dash.cardH + (dash.landscape ? 92 : 74)
             onMovementStarted: userScrolled = true
@@ -343,7 +372,7 @@ Item {
             // Switching tabs and Grid / Shelf still start at the top on purpose (they call positionViewAtBeginning).
             property real keptY: -1
             Connections {
-                target: Library
+                target: grid.model
                 function onModelAboutToBeReset() { grid.keptY = grid.contentY - grid.originY }
                 function onModelReset() { if (grid.keptY > 0) Qt.callLater(grid.restoreY) }
                 function onRowsInserted() { settle.restart() }
@@ -381,6 +410,19 @@ Item {
                 // the billboard and insights size themselves after the first layout; keep the page at its top
                 // until the person scrolls, otherwise the grid holds its first row still and the header slides up
                 onHeightChanged: if (!grid.userScrolled) Qt.callLater(grid.positionViewAtBeginning)
+
+                // ---- the Search page: your search and filters instead of the banner and the tab's rows
+                SearchPanel {
+                    visible: dash.searchMode
+                    width: grid.span
+                    spec: dash.searchSpec
+                    facets: dash.searchFacets
+                    count: dash.searchCount
+                    layout: dash.searchLayout
+                    onEdited: (spec) => dash.editSearch(spec)
+                    onBack: dash.exitSearch()
+                    onLayoutPicked: (v) => dash.setSearchLayout(v)
+                }
 
                 // ---- recommended carousel: random titles from the selected tab, a new one every 7 s
                 Rectangle {
@@ -426,7 +468,7 @@ Item {
                     }
                     HoverHandler { id: hover }
 
-                    visible: count > 0
+                    visible: count > 0 && !dash.searchMode
                     width: grid.span
                     // as tall as the width suggests, but never shorter than kicker + tallest text block (no overlap)
                     height: visible ? Math.round(Math.max(Math.min(520, width * 0.36), textH + 2 * pad + 22 + 20)) : 0
@@ -593,7 +635,7 @@ Item {
                     id: continueRow
                     readonly property bool resumes: index === 0
                     readonly property var rows: (resumes ? Backend.continueWatching : Backend.recentlyAdded) || []
-                    visible: rows.length > 0
+                    visible: rows.length > 0 && !dash.searchMode
                     width: grid.span
                     spacing: 10
                     Item {
@@ -660,6 +702,7 @@ Item {
 
                 // ---- catalog title, search, view toggle, sort and filters
                 Item {
+                    visible: !dash.searchMode
                     width: grid.span
                     height: catalogCol.implicitHeight + 14
                     Column {
@@ -889,9 +932,11 @@ Item {
                     spacing: 10
                     Rectangle { anchors.horizontalCenter: parent.horizontalCenter; width: 48; height: 48; radius: 16; color: Theme.fill; border.color: Theme.line
                         Text { anchors.centerIn: parent; text: "⌕"; color: Theme.faint; font.pixelSize: 22 } }
-                    Text { anchors.horizontalCenter: parent.horizontalCenter; text: dash.filtered ? "No titles match" : "Nothing here yet"; color: "#FFFFFF"; font.pixelSize: 16; font.weight: Font.Bold }
-                    Text { anchors.horizontalCenter: parent.horizontalCenter; text: dash.filtered ? "Try fewer words, or clear the filters." : "Add a folder, or give the scan a moment."; color: Theme.faint; font.pixelSize: 13 }
-                    GlassButton { anchors.horizontalCenter: parent.horizontalCenter; label: dash.filtered ? "Clear search and filters" : "Add folder"; glyph: dash.filtered ? "" : "+"; small: true
+                    Text { anchors.horizontalCenter: parent.horizontalCenter; text: dash.filtered || dash.searchMode ? "No titles match" : "Nothing here yet"; color: "#FFFFFF"; font.pixelSize: 16; font.weight: Font.Bold }
+                    Text { anchors.horizontalCenter: parent.horizontalCenter; color: Theme.faint; font.pixelSize: 13
+                        text: dash.searchMode ? "Try fewer words or filters." : dash.filtered ? "Try fewer words, or clear the filters." : "Add a folder, or give the scan a moment." }
+                    GlassButton { anchors.horizontalCenter: parent.horizontalCenter; small: true; visible: !dash.searchMode
+                        label: dash.filtered ? "Clear search and filters" : "Add folder"; glyph: dash.filtered ? "" : "+"
                         onClicked: dash.filtered ? dash.clearView() : Backend.pickFolder() }
                 }
             }
@@ -1247,7 +1292,8 @@ Item {
                             clip: true
                             boundsBehavior: Flickable.StopAtBounds
                             // Apple segmented control: one white pill that glides (and resizes) to the chosen tab
-                            highlight: Rectangle { radius: 10; color: "#FFFFFF" }
+                            highlight: Rectangle { radius: 10; color: "#FFFFFF"                  // gone on the Search page: no tab is on
+                                opacity: dash.searchMode ? 0 : 1; Behavior on opacity { NumberAnimation { duration: 180 * Theme.motion } } }
                             highlightFollowsCurrentItem: true
                             highlightMoveDuration: 300 * Theme.motion
                             highlightResizeDuration: 300 * Theme.motion
@@ -1255,7 +1301,7 @@ Item {
                             highlightResizeVelocity: -1
                             delegate: Rectangle {
                                 id: tab
-                                readonly property bool on: tabId === dash.currentTab
+                                readonly property bool on: tabId === dash.currentTab && !dash.searchMode
                                 property bool editing: false
                                 // drag to reorder: this tab follows the pointer, the others slide aside to make room
                                 property real dragX: 0
@@ -1343,6 +1389,8 @@ Item {
                 }
                 Row {
                     spacing: 8
+                    GlassButton { id: searchBtn; tip: "Search everything (Ctrl+K)"; small: true; label: "Search"; glyph: "\u2315"; active: dash.searchMode || spotlight.visible
+                        onClicked: spotlight.open() }
                     GlassButton { id: addFolderBtn; tip: "Add a folder; it becomes a tab"; small: true; label: "Add folder"; glyph: "+"; onClicked: Backend.pickFolder() }
                     GlassButton { id: insightsBtn; tip: "Watch time and favourite genres"; small: true; label: "Insights"; glyph: "●"; glyphColor: Theme.blue
                         active: insightsSheet.shown > 0.5; onClicked: insightsSheet.open(insightsBtn) }
@@ -1380,6 +1428,13 @@ Item {
         onOpenTitle: (key) => detail.open(key, null, false)
         onClosed: if (detail.visible) detail.refresh() }      // a new photo shows in Cast at once
     PickerView { id: picker; anchors.fill: parent }
+    Spotlight {
+        id: spotlight
+        anchors.fill: parent
+        onOpenTitle: (key) => detail.open(key, null, false)
+        onOpenPerson: (id, name) => actorPage.show(id, name, null)
+        onAdvanced: (spec) => dash.openSearch(spec)
+    }
     SettingsView { id: settings; anchors.fill: parent; onThemeChosen: (id) => dash.switchTheme(id)
         onTourAsked: { settings.close(); tourDelay.interval = 450; tourDelay.restart() }
         onConfigureFolder: (id, source) => folderConfig.show(id, source)
