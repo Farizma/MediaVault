@@ -205,8 +205,8 @@ Window {
             opacity: root.hudOn ? 1 : 0
             visible: opacity > 0
             Behavior on opacity { NumberAnimation { duration: 180 * Theme.motion; easing.type: Easing.OutCubic } }
-            transform: Translate { y: root.hudOn ? 0 : -12
-                Behavior on y { enabled: Theme.motion > 0; SpringAnimation { spring: 6; damping: 0.5; epsilon: 0.2 } } }
+            transform: Translate { y: root.hudOn ? 0 : -20
+                Behavior on y { enabled: Theme.motion > 0; SpringAnimation { spring: 4; damping: 0.18; epsilon: 0.2 } } }
             RowLayout {
                 id: topRow
                 anchors { left: parent.left; right: parent.right; top: parent.top; margins: 28 }
@@ -231,19 +231,6 @@ Window {
                         elide: Text.ElideRight
                     }
                 }
-                // a 3D / VR video: what format it is, and a quick way to change it (180 SBS, 360, ...)
-                Rectangle {
-                    id: vrChip
-                    visible: win.st.vr === true && win.st.canVr === true
-                    implicitWidth: vrChipText.implicitWidth + 40; implicitHeight: 30; radius: 9
-                    color: vrChipArea.containsMouse || root.popup === "vrfmt" ? Theme.fillHover : "#99000000"
-                    border.color: root.popup === "vrfmt" ? Theme.blue : Theme.lineStrong
-                    Text { id: vrChipText; anchors { left: parent.left; leftMargin: 12; verticalCenter: parent.verticalCenter } color: Theme.text; font.pixelSize: 12; font.weight: Font.DemiBold
-                        text: root.vrFormatLabel(win.st.vrFormat) }
-                    Text { anchors { right: parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter } text: "\u2304"; color: Theme.dim; font.pixelSize: 11 }
-                    MouseArea { id: vrChipArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                        onClicked: root.togglePopup("vrfmt", vrChip) }
-                }
                 Glass {
                     clear: true
                     implicitWidth: coreText.implicitWidth + 18; implicitHeight: 24; radius: 12
@@ -253,22 +240,18 @@ Window {
         }
 
         // ---------------------------------------------------------------- bottom: each group its own glass bubble
-        // (playback line; play / skip; volume; the rest). They rise one after another with a light spring:
-        // well damped, so a bubble is where you expect it before you get there.
+        // (playback line; play / skip; volume; the rest). They all rise together with a spring that overshoots a
+        // little and settles within about a third of a second.
         component Bubble: Glass {
             id: bub
-            property int order: 0
-            property bool up: false
+            readonly property bool up: root.hudOn
             clear: true
             opacity: up ? 1 : 0
             visible: opacity > 0.01
             enabled: up
-            transform: Translate { y: bub.up ? 0 : 14
-                Behavior on y { enabled: Theme.motion > 0; SpringAnimation { spring: 6; damping: 0.5; epsilon: 0.2 } } }
-            Behavior on opacity { NumberAnimation { duration: (bub.up ? 160 : 140) * Theme.motion } }
-            Timer { id: turn; onTriggered: bub.up = root.hudOn }
-            Connections { target: root; function onHudOnChanged() { turn.interval = (root.hudOn ? bub.order * 35 : 0) * Theme.motion; turn.restart() } }
-            Component.onCompleted: up = root.hudOn
+            transform: Translate { y: bub.up ? 0 : 22
+                Behavior on y { enabled: Theme.motion > 0; SpringAnimation { spring: 4; damping: 0.18; epsilon: 0.2 } } }
+            Behavior on opacity { NumberAnimation { duration: (bub.up ? 140 : 140) * Theme.motion } }
         }
         Item {
             id: bar
@@ -284,7 +267,6 @@ Window {
                     id: seekBubble
                     Layout.fillWidth: true
                     implicitHeight: 44; radius: 22
-                    order: 0
                     RowLayout {
                         anchors { fill: parent; leftMargin: 18; rightMargin: 18 }
                         spacing: 12
@@ -317,7 +299,6 @@ Window {
                     Layout.fillWidth: true
                     spacing: 10
                     Bubble {
-                        order: 1
                         implicitWidth: transport.implicitWidth + 12; implicitHeight: 60; radius: 20
                         Row {
                             id: transport
@@ -331,7 +312,6 @@ Window {
                     }
                     // volume: speaker (click = mute), slider, percentage
                     Bubble {
-                        order: 2
                         implicitWidth: volRow.implicitWidth + 28; implicitHeight: 60; radius: 30
                             Row {
                                 id: volRow
@@ -368,12 +348,14 @@ Window {
                     }
                     Item { Layout.fillWidth: true }
                     Bubble {
-                        order: 3
                         implicitWidth: tools.implicitWidth + 12; implicitHeight: 60; radius: 20
                         Row {
                             id: tools
                             anchors.centerIn: parent
                             spacing: 6
+                            RevealButton { tip: "3D / VR: what this video is and how to view it"; id: vrBtn; visible: win.st.canVr === true
+                                iconKind: "vr"; label: win.st.vr === true ? "VR \u00B7 " + root.vrFormatLabel(win.st.vrFormat) : "VR"
+                                active: root.popup === "vrfmt"; onClicked: root.togglePopup("vrfmt", vrBtn) }
                             RevealButton { tip: "AirPlay or Chromecast"; id: castBtn; label: "Cast"; iconKind: "airplay"; active: root.popup === "cast"
                                 onClicked: { root.castList = Backend.devices(); if (root.castList.length === 0) Backend.findDevices(); root.togglePopup("cast", castBtn) } }
                             RevealButton { tip: (win.st.screens || 1) > 1 ? "Shortcut  B" : "Only one screen is connected"; iconKind: "blackout"; label: "Black Out"
@@ -680,36 +662,6 @@ Window {
                     }
                     Text { visible: win.st.core !== "mpv"; Layout.fillWidth: true; wrapMode: Text.Wrap; color: Theme.muted; font.pixelSize: 12
                         text: "Upscaling needs the MPV engine (Settings \u203A Playback)." }
-                    // 3D / VR: what format the video is (picked here when its name does not say), then how to view it
-                    RowLayout {
-                        visible: win.st.canVr === true
-                        Layout.fillWidth: true; Layout.topMargin: 8
-                        Head { text: "3D / VR"; Layout.fillWidth: true }
-                        Text { visible: win.st.vrLook === true; text: "R faces forward"; color: Theme.faint; font.pixelSize: 11 }
-                    }
-                    Rectangle {
-                        id: vrFmtBtn
-                        visible: win.st.canVr === true
-                        Layout.fillWidth: true; implicitHeight: 38; radius: 10
-                        color: Theme.fillHover; border.color: root.popup === "vrfmt" ? Theme.blue : Theme.line
-                        Text { anchors { left: parent.left; leftMargin: 12; verticalCenter: parent.verticalCenter }
-                            text: root.vrFormatLabel(win.st.vrFormat); color: Theme.text; font.pixelSize: 13; font.weight: Font.Medium }
-                        Text { anchors { right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter } text: "\u2304"; color: Theme.dim; font.pixelSize: 14 }
-                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.togglePopup("vrfmt", vrFmtBtn) }
-                    }
-                    Flow {
-                        visible: win.st.vr === true && (win.st.vrViews || []).length > 1
-                        Layout.fillWidth: true
-                        spacing: 6
-                        Repeater {
-                            model: win.st.vrViews || []
-                            Pill { label: ({ look: "Look around", left: "One eye, flat", sbs: "Both eyes (3D display)" })[modelData] || modelData
-                                selected: win.st.vrView === modelData; accent: Theme.blue
-                                onClicked: if (win.st.vrView !== modelData) Player.cycleVrView() }
-                        }
-                    }
-                    Text { visible: win.st.vrLook === true; Layout.fillWidth: true; wrapMode: Text.Wrap; color: Theme.faint; font.pixelSize: 11
-                        text: "Drag the picture to look around, Ctrl + wheel to zoom, Shift + arrows to turn. A headset needs a VR player for now." }
                     // HDR: fit into this screen (tone mapping), or send HDR untouched to an HDR screen
                     RowLayout {
                         Layout.fillWidth: true
@@ -760,17 +712,16 @@ Window {
         }
 
         // ---------------------------------------------------------------- 3D / VR format picker
-        // Grows out of the VR chip in the top bar (or the 3D / VR row of the Audio & Video panel). Remembered per file.
+        // Grows out of the VR button in the player bar. The format is remembered per file.
         Rectangle {
             id: vrMenu
-            property real shown: root.popup === "vrfmt" ? 1 : 0
+            property real shown: root.popup === "vrfmt" && bar.visible ? 1 : 0
             Behavior on shown { NumberAnimation { duration: (vrMenu.shown < 0.5 ? 260 : 180) * Theme.motion; easing.type: Easing.OutCubic } }
             visible: shown > 0.01
-            width: 300
-            height: Math.min(vrCol.implicitHeight + 20, parent.height - 120)
-            readonly property bool fromTop: root.originY < parent.height / 2
+            width: 320
+            height: Math.min(vrCol.implicitHeight + 20, bar.y - 40)
             x: Math.max(16, Math.min(root.anchorRight - width, parent.width - width - 16))
-            y: fromTop ? root.originY + 24 : Math.max(16, root.originY - height - 24)
+            y: bar.y - height - 12
             z: 5
             radius: 14
             color: Theme.panel
@@ -778,18 +729,44 @@ Window {
             opacity: Math.min(1, shown * 1.6)
             transform: Scale { origin.x: root.originX - vrMenu.x; origin.y: root.originY - vrMenu.y; xScale: 0.08 + 0.92 * vrMenu.shown; yScale: xScale }
             MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons; onWheel: (w) => w.accepted = true }
-            ColumnLayout {
-                id: vrCol
-                x: 10; y: 10; width: parent.width - 20
-                spacing: 2
-                Head { text: "WHAT THIS VIDEO IS"; Layout.topMargin: 0; leftPadding: 10 }
-                Repeater {
-                    model: win.st.vrFormats || []
-                    Row2 { label: modelData.label; on: win.st.vrFormat === modelData.code
-                        onPicked: { if (win.st.vrFormat !== modelData.code) Player.setVrFormat(modelData.code); root.popup = "" } }
+            Flickable {                    // a short window: the list scrolls
+                anchors.fill: parent
+                contentHeight: vrCol.implicitHeight + 20
+                clip: true
+                boundsBehavior: Flickable.StopAtBounds
+                ColumnLayout {
+                    id: vrCol
+                    x: 10; y: 10; width: parent.width - 20
+                    spacing: 2
+                    Head { text: "WHAT THIS VIDEO IS"; Layout.topMargin: 0; leftPadding: 10 }
+                    Repeater {
+                        model: win.st.vrFormats || []
+                        Row2 { label: modelData.label; on: win.st.vrFormat === modelData.code
+                            onPicked: { if (win.st.vrFormat !== modelData.code) Player.setVrFormat(modelData.code); root.popup = "" } }
+                    }
+                    Text { Layout.fillWidth: true; Layout.leftMargin: 10; Layout.topMargin: 6; wrapMode: Text.Wrap; color: Theme.faint; font.pixelSize: 11
+                        text: "Remembered for this file. 180\u00B0, 360\u00B0 and fisheye open in the look-around view: drag to look." }
+                    RowLayout {
+                        visible: win.st.vr === true && (win.st.vrViews || []).length > 1
+                        Layout.fillWidth: true; Layout.topMargin: 10
+                        Head { text: "HOW TO VIEW IT"; Layout.topMargin: 0; leftPadding: 10; Layout.fillWidth: true }
+                        Text { visible: win.st.vrLook === true; text: "R faces forward"; color: Theme.faint; font.pixelSize: 11; rightPadding: 10 }
+                    }
+                    Flow {
+                        visible: win.st.vr === true && (win.st.vrViews || []).length > 1
+                        Layout.fillWidth: true; Layout.leftMargin: 10; Layout.rightMargin: 10
+                        spacing: 6
+                        Repeater {
+                            model: win.st.vrViews || []
+                            Pill { label: ({ look: "Look around", left: "One eye, flat", sbs: "Both eyes (3D display)" })[modelData] || modelData
+                                selected: win.st.vrView === modelData; accent: Theme.blue
+                                onClicked: if (win.st.vrView !== modelData) Player.cycleVrView() }
+                        }
+                    }
+                    Text { visible: win.st.vrLook === true; Layout.fillWidth: true; Layout.leftMargin: 10; Layout.topMargin: 6; wrapMode: Text.Wrap
+                        color: Theme.faint; font.pixelSize: 11
+                        text: "Drag the picture to look around, Ctrl + wheel to zoom, Shift + arrows to turn. A headset needs a VR player for now." }
                 }
-                Text { Layout.fillWidth: true; Layout.leftMargin: 10; Layout.topMargin: 6; wrapMode: Text.Wrap; color: Theme.faint; font.pixelSize: 11
-                    text: "Remembered for this file. 180\u00B0, 360\u00B0 and fisheye open in the look-around view: drag to look." }
             }
         }
 

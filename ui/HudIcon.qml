@@ -1,5 +1,5 @@
 // Line icons for the player bar, drawn on a canvas so they stay crisp at any size (no GPU needed).
-// kinds: airplay, pip, snapshot, back, forward, panel, blackout
+// kinds: airplay, pip, snapshot, back, forward, panel, blackout, fullscreen, windowed, vr
 import QtQuick
 
 Canvas {
@@ -76,6 +76,14 @@ Canvas {
                 if (!o) { x += sx * 5; y += sy * 5; sx = -sx; sy = -sy }
                 ctx.beginPath(); ctx.moveTo(x, y + sy * 5.5); ctx.lineTo(x, y); ctx.lineTo(x + sx * 5.5, y); ctx.stroke()
             }
+        } else if (kind === "vr") {                     // a headset seen from the front: visor, two lenses, a notch for the nose
+            ctx.beginPath()
+            ctx.moveTo(4.5, 6); ctx.lineTo(17.5, 6); ctx.arcTo(20.5, 6, 20.5, 9, 3); ctx.lineTo(20.5, 13)
+            ctx.arcTo(20.5, 16, 17.5, 16, 3); ctx.lineTo(14.5, 16); ctx.lineTo(12.6, 13.4); ctx.arcTo(11, 11.6, 9.4, 13.4, 2.2)
+            ctx.lineTo(7.5, 16); ctx.lineTo(4.5, 16); ctx.arcTo(1.5, 16, 1.5, 13, 3); ctx.lineTo(1.5, 9); ctx.arcTo(1.5, 6, 4.5, 6, 3)
+            ctx.closePath(); ctx.stroke()
+            ctx.beginPath(); ctx.arc(6.6, 10.8, 1.9, 0, Math.PI * 2); ctx.fill()
+            ctx.beginPath(); ctx.arc(15.4, 10.8, 1.9, 0, Math.PI * 2); ctx.fill()
         } else if (kind === "panel") {                  // three sliders
             for (const [y, k] of [[5, 14], [11, 7], [17, 12]]) {
                 ctx.beginPath(); ctx.moveTo(3, y); ctx.lineTo(19, y); ctx.stroke()
