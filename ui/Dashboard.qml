@@ -8,7 +8,7 @@ Item {
     id: dash
     property int currentTab: -1
     property string currentTabName: "All"
-    readonly property bool overlayOpen: detail.visible || picker.visible || settings.visible || insightsSheet.visible || folderSheet.visible || folderConfig.isOpen || tagManager.isOpen
+    readonly property bool overlayOpen: filterSheet.isOpen || detail.visible || picker.visible || settings.visible || insightsSheet.visible || folderSheet.visible || folderConfig.isOpen || tagManager.isOpen
     // content column: the page uses the whole window at any size (more columns as it widens), with margins that grow a little
     readonly property real gutter: width < 1100 ? 24 : width < 1900 ? 32 : 48
 
@@ -422,6 +422,7 @@ Item {
                     onEdited: (spec) => dash.editSearch(spec)
                     onBack: dash.exitSearch()
                     onLayoutPicked: (v) => dash.setSearchLayout(v)
+                    onPickFilters: (kind) => { filterSheet.facets = dash.searchFacets; filterSheet.begin(dash.searchSpec, kind) }
                 }
 
                 // ---- recommended carousel: random titles from the selected tab, a new one every 7 s
@@ -1428,6 +1429,16 @@ Item {
         onOpenTitle: (key) => detail.open(key, null, false)
         onClosed: if (detail.visible) detail.refresh() }      // a new photo shows in Cast at once
     PickerView { id: picker; anchors.fill: parent }
+    FilterSheet {
+        id: filterSheet
+        anchors.fill: parent
+        onApplied: (picks) => {
+            var s = JSON.parse(JSON.stringify(dash.searchSpec || {}))
+            s.not = s.not || {}
+            ;["tabs", "genres", "actors", "tags", "studios"].forEach(function(k) { s[k] = picks[k]; s.not[k] = picks.not[k] })
+            dash.editSearch(s)
+        }
+    }
     Spotlight {
         id: spotlight
         anchors.fill: parent

@@ -14,6 +14,7 @@ Item {
     signal edited(var spec)
     signal back()
     signal layoutPicked(string layout)
+    signal pickFilters(string kind)          // a filter box: the Filters window, at that kind
     implicitHeight: col.implicitHeight + 10
     // fields you typed in no longer follow spec on their own: put them right when it changes (Clear all, a chip)
     onSpecChanged: {
@@ -37,7 +38,7 @@ Item {
         var f = list(facets.tabs).filter(function(t) { return String(t.value) === String(value) })
         return f.length ? f[0].label : value
     }
-    function openPicker(i) { var b = boxRep.itemAt(i); if (b) b.openPicker() }   // a filter's picker, by its place
+    function openPicker(i) { pickFilters(kinds[i].kind) }      // a filter box's window, by its place
     function change(fn) {                    // a copy of spec, changed by fn, sent on
         var s = JSON.parse(JSON.stringify(spec || {}))
         s.not = s.not || {}
@@ -165,12 +166,11 @@ Item {
                 Rectangle {
                     id: box
                     required property var modelData
-                    function openPicker() { picker.begin() }
                     Layout.fillWidth: true
                     implicitHeight: 58; radius: 12
                     readonly property string sum: root.summary(modelData.kind)
                     color: boxHover.hovered ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(1, 1, 1, 0.04)
-                    border.color: picker.opened ? Theme.blue : sum !== "" ? "#66FFFFFF" : "#2EFFFFFF"
+                    border.color: sum !== "" ? "#66FFFFFF" : "#2EFFFFFF"
                     Behavior on color { ColorAnimation { duration: 120 * Theme.motion } }
                     scale: boxTap.pressed ? 0.98 : 1
                     Behavior on scale { NumberAnimation { duration: 120 * Theme.motion; easing.type: Easing.OutCubic } }
@@ -183,16 +183,7 @@ Item {
                             text: box.sum || box.modelData.any; color: box.sum ? Theme.text : Theme.muted }
                     }
                     HoverHandler { id: boxHover; cursorShape: Qt.PointingHandCursor }
-                    TapHandler { id: boxTap; onTapped: picker.begin() }
-                    FacetPicker {
-                        id: picker
-                        kind: box.modelData.kind
-                        title: box.modelData.title
-                        options: root.list(root.facets[box.modelData.kind])
-                        chosen: root.picked(box.modelData.kind).map(String)
-                        excluded: root.leftOut(box.modelData.kind).map(String)
-                        onToggled: (value, out) => root.toggle(box.modelData.kind, value, out)
-                    }
+                    TapHandler { id: boxTap; onTapped: root.pickFilters(box.modelData.kind) }
                 }
             }
         }
@@ -239,8 +230,9 @@ Item {
                     required property var modelData
                     height: 28; radius: 14
                     width: chipText.implicitWidth + 34
-                    color: modelData.out ? Qt.rgba(1, 0.27, 0.23, 0.16) : Qt.rgba(0.04, 0.52, 1, 0.18)
-                    border.color: modelData.out ? "#80FF453A" : "#800A84FF"
+                    color: modelData.out ? Qt.rgba(1, 0.27, 0.23, 0.16) : "transparent"
+                    border.color: modelData.out ? "#80FF453A" : Theme.blue           // included: the theme's highlight
+                    Rectangle { anchors.fill: parent; radius: parent.radius; color: Theme.blue; opacity: 0.18; visible: !parent.modelData.out }
                     Text { id: chipText; x: 12; anchors.verticalCenter: parent.verticalCenter; font.pixelSize: 12; color: Theme.text
                         font.strikeout: parent.modelData.out
                         text: ({ tabs: "Tab", genres: "Genre", actors: "Actor", tags: "Tag", studios: "Studio" })[parent.modelData.kind] + ": " + root.labelOf(parent.modelData.kind, parent.modelData.value) }

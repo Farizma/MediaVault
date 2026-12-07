@@ -123,6 +123,40 @@ class SearchTests(unittest.TestCase):
         self.assertEqual([c["title"] for c in search.run({}, closed={self.clips})][-1], "Quiet Nights")
 
 
+class FilterSheetTests(unittest.TestCase):
+    def test_bubbles_cycle_and_apply(self):
+        from PySide6.QtCore import QUrl
+        from PySide6.QtGui import QGuiApplication
+        from PySide6.QtQuick import QQuickView
+        import ui
+        QGuiApplication.instance() or QGuiApplication([])
+        f = ROOT / "ui" / "_v169_test.qml"
+        f.write_text("""import QtQuick
+Item { width: 1200; height: 900
+  property var got: null
+  FilterSheet { id: fs; objectName: "fs"; anchors.fill: parent; onApplied: (p) => parent.got = p } }""", encoding="utf-8")
+        self.addCleanup(f.unlink, missing_ok=True)
+
+        class B:                                       # what the sheet asks Backend for
+            pass
+        v = QQuickView()
+        v.engine().rootContext().setContextProperty("Theme", ui.THEME)
+        v.setSource(QUrl.fromLocalFile(str(f)))
+        self.assertEqual(v.errors(), [])
+        fs = v.rootObject().findChild(type(v.rootObject()), "fs") or [c for c in v.rootObject().childItems() if c.objectName() == "fs"][0]
+        from PySide6.QtCore import QMetaObject, Q_ARG
+        fs.setProperty("facets", {"genres": [{"value": "Drama", "label": "Drama", "count": 3}]})
+        QMetaObject.invokeMethod(fs, "begin", Q_ARG("QVariant", {"genres": ["Mystery"]}), Q_ARG("QVariant", "genres"))
+        state = lambda: fs.property("draft").toVariant() if hasattr(fs.property("draft"), "toVariant") else fs.property("draft")   # noqa: E731
+        QMetaObject.invokeMethod(fs, "cycle", Q_ARG("QVariant", "genres"), Q_ARG("QVariant", "Drama"))
+        self.assertEqual(sorted(state()["genres"]), ["Drama", "Mystery"])                  # one click: picked
+        QMetaObject.invokeMethod(fs, "cycle", Q_ARG("QVariant", "genres"), Q_ARG("QVariant", "Drama"))
+        self.assertEqual((state()["genres"], state()["not"]["genres"]), (["Mystery"], ["Drama"]))   # two: left out
+        QMetaObject.invokeMethod(fs, "cycle", Q_ARG("QVariant", "genres"), Q_ARG("QVariant", "Drama"))
+        self.assertEqual((state()["genres"], state()["not"]["genres"]), (["Mystery"], []))         # three: cleared
+        self.assertIsNone(v.rootObject().property("got"))                                    # nothing until Apply
+
+
 class WindowSizeTests(unittest.TestCase):
     def test_sizes(self):
         from player.player_engine import window_size
