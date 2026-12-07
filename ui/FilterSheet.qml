@@ -105,22 +105,87 @@ Sheet {
                                     id: bub
                                     required property var modelData
                                     readonly property int st: root.stateOf(sec.kind, modelData.value)
+                                    // a change of state: the new colour traces the outline clockwise from the top,
+                                    // then fills the bubble clockwise; the old look stays underneath until then
+                                    // set once, not bound: a binding would follow st at once and skip the animation
+                                    property int shownSt: 0                  // what the bubble itself shows
+                                    property int textSt: 0                   // the text switches halfway through the fill
+                                    property int toSt: 0
+                                    Component.onCompleted: { shownSt = st; textSt = st; toSt = st }
+                                    property real trace: 1
+                                    property real sweep: 1
+                                    onStChanged: {
+                                        toSt = st
+                                        if (Theme.motion === 0) { shownSt = st; textSt = st; return }
+                                        change.restart()
+                                    }
+                                    SequentialAnimation {
+                                        id: change
+                                        ScriptAction { script: { bub.trace = 0; bub.sweep = 0 } }
+                                        NumberAnimation { target: bub; property: "trace"; to: 1; duration: 240 * Theme.motion; easing.type: Easing.InOutQuad }
+                                        NumberAnimation { target: bub; property: "sweep"; to: 1; duration: 260 * Theme.motion; easing.type: Easing.InOutCubic }
+                                        ScriptAction { script: { bub.shownSt = bub.toSt; bub.textSt = bub.toSt; ring.requestPaint() } }
+                                    }
+                                    onTraceChanged: ring.requestPaint()
+                                    onSweepChanged: { if (sweep >= 0.5) textSt = toSt; ring.requestPaint() }
+                                    // included: the theme's highlight colour; left out: always red, struck through
+                                    function fillOf(s) { return s === 1 ? Theme.blue : s === -1 ? Qt.rgba(1, 0.27, 0.23, 0.18) : bubHover.hovered ? Qt.rgba(1, 1, 1, 0.12) : Qt.rgba(1, 1, 1, 0.06) }
+                                    function lineOf(s) { return s === 1 ? Theme.blue : s === -1 ? Theme.red : "#38FFFFFF" }
                                     height: 38; radius: 19
                                     width: bubText.implicitWidth + 32
-                                    // included: the theme's highlight colour; left out: always red, struck through
-                                    color: st === 1 ? Theme.blue : st === -1 ? Qt.rgba(1, 0.27, 0.23, 0.18)
-                                         : bubHover.hovered ? Qt.rgba(1, 1, 1, 0.12) : Qt.rgba(1, 1, 1, 0.06)
-                                    border.color: st === 1 ? Theme.blue : st === -1 ? Theme.red : "#38FFFFFF"
-                                    Behavior on color { ColorAnimation { duration: 160 * Theme.motion } }
+                                    color: fillOf(shownSt)
+                                    border.color: lineOf(shownSt)
+                                    Behavior on color { enabled: !change.running; ColorAnimation { duration: 120 * Theme.motion } }
                                     scale: bubTap.pressed ? 0.94 : 1
                                     Behavior on scale { NumberAnimation { duration: 140 * Theme.motion; easing.type: Easing.OutBack } }
+                                    Canvas {
+                                        id: ring
+                                        anchors.fill: parent
+                                        visible: change.running
+                                        antialiasing: true
+                                        // the pill's outline as one path from the top centre, clockwise, cut at `upTo` (0..1)
+                                        function pill(ctx, w, h, r, upTo) {
+                                            var straight = w - 2 * r, arc = Math.PI * r
+                                            var total = 2 * straight + 2 * arc, left = total * upTo
+                                            function seg(len) { var d = Math.min(len, left); left -= d; return d }
+                                            ctx.moveTo(w / 2, 0)
+                                            var d = seg(straight / 2); ctx.lineTo(w / 2 + d, 0)
+                                            d = seg(arc); if (d > 0) ctx.arc(w - r, r, r, -Math.PI / 2, -Math.PI / 2 + d / r, false)
+                                            d = seg(straight); if (d > 0) ctx.lineTo(w - r - d, h)
+                                            d = seg(arc); if (d > 0) ctx.arc(r, r, r, Math.PI / 2, Math.PI / 2 + d / r, false)
+                                            d = seg(straight / 2); if (d > 0) ctx.lineTo(r + d, 0)
+                                        }
+                                        onPaint: {
+                                            var ctx = getContext("2d"), w = width, h = height, r = h / 2, lw = 1.5
+                                            ctx.reset()
+                                            if (bub.sweep > 0) {                // the fill: a clock hand from the top, clipped to the pill
+                                                ctx.save()
+                                                ctx.beginPath(); pill(ctx, w, h, r, 1); ctx.closePath(); ctx.clip()
+                                                ctx.beginPath()
+                                                ctx.moveTo(w / 2, h / 2)
+                                                ctx.arc(w / 2, h / 2, w, -Math.PI / 2, -Math.PI / 2 + 2 * Math.PI * bub.sweep, false)
+                                                ctx.closePath()
+                                                ctx.fillStyle = Theme.graphite; ctx.fill()           // see-through looks need the sheet behind
+                                                ctx.fillStyle = bub.fillOf(bub.toSt); ctx.fill()
+                                                ctx.restore()
+                                            }
+                                            ctx.beginPath()                      // the outline, traced so far
+                                            ctx.save(); ctx.translate(lw / 2, lw / 2)
+                                            pill(ctx, w - lw, h - lw, (h - lw) / 2, bub.trace)
+                                            ctx.restore()
+                                            ctx.lineWidth = lw * 1.6
+                                            ctx.lineCap = "round"
+                                            ctx.strokeStyle = bub.toSt === 0 ? "#B3FFFFFF" : bub.lineOf(bub.toSt)
+                                            ctx.stroke()
+                                        }
+                                    }
                                     Text {
                                         id: bubText
                                         anchors.centerIn: parent
-                                        text: (bub.st === -1 ? "− " : "") + bub.modelData.label
-                                        color: bub.st === 1 ? Theme.onBlue : bub.st === -1 ? "#FF8A80" : "#E6FFFFFF"
-                                        font.pixelSize: 14; font.weight: bub.st !== 0 ? Font.DemiBold : Font.Medium
-                                        font.strikeout: bub.st === -1
+                                        text: bub.modelData.label
+                                        color: bub.textSt === 1 ? Theme.onBlue : bub.textSt === -1 ? "#FF8A80" : "#E6FFFFFF"
+                                        font.pixelSize: 14; font.weight: bub.textSt !== 0 ? Font.DemiBold : Font.Medium
+                                        font.strikeout: bub.textSt === -1
                                     }
                                     HoverHandler { id: bubHover; cursorShape: Qt.PointingHandCursor }
                                     TapHandler { id: bubTap; onTapped: root.cycle(sec.kind, bub.modelData.value) }
@@ -155,7 +220,7 @@ Sheet {
                             anchors.verticalCenter: parent.verticalCenter
                             color: parent.modelData.st === 1 ? Theme.blue : Qt.rgba(1, 0.27, 0.23, 0.18)
                             border.color: parent.modelData.st === 1 ? Theme.blue : Theme.red
-                            Text { id: keyText; anchors.centerIn: parent; text: (parent.parent.modelData.st === -1 ? "\u2212 " : "") + parent.parent.modelData.label
+                            Text { id: keyText; anchors.centerIn: parent; text: parent.parent.modelData.label
                                 font.pixelSize: 11; font.weight: Font.DemiBold; font.strikeout: parent.parent.modelData.st === -1
                                 color: parent.parent.modelData.st === 1 ? Theme.onBlue : "#FF8A80" }
                         }

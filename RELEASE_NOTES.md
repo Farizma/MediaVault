@@ -9,7 +9,8 @@ or download `MediaVault_v1.5.12_setup.exe` below.
   matches. Up and Down move, Enter opens, Esc closes.
 - **The Search page.** *Advanced* (next to the Spotlight box, or *Show all results*) opens its own page: no banner,
   your search and filters at the top, all editable. Filter by tabs, genres, actors, tags and studios: a filter
-  box opens *Genres & Filters*, every value in your library as a bubble, a section each; a click lights a bubble up
+  box opens *Genres & Filters*, every value in your library as a bubble, a section each (a click traces the new colour
+  round the bubble's outline, then fills it in clockwise); a click lights a bubble up
   (only titles with it, in your theme's colour), a second leaves it out (red, struck through), a third clears it;
   typing narrows them; *Apply Filters*. Also
   quality, years and unwatched. Sort by best match, title, recently or first added, newest or oldest release,
