@@ -424,24 +424,6 @@ Item {
                                       ["back", "Back", root.cur.customBack], ["disc", "Disc", root.cur.customDisc]]
                 property bool canReset: root.cur.customFront === true || root.cur.customBack === true || root.cur.customSpine === true || root.cur.customDisc === true
 
-                // a bubble that springs to its place (overshoots a little, settles), its turn delayed by `order`
-                component Springy: GlassButton {
-                    id: sb
-                    property bool up: false            // where it is headed: true = in place, false = dropped below
-                    property bool want: false
-                    property int inOrder: 0            // its turn coming up / going down (x 40 ms)
-                    property int outOrder: 0
-                    small: true
-                    enabled: up
-                    opacity: up ? 1 : 0
-                    transform: Translate { id: drop; y: sb.up ? 0 : 46
-                        Behavior on y { enabled: Theme.motion > 0; SpringAnimation { spring: 5; damping: 0.24; epsilon: 0.2 } } }
-                    Behavior on opacity { NumberAnimation { duration: 160 * Theme.motion } }
-                    Timer { id: turn; onTriggered: sb.up = sb.want }
-                    onWantChanged: { turn.interval = (want ? inOrder : outOrder) * 40 * Theme.motion; turn.restart() }
-                    Component.onCompleted: up = want
-                }
-
                 Column {
                     id: artRow
                     anchors.horizontalCenter: parent.horizontalCenter
@@ -452,6 +434,7 @@ Item {
                     Repeater {
                         model: artTools.assets
                         Springy {
+                            small: true
                             want: root.artEditing; inOrder: index + 1; outOrder: artTools.assets.length + 1 - index
                             label: modelData[1] + (modelData[2] ? " \u2713" : "")
                             onClicked: Backend.pickBoxArt(root.cur.key || root.itemKey, modelData[0])
@@ -463,12 +446,14 @@ Item {
                     anchors.horizontalCenter: parent.horizontalCenter
                     spacing: 6
                     Springy {
+                        small: true
                         visible: artTools.canReset
                         want: root.artEditing; inOrder: artTools.assets.length + 1; outOrder: 1
                         label: "Reset"
                         onClicked: ["front", "spine", "back", "disc"].forEach(function(f) { Backend.resetBoxArt(root.cur.key || root.itemKey, f) })
                     }
                     Springy {
+                        small: true
                         primary: true
                         want: root.artEditing; inOrder: artTools.assets.length + 2; outOrder: 0
                         label: "Done"
@@ -477,6 +462,7 @@ Item {
                   }
                 }
                 Springy {
+                    small: true
                     anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom }
                     want: !root.artEditing; inOrder: artTools.assets.length + 3; outOrder: 0
                     glyph: "\u270E"; label: "Edit"

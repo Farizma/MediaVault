@@ -189,8 +189,8 @@ Window {
                 Row {
                     anchors.horizontalCenter: parent.horizontalCenter
                     spacing: 10
-                    GlassButton { label: "Play again"; glyph: "\u21BB"; onClicked: Player.replay() }
-                    GlassButton { label: "Close"; tip: win.st.playerOnly ? "Close (Esc)" : "Back to the library (Esc)"; onClicked: Player.stop() }
+                    Springy { want: win.st.ended === true; inOrder: 8; label: "Play again"; glyph: "\u21BB"; onClicked: Player.replay() }
+                    Springy { want: win.st.ended === true; inOrder: 10; label: "Close"; tip: win.st.playerOnly ? "Close (Esc)" : "Back to the library (Esc)"; onClicked: Player.stop() }
                 }
             }
         }

@@ -38,7 +38,9 @@ Item {
     readonly property bool isOpen: shown > 0.001
     visible: isOpen
     z: 36
-    Behavior on shown { NumberAnimation { duration: (root.shown < 0.5 ? 380 : 220) * Theme.motion; easing.type: root.shown < 0.5 ? Easing.OutQuint : Easing.InCubic } }
+    // opens with a slight spring (grows a touch past full size, settles), closes straight
+    Behavior on shown { NumberAnimation { duration: (root.shown < 0.5 ? 420 : 220) * Theme.motion
+        easing.type: root.shown < 0.5 ? Easing.OutBack : Easing.InCubic; easing.overshoot: 0.6 } }
 
     Rectangle { anchors.fill: parent; color: Theme.scrim; opacity: root.shown
         MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons; onClicked: (m) => { if (m.button === Qt.LeftButton) root.close() }; onWheel: (w) => w.accepted = true } }

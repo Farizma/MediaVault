@@ -1676,7 +1676,11 @@ Item {
         visible: opacity > 0.01
         opacity: dash.selCount > 0 && !dash.overlayOpen ? 1 : 0
         Behavior on opacity { NumberAnimation { duration: 180 * Theme.motion; easing.type: Easing.OutCubic } }
-        anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 24 + 14 * (1 - opacity) }
+        anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 24 }
+        // rises with a little spring; its buttons follow one after another (Springy)
+        readonly property bool want: dash.selCount > 0 && !dash.overlayOpen
+        transform: Translate { y: selBar.want ? 0 : 40
+            Behavior on y { enabled: Theme.motion > 0; SpringAnimation { spring: 4.5; damping: 0.3; epsilon: 0.2 } } }
         width: Math.min(selRow.implicitWidth + 28, parent.width - 32); height: 54; radius: 16
         color: Theme.graphite; border.color: "#40FFFFFF"
         Rectangle { z: -1; anchors.fill: parent; anchors.topMargin: 8; anchors.margins: -2; radius: 18; color: "#73000000" }
@@ -1686,18 +1690,18 @@ Item {
             anchors.centerIn: parent
             spacing: 8
             Text { anchors.verticalCenter: parent.verticalCenter; text: dash.selCount + " selected"; color: Theme.text; font.pixelSize: 13; font.weight: Font.Bold; rightPadding: 4 }
-            GlassButton { small: true; label: "Watched"; onClicked: Backend.setWatched(dash.selKeys(), true) }
-            GlassButton { small: true; label: "Unwatched"; onClicked: Backend.setWatched(dash.selKeys(), false) }
-            GlassButton { small: true; label: "\u2665"; tip: "Add to Favourites"; onClicked: Backend.setMark(dash.selKeys(), "favourite", true) }
-            GlassButton { small: true; label: "Watchlist"; onClicked: Backend.setMark(dash.selKeys(), "watchlist", true) }
+            Springy { want: selBar.want; inOrder: 1; drop: 18; small: true; label: "Watched"; onClicked: Backend.setWatched(dash.selKeys(), true) }
+            Springy { want: selBar.want; inOrder: 2; drop: 18; small: true; label: "Unwatched"; onClicked: Backend.setWatched(dash.selKeys(), false) }
+            Springy { want: selBar.want; inOrder: 3; drop: 18; small: true; label: "\u2665"; tip: "Add to Favourites"; onClicked: Backend.setMark(dash.selKeys(), "favourite", true) }
+            Springy { want: selBar.want; inOrder: 4; drop: 18; small: true; label: "Watchlist"; onClicked: Backend.setMark(dash.selKeys(), "watchlist", true) }
             TagField { id: selTag; width: 150; anchors.verticalCenter: parent.verticalCenter; placeholderText: "Add a tag"
                 onChosen: (name) => Backend.bulkTag(dash.selKeys(), name, true) }
             Field { id: selSet; width: 140; anchors.verticalCenter: parent.verticalCenter; placeholderText: "New box set name"
                 onAccepted: if (Backend.groupIntoSet(dash.selKeys(), text) !== "") { text = ""; dash.selClear() } }
-            GlassButton { small: true; label: "Fetch missing"; onClicked: Backend.fetchMissingFor(dash.selKeys()) }
-            GlassButton { id: selActor; small: true; label: "+ Actor"; tip: "Add an actor to every selected title"; onClicked: actorSheet.begin(dash.selKeys(), selActor) }
-            GlassButton { small: true; label: "Rename files\u2026"; onClicked: renameSheet.begin(dash.selKeys()) }
-            GlassButton { small: true; label: "\u2715"; tip: "Clear the selection (Esc)"; onClicked: dash.selClear() }
+            Springy { want: selBar.want; inOrder: 5; drop: 18; small: true; label: "Fetch missing"; onClicked: Backend.fetchMissingFor(dash.selKeys()) }
+            Springy { want: selBar.want; inOrder: 6; drop: 18; id: selActor; small: true; label: "+ Actor"; tip: "Add an actor to every selected title"; onClicked: actorSheet.begin(dash.selKeys(), selActor) }
+            Springy { want: selBar.want; inOrder: 7; drop: 18; small: true; label: "Rename files\u2026"; onClicked: renameSheet.begin(dash.selKeys()) }
+            Springy { want: selBar.want; inOrder: 8; drop: 18; small: true; label: "\u2715"; tip: "Clear the selection (Esc)"; onClicked: dash.selClear() }
         }
     }
     Image { id: themeShot; anchors.fill: parent; z: 90; opacity: 0; visible: opacity > 0; cache: false }
