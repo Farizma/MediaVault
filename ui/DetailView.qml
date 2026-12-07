@@ -97,6 +97,7 @@ Item {
     function open(key, rect, kind) {
         if (kind === true) kind = "card"
         itemKey = key
+        artEditing = false
         slide = 0
         renaming = false
         resetDisc()
@@ -184,6 +185,7 @@ Item {
     // ---- View disc: the box turns to you, the cover swings open and the disc lifts out of the tray to the middle
     // of the pane, where it can be turned over by hand (drag, or left / right); Back puts it away again
     property bool discMode: false
+    property bool artEditing: false          // the box art bubbles are up (the Edit bubble is down)
     property real discOut: 0                 // 0 in the tray .. 1 out, big, in the middle of the pane
     property real discYaw: 0                 // turned about its upright axis: 180 shows the shiny side
     property real discSpin: 0                // the label turning in its own plane, like in a player
@@ -408,29 +410,78 @@ Item {
                 anchors.horizontalCenter: parent.horizontalCenter
                 y: (box.restY - root.sheetVY + box.height) / root.zoom - height
                 text: root.discMode ? "Drag the disc to turn it over" : "Drag to spin \u00B7 scroll to zoom"; color: Theme.faint; font.family: Theme.mono; font.pixelSize: 10
-                opacity: root.f === 1 && !root.launching ? 1 : 0
+                opacity: root.f === 1 && !root.launching && !root.artEditing ? 1 : 0
                 Behavior on opacity { NumberAnimation { duration: 200 * Theme.motion } }
             }
 
-            // box art: your own covers for titles the scraper missed (or art you prefer)
-            Column {
+            // box art: your own covers for titles the scraper missed (or art you prefer). One small Edit bubble;
+            // clicked, it drops away and the asset bubbles spring up one after another (Done sends them back).
+            Item {
                 id: artTools
                 anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 18 }
-                spacing: 8
-                Text { anchors.horizontalCenter: parent.horizontalCenter; text: "ADD / CHANGE BOX ART ASSETS"; color: Theme.faint; font.family: Theme.mono; font.pixelSize: 10 }
-                Row {
+                width: artRow.width; height: artRow.height
+                property var assets: [["wrap", "Whole cover", false], ["front", "Front", root.cur.customFront], ["spine", "Spine", root.cur.customSpine],
+                                      ["back", "Back", root.cur.customBack], ["disc", "Disc", root.cur.customDisc]]
+                property bool canReset: root.cur.customFront === true || root.cur.customBack === true || root.cur.customSpine === true || root.cur.customDisc === true
+
+                // a bubble that springs to its place (overshoots a little, settles), its turn delayed by `order`
+                component Springy: GlassButton {
+                    id: sb
+                    property bool up: false            // where it is headed: true = in place, false = dropped below
+                    property bool want: false
+                    property int inOrder: 0            // its turn coming up / going down (x 40 ms)
+                    property int outOrder: 0
+                    small: true
+                    enabled: up
+                    opacity: up ? 1 : 0
+                    transform: Translate { id: drop; y: sb.up ? 0 : 46
+                        Behavior on y { enabled: Theme.motion > 0; SpringAnimation { spring: 5; damping: 0.24; epsilon: 0.2 } } }
+                    Behavior on opacity { NumberAnimation { duration: 160 * Theme.motion } }
+                    Timer { id: turn; onTriggered: sb.up = sb.want }
+                    onWantChanged: { turn.interval = (want ? inOrder : outOrder) * 40 * Theme.motion; turn.restart() }
+                    Component.onCompleted: up = want
+                }
+
+                Column {
+                    id: artRow
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    spacing: 8
+                  Row {
                     anchors.horizontalCenter: parent.horizontalCenter
                     spacing: 6
                     Repeater {
-                        model: [["wrap", "Whole cover", false], ["front", "Front", root.cur.customFront], ["spine", "Spine", root.cur.customSpine], ["back", "Back", root.cur.customBack], ["disc", "Disc", root.cur.customDisc]]
-                        GlassButton { small: true; label: modelData[1] + (modelData[2] ? " \u2713" : "\u2026"); onClicked: Backend.pickBoxArt(root.cur.key || root.itemKey, modelData[0])
-                            tip: modelData[0] === "wrap" ? "One scan of the whole sleeve (back, spine and front side by side): Media Vault finds the spine and wraps it round the box" : "" }
+                        model: artTools.assets
+                        Springy {
+                            want: root.artEditing; inOrder: index + 1; outOrder: artTools.assets.length + 1 - index
+                            label: modelData[1] + (modelData[2] ? " \u2713" : "")
+                            onClicked: Backend.pickBoxArt(root.cur.key || root.itemKey, modelData[0])
+                            tip: modelData[0] === "wrap" ? "One scan of the whole sleeve (back, spine and front side by side): Media Vault finds the spine and wraps it round the box" : ""
+                        }
                     }
-                    GlassButton {
-                        small: true; label: "Reset"
-                        visible: root.cur.customFront === true || root.cur.customBack === true || root.cur.customSpine === true || root.cur.customDisc === true
+                  }
+                  Row {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    spacing: 6
+                    Springy {
+                        visible: artTools.canReset
+                        want: root.artEditing; inOrder: artTools.assets.length + 1; outOrder: 1
+                        label: "Reset"
                         onClicked: ["front", "spine", "back", "disc"].forEach(function(f) { Backend.resetBoxArt(root.cur.key || root.itemKey, f) })
                     }
+                    Springy {
+                        primary: true
+                        want: root.artEditing; inOrder: artTools.assets.length + 2; outOrder: 0
+                        label: "Done"
+                        onClicked: root.artEditing = false
+                    }
+                  }
+                }
+                Springy {
+                    anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom }
+                    want: !root.artEditing; inOrder: artTools.assets.length + 3; outOrder: 0
+                    glyph: "\u270E"; label: "Edit"
+                    tip: "Add or change the box art: the whole cover, front, spine, back or disc"
+                    onClicked: root.artEditing = true
                 }
             }
         }
