@@ -210,6 +210,14 @@ class App:
                 except Exception:
                     logging.warning(".nfo upgrade: will try again at the next start", exc_info=True)
             threading.Thread(target=upgrade_nfos, daemon=True, name="nfo-upgrade").start()
+        # once after updating to 1.5.13: a series split per season folder becomes one card
+        if self.db.get_setting("series_regrouped") != "1":
+            try:
+                if self.db.regroup_series():
+                    changed = True
+                self.db.set_setting("series_regrouped", "1")
+            except Exception:
+                logging.warning("series regroup: will try again at the next start", exc_info=True)
         # once after updating to 1.5.7: names starting with a date ("25.07 Name") titled in full, not cut to "25"
         if self.db.get_setting("dated_titles_done") != "1":
             from watcher import retitle_dated

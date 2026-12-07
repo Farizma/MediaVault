@@ -537,11 +537,12 @@ def next_episode(uid: str) -> dict | None:
     cur = get_media(uid)
     if not cur or cur["media_type"] != "show":
         return None
-    folder = os.path.dirname(cur["file_path"])
+    roots = _roots()
+    folder = series_folder(cur, roots)
     rows = [r for r in _rows(conn().execute(
         "SELECT * FROM media_items WHERE media_type='show' AND parent_directory_id IS ?",
-        (cur["parent_directory_id"],))) if os.path.dirname(r["file_path"]) == folder]
-    rows.sort(key=lambda r: _natkey(os.path.basename(r["file_path"])))
+        (cur["parent_directory_id"],))) if series_folder(r, roots) == folder]
+    rows.sort(key=_episode_order)
     ids = [r["uuid"] for r in rows]
     i = ids.index(uid) + 1 if uid in ids else len(ids)
     return rows[i] if i < len(rows) else None
@@ -570,11 +571,41 @@ def next_up(episodes: list[dict]) -> dict:
     return next((e for e in episodes if not e["is_completed"]), episodes[0])
 
 
+# a season's own folder: "Season 2", "S02", "Loki (2021) Season 1 S01 (1080p)", "Show.S01E01.1080p", "Specials"
+_SEASON_DIR = re.compile(r"(?:^|[\s._\-\[(])(?:season|series)[\s._]*\d{1,2}(?!\d)"
+                         r"|(?:^|[\s._\-\[(])s\d{1,2}(?:e\d{1,3})?(?=$|[\s._\-\])])|^specials?$", re.I)
+_SE = re.compile(r"S(\d{1,2})E(\d{1,3})\s*$", re.I)
+
+
+def _roots() -> dict:
+    return {d["id"]: os.path.normcase(d["folder_path"]).rstrip("\\/") for d in list_directories()}
+
+
+def series_folder(item: dict, roots: dict | None = None) -> str:
+    """Where a series lives: the folder above its season folders (Loki/Season 2/x.mkv -> Loki), so every season
+    is one card. Never the tab's own folder: shows sitting loose in it stay apart."""
+    root = (roots if roots is not None else _roots()).get(item.get("parent_directory_id"))
+    folder = os.path.dirname(item["file_path"])
+    while _SEASON_DIR.search(os.path.basename(folder)):
+        up = os.path.dirname(folder)
+        if up == folder or (root and not os.path.normcase(up).startswith(root + os.sep)):
+            break
+        folder = up
+    return folder
+
+
+def _episode_order(r: dict):
+    """Season, then episode (S01E01 before S02E01, whatever the files are called), then the file name."""
+    m = _SE.search(r["title"] or "")
+    return (int(m[1]), int(m[2])) if m else (9999, 0), _natkey(os.path.basename(r["file_path"]))
+
+
 def episodes_in(folder: str) -> list[dict]:
     prefix = folder + os.sep
+    roots = _roots()
     rows = [r for r in _rows(conn().execute(_SELECT + "WHERE m.media_type='show' AND substr(m.file_path,1,?)=?",
-                                            (len(prefix), prefix))) if os.path.dirname(r["file_path"]) == folder]
-    return sorted(rows, key=lambda r: _natkey(os.path.basename(r["file_path"])))
+                                            (len(prefix), prefix))) if series_folder(r, roots) == folder]
+    return sorted(rows, key=_episode_order)
 
 
 def _natural(text: str) -> list:
@@ -616,15 +647,16 @@ def list_library(dir_id: int | None = None, sets: bool | None = None) -> list[di
         sets = sets_on(-1 if dir_id is None else dir_id)
     cards, shows, boxes = [], {}, {}
     orders = set_orders() if sets else {}
+    roots = _roots()
     for r in list_media(dir_id):
         if r["media_type"] == "show":
-            shows.setdefault(os.path.dirname(r["file_path"]), []).append(r)
+            shows.setdefault(series_folder(r, roots), []).append(r)
         elif sets and r.get("collection_id") and (r["media_type"] == "movie" or r["collection_id"] >= PART_SET_OFFSET):
             boxes.setdefault(r["collection_id"], []).append(r)
         else:
             cards.append({**r, "key": r["uuid"], "episodes": 0, "watched": 0, "films": 0})
     for folder, eps in shows.items():
-        eps.sort(key=lambda r: _natkey(os.path.basename(r["file_path"])))
+        eps.sort(key=_episode_order)
         cards.append({**next_up(eps), "key": "show:" + folder, "title": series_title(eps[0]["title"]),
                       "episodes": len(eps), "watched": sum(1 for e in eps if e["is_completed"]),
                       "is_completed": all(e["is_completed"] for e in eps), "films": 0})
@@ -983,7 +1015,7 @@ def get_cast(owner: str) -> list[dict]:
 
 def cast_owner(item: dict) -> str:
     """Where a title's cast is kept: per series (all episodes share it), else per file."""
-    return "show:" + os.path.dirname(item["file_path"]) if item["media_type"] == "show" else item["uuid"]
+    return "show:" + series_folder(item) if item["media_type"] == "show" else item["uuid"]
 
 
 def rename_collection(cid, name: str) -> None:
@@ -1241,6 +1273,24 @@ def mark_failed(hashes) -> None:
     with _tx() as c:
         c.executemany("INSERT OR IGNORE INTO failed_scrapes (file_hash, timestamp) VALUES (?,?)",
                       [(h, _now()) for h in hashes])
+
+
+def regroup_series() -> int:
+    """Once after 1.5.13: a series split per season folder becomes one. Its favourite / watchlist marks and cast
+    move to the series' folder; the old per-season episode guides are dropped (fetched again when opened)."""
+    roots, moved = _roots(), {}
+    for r in _rows(conn().execute("SELECT file_path, parent_directory_id, title FROM media_items WHERE media_type='show'")):
+        old, new = os.path.dirname(r["file_path"]), series_folder(r, roots)
+        if old != new:
+            moved["show:" + old] = "show:" + new
+    with _tx() as c:
+        for old, new in moved.items():
+            c.execute("UPDATE OR IGNORE marks SET key=? WHERE key=?", (new, old))
+            c.execute("DELETE FROM marks WHERE key=?", (old,))
+            c.execute("UPDATE OR IGNORE cast_members SET owner=? WHERE owner=?", (new, old))
+            c.execute("DELETE FROM cast_members WHERE owner=?", (old,))
+            c.execute("DELETE FROM episode_gaps WHERE folder=?", (old[5:],))
+    return len(moved)
 
 
 # ---------------------------------------------------------------- episodes the guide lists that you do not have

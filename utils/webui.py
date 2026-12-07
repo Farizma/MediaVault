@@ -288,7 +288,7 @@ class Pages:
 
     # -- a series or a box set: its episodes / films, ticked when watched, to pick from
     def series(self, item: dict) -> bytes:
-        eps = db.episodes_in(os.path.dirname(item["file_path"]))
+        eps = db.episodes_in(db.series_folder(item))
         name = db.series_title(eps[0]["title"]) if eps else item["title"]
         return self._list(name, eps, item, numbered=True)
 
@@ -370,7 +370,7 @@ class Pages:
     def next_of(item: dict) -> dict | None:
         """The episode after this one, or the next film of its box set."""
         if item["media_type"] == "show":
-            eps = db.episodes_in(os.path.dirname(item["file_path"]))
+            eps = db.episodes_in(db.series_folder(item))
         elif item.get("collection_id") is not None:
             eps = db.films_in_set(item["collection_id"])
         else:
