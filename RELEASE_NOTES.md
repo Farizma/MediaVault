@@ -19,6 +19,10 @@ or download `MediaVault_v1.5.13_setup.exe` below.
   further you move, the faster it goes. Let go to stop.
 - **Fixed: a tab showing search results after the Search page.** Back (or Esc) from a scrolled Search page could
   leave cards from the results in the tab's grid; they now always show the tab's own titles.
+- **Fixed: Read / Update / Rewrite .nfo missing on a film in a box set.** They were hidden along with the box
+  set's synopsis; they now sit under the film's episode synopsis.
+- **The volume is always remembered**: the last one you set, also after Media Vault restarts (it was kept only
+  until you closed it).
 - **The Search page glows**: where a tab's banner would be, a soft light slowly cycles through the rainbow.
 
 ### 1.5.12

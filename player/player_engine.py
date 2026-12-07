@@ -516,7 +516,7 @@ class PlayerEngine(QObject):
         self._full_geo = None
         self.hw = hw.detect()
         self.level, self.night = self.hw.level, False
-        self.volume = 100           # 0..100, kept from file to file for this run
+        self.volume = 100           # 0..100: the last one set, kept from file to file and from run to run
         self.core_pref = "auto"     # Settings: "auto" (what detect() recommends), "mpv" or "vlc"
         self.screen = None
         self.session: Session | None = None
@@ -527,6 +527,10 @@ class PlayerEngine(QObject):
         self._timer = QTimer(self)
         self._timer.setInterval(150)
         self._timer.timeout.connect(self._tick)
+        self._volume_save = QTimer(self)               # Settings: the last volume, once the slider stops moving
+        self._volume_save.setSingleShot(True)
+        self._volume_save.setInterval(500)
+        self._volume_save.timeout.connect(self._save_volume)
         self._shrink = QVariantAnimation(self)
         self._shrink.setDuration(350)
         self._shrink.setEasingCurve(QEasingCurve.OutCubic)
@@ -701,6 +705,7 @@ class PlayerEngine(QObject):
         if self.player_geo and self.on_setting:
             g = self.player_geo
             self.on_setting("player_geometry", f"{g.x()},{g.y()},{g.width()},{g.height()}")
+        self._save_volume()
         self._timer.stop()
         self._save(final=True)
         self._teardown()
@@ -981,12 +986,18 @@ class PlayerEngine(QObject):
             self.core.set_video(track_id)
             self._tracks_at = 0
 
+    def _save_volume(self):
+        self._volume_save.stop()
+        if self.on_setting:
+            self.on_setting("volume", str(self.volume))
+
     @Slot(int)
     def setVolume(self, volume: int):
         """0..100. The HUD shows the new value itself at once; this only applies it."""
         self.volume = max(0, min(100, int(volume)))
         if self.core:
             self._apply_volume()
+        self._volume_save.start()             # remembered: written once the slider settles
 
     @Slot()
     def toggleNight(self):

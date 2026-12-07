@@ -808,29 +808,6 @@ Item {
                         }
                     }
                     // a Japanese description into English; this file's .nfo (read it, open it, or make one)
-                    RowLayout {
-                        function ja(t) {
-                            t = t || ""
-                            var n = (t.match(/[\u3040-\u30ff\u3400-\u9fff]/g) || []).length, all = t.replace(/\s/g, "").length
-                            return all >= 4 && n / all > 0.3
-                        }
-                        // the title or the description in Japanese
-                        readonly property bool japanese: ja(root.info.synopsis) || ja(root.info.title)
-                        visible: !parent.episodeOnly && (japanese || root.info.nfo === "has")
-                        spacing: 8
-                        GlassButton { small: true; visible: parent.japanese; label: "Translate to English"
-                            tip: "The title and description, whichever is in Japanese (the Japanese title is kept as the original). DeepL with a key in Settings \u203A Integrations & APIs, else Google Translate"
-                            onClicked: Backend.translateSynopsis(root.infoKey) }
-                        GlassButton { small: true; visible: root.info.nfo === "has"; label: "Read .nfo"
-                            tip: "Use the title, description, date, genres, studios, cast and box set from the .nfo beside the video"
-                            onClicked: Backend.readNfo(root.infoKey) }
-                        GlassButton { small: true; visible: root.info.nfo === "has"; label: "Update .nfo"
-                            tip: "Write the details shown here into the .nfo (what you changed in Media Vault)"
-                            onClicked: Backend.updateNfo(root.infoKey) }
-                        GlassButton { small: true; visible: root.info.nfo === "has"; label: "Rewrite .nfo"
-                            tip: "Make the .nfo again with only what Media Vault reads, combining these details with every .nfo beside the video. The old file goes to Media Vault's backups"
-                            onClicked: Backend.rewriteNfo(root.infoKey) }
-                    }
                     // a film in a box set (an OVA's "#2"): its own episode name and what happens in it
                     Caption { visible: root.info.inSet === true; text: "EPISODE"; Layout.topMargin: parent.episodeOnly ? 0 : 6 }
                     Field {
@@ -849,6 +826,30 @@ Item {
                         text: root.info.episodeSynopsis || ""
                         // saved only once you change it: until then it follows the box set's synopsis
                         onEditingChanged: if (!editing && text !== (root.info.episodeSynopsis || "")) { Backend.setEpisodeSynopsis(root.infoKey, text); root.info.episodeSynopsis = text }
+                    }
+                    // translate and the .nfo buttons: under the synopsis, or a box-set film's episode synopsis
+                    RowLayout {
+                        function ja(t) {
+                            t = t || ""
+                            var n = (t.match(/[\u3040-\u30ff\u3400-\u9fff]/g) || []).length, all = t.replace(/\s/g, "").length
+                            return all >= 4 && n / all > 0.3
+                        }
+                        // the title or the description in Japanese
+                        readonly property bool japanese: ja(root.info.synopsis) || ja(root.info.title)
+                        visible: japanese || root.info.nfo === "has"          // a film in a box set has its own .nfo too
+                        spacing: 8
+                        GlassButton { small: true; visible: parent.japanese; label: "Translate to English"
+                            tip: "The title and description, whichever is in Japanese (the Japanese title is kept as the original). DeepL with a key in Settings \u203A Integrations & APIs, else Google Translate"
+                            onClicked: Backend.translateSynopsis(root.infoKey) }
+                        GlassButton { small: true; visible: root.info.nfo === "has"; label: "Read .nfo"
+                            tip: "Use the title, description, date, genres, studios, cast and box set from the .nfo beside the video"
+                            onClicked: Backend.readNfo(root.infoKey) }
+                        GlassButton { small: true; visible: root.info.nfo === "has"; label: "Update .nfo"
+                            tip: "Write the details shown here into the .nfo (what you changed in Media Vault)"
+                            onClicked: Backend.updateNfo(root.infoKey) }
+                        GlassButton { small: true; visible: root.info.nfo === "has"; label: "Rewrite .nfo"
+                            tip: "Make the .nfo again with only what Media Vault reads, combining these details with every .nfo beside the video. The old file goes to Media Vault's backups"
+                            onClicked: Backend.rewriteNfo(root.infoKey) }
                     }
                 }
             }

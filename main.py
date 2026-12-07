@@ -104,6 +104,10 @@ class App:
         self.engine.start_full = db.get_setting("start_fullscreen") != "0"
         self.engine.window_size = db.get_setting("player_window_size") or ""
         self.engine.at_end = db.get_setting("at_end") or "close"
+        try:                                  # the last volume you set, whenever that was
+            self.engine.volume = max(0, min(100, int(db.get_setting("volume") or 100)))
+        except ValueError:
+            pass
         try:
             scale, pos, box = (db.get_setting("sub_style") or "1.0,100,0").split(",")
             self.engine.sub = {"scale": float(scale), "pos": int(pos), "box": box == "1"}

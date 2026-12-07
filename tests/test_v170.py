@@ -139,6 +139,13 @@ Flickable { id: fl; width: 400; height: 600; contentHeight: 20000
         self.assertEqual(round(fl.property("contentY")), round(stopped))   # let go: it stops
 
 
+class BoxSetNfoTests(unittest.TestCase):
+    def test_nfo_buttons_for_a_film_in_a_box_set(self):
+        dv = (ROOT / "ui/DetailView.qml").read_text(encoding="utf-8")
+        self.assertIn('visible: japanese || root.info.nfo === "has"', dv)            # no longer hidden with the set's synopsis
+        self.assertNotIn('visible: !parent.episodeOnly && (japanese || root.info.nfo === "has")', dv)
+
+
 class SearchBackToTabTests(unittest.TestCase):
     """Leaving the Search page: no recycled card from the results shows up in the tab (it kept the result it showed)."""
     def test_no_stale_cards(self):
@@ -203,6 +210,27 @@ GridView { id: grid; width: 400; height: 300; cellWidth: 100; cellHeight: 100; c
         shown = [c.property("shown") for c in items(g) if c.objectName() == "cell" and c.isVisible()]
         self.assertTrue(shown)
         self.assertEqual([x for x in shown if str(x).startswith("search")], [])
+
+
+class VolumeTests(unittest.TestCase):
+    def test_last_volume_saved_and_loaded(self):
+        import time
+        from PySide6.QtWidgets import QApplication
+        app = QApplication.instance() or QApplication([])
+        from player.player_engine import PlayerEngine
+        saved = {}
+        e = PlayerEngine(lambda p: None, None)
+        e.on_setting = lambda k, v: saved.__setitem__(k, v)
+        for v in (90, 70, 42):                       # a drag: written once, when it settles
+            e.setVolume(v)
+        self.assertNotIn("volume", saved)
+        end = time.time() + 2
+        while "volume" not in saved and time.time() < end:
+            app.processEvents()
+            time.sleep(0.01)
+        self.assertEqual(saved["volume"], "42")
+        main = (ROOT / "main.py").read_text(encoding="utf-8")
+        self.assertIn('self.engine.volume = max(0, min(100, int(db.get_setting("volume") or 100)))', main)
 
 
 class PlayerOnlyTests(unittest.TestCase):
