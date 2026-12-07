@@ -508,6 +508,9 @@ class PlayerEngine(QObject):
         self.hdr = {"mode": "tonemap", "peak": 0, "scene": True}   # restored from settings by the app
         self.start_full = True      # a video opens full screen (Settings > Playback can open it in a window)
         self.window_size = ""       # "1280x720" (screen pixels) for the window; "" = where and how big it was last
+        self.at_end = "close"       # a video with nothing after it: close, black (stay on a black screen), loop
+        self._ended = False         # this one reached its end and was kept open (black)
+        self.player_only = False    # opened from Windows with the library hidden: closing ends Media Vault
         self.auto_credits = True    # series: the next-episode countdown starts where the credits start
         self.pip = False
         self._full_geo = None
@@ -551,6 +554,7 @@ class PlayerEngine(QObject):
         return self.core is not None
 
     def _reset_file_state(self):
+        self._ended = False
         self._go_next = False
         self._mark_start = None
         self._chapters_checked = False
@@ -778,6 +782,19 @@ class PlayerEngine(QObject):
         remaining = min(x for x in (credit_count, end_count) if x is not None) if counting else 0
         self._in_credits = in_credits
         self._animate_shrink(1.0 if counting else 0.0)
+        if state == "eof" and not s.next_path and self.at_end in ("black", "loop"):
+            if not self._ended:                          # once, as it reaches the end
+                self._save(done=True)
+                if self.at_end == "loop":
+                    self.core.seek(0)                    # from the top again, still counted as watched
+                    self.core.set_paused(False)
+                    self._publish(0, dur, True, 0)
+                    return
+                self._ended = True                       # black: the player stays, the picture goes
+            self._publish(pos, dur, False, 0)
+            return
+        if self._ended and state != "eof":
+            self._ended = False                          # seeked back in from the black end screen
         if state == "eof" or (self._go_next and s.next_path):
             self._save(done=state == "eof")
             if not s.next_path or not self._open(s.next_path):
@@ -866,6 +883,8 @@ class PlayerEngine(QObject):
             "vrYaw": self._vr_look[0], "vrPitch": self._vr_look[1], "vrFov": self._vr_look[2],
             "toastId": self._toast[0], "toast": self._toast[1],
             "snapshot": self._snap_kind, "snapId": self._snap_id,
+            "ended": self._ended,                        # at the end, kept on a black screen (Settings > At the end)
+            "playerOnly": self.player_only,              # no library behind: Back / Esc close Media Vault
         }
         self.stateChanged.emit()
 
@@ -1052,6 +1071,14 @@ class PlayerEngine(QObject):
         s = self.session
         if self.core and s and s.intro and s.intro[0] <= self._pos < s.intro[1]:
             self.core.seek(s.intro[1])
+
+    @Slot()
+    def replay(self):
+        """The black end screen's Play again: from the start."""
+        if self.core:
+            self._ended = False
+            self.core.seek(0)
+            self.core.set_paused(False)
 
     @Slot()
     def nextNow(self):

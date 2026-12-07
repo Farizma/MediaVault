@@ -530,6 +530,24 @@ Item {
                         checked: Backend.setting("start_fullscreen") !== "0"
                         onToggled: Backend.setSetting("start_fullscreen", checked ? "1" : "0")
                     }
+                    ColumnLayout {               // At the end: what a video with nothing after it does when it ends
+                        id: atEnd
+                        Layout.fillWidth: true
+                        spacing: 8
+                        property string value: Backend.setting("at_end") || "close"
+                        Text { text: "When a video ends"; color: Theme.text; font.pixelSize: 14; font.weight: Font.DemiBold }
+                        Text { Layout.fillWidth: true; wrapMode: Text.Wrap; color: Theme.faint; font.pixelSize: 11
+                            text: "For a film, or the last episode. An episode with one after it still goes on to the next." }
+                        Flow {
+                            Layout.fillWidth: true
+                            spacing: 6
+                            Repeater {
+                                model: [["close", "Close the player"], ["black", "Stay on a black screen"], ["loop", "Play it again (loop)"]]
+                                GlassButton { small: true; label: modelData[1]; active: atEnd.value === modelData[0]
+                                    onClicked: { atEnd.value = modelData[0]; Backend.setSetting("at_end", modelData[0]) } }
+                            }
+                        }
+                    }
                     ColumnLayout {               // Player window size: remembered, a preset, or your own
                         id: winSize
                         Layout.fillWidth: true

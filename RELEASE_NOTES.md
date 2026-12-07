@@ -1,7 +1,25 @@
-## Media Vault 1.5.12
+## Media Vault 1.5.13
 
 **Install or update:** Settings › About & Updates › Download & install (it installs inside Media Vault and reopens),
-or download `MediaVault_v1.5.12_setup.exe` below.
+or download `MediaVault_v1.5.13_setup.exe` below.
+
+### 1.5.13
+- **When a video ends.** Settings › Playback › *When a video ends*: close the player (as before), stay on a black
+  screen (with *Play again* and *Close*), or play it again (loop). For a film or a last episode; an episode with one
+  after it still goes on to the next.
+- **A video opened from Windows plays on its own.** Double-click a video (or *Open with › Media Vault*): only the
+  player opens, not the library, and Media Vault closes with the player. If Media Vault is locked, the library
+  opens to sign in first. A video opened while the library is already open just plays, without bringing the
+  library forward first.
+- **The tabs sit in the middle of the window** (they were in the middle of the space between the logo and the
+  buttons); they move over only when the window is too narrow.
+- **Genres & Filters scrolls like the library** (it was very slow), and a bubble fills at once when its outline is
+  traced.
+- **Scroll fast with the wheel button.** Anywhere that scrolls: hold the mouse wheel down and move up or down; the
+  further you move, the faster it goes. Let go to stop.
+- **Fixed: a tab showing search results after the Search page.** Back (or Esc) from a scrolled Search page could
+  leave cards from the results in the tab's grid; they now always show the tab's own titles.
+- **The Search page glows**: where a tab's banner would be, a soft light slowly cycles through the rainbow.
 
 ### 1.5.12
 - **Spotlight.** *Search* in the top bar (or Ctrl+K) opens a search box over the library: titles from every tab as

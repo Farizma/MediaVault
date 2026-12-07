@@ -65,8 +65,7 @@ Sheet {
             contentHeight: secCol.height + 12
             boundsBehavior: Flickable.StopAtBounds
             ScrollBar.vertical: ScrollBar {}
-            SmoothWheel { view: flick }
-            Behavior on contentY { enabled: !flick.moving; NumberAnimation { duration: 280 * Theme.motion; easing.type: Easing.OutCubic } }
+            SmoothWheel { view: flick }                // the same wheel as the library's grid
             Column {
                 id: secCol
                 width: flick.width - 12
@@ -106,7 +105,7 @@ Sheet {
                                     required property var modelData
                                     readonly property int st: root.stateOf(sec.kind, modelData.value)
                                     // a change of state: the new colour traces the outline clockwise from the top,
-                                    // then fills the bubble clockwise; the old look stays underneath until then
+                                    // then the bubble fills at once; the old look stays underneath until then
                                     // set once, not bound: a binding would follow st at once and skip the animation
                                     property int shownSt: 0                  // what the bubble itself shows
                                     property int textSt: 0                   // the text switches halfway through the fill
@@ -123,8 +122,7 @@ Sheet {
                                         id: change
                                         ScriptAction { script: { bub.trace = 0; bub.sweep = 0 } }
                                         NumberAnimation { target: bub; property: "trace"; to: 1; duration: 240 * Theme.motion; easing.type: Easing.InOutQuad }
-                                        NumberAnimation { target: bub; property: "sweep"; to: 1; duration: 260 * Theme.motion; easing.type: Easing.InOutCubic }
-                                        ScriptAction { script: { bub.shownSt = bub.toSt; bub.textSt = bub.toSt; ring.requestPaint() } }
+                                        ScriptAction { script: { bub.sweep = 1; bub.shownSt = bub.toSt; bub.textSt = bub.toSt; ring.requestPaint() } }   // then filled at once
                                     }
                                     onTraceChanged: ring.requestPaint()
                                     onSweepChanged: { if (sweep >= 0.5) textSt = toSt; ring.requestPaint() }

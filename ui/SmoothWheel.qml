@@ -2,6 +2,8 @@
 // (an exponential glide), so a burst of notches, a free-spinning wheel or the small steps many Windows mice and
 // touchpads send all blend into one steady motion instead of restarting an animation each time. Touchpads that
 // report pixels scroll 1:1 with the fingers. Dragging the scroll bar or flicking takes over at once.
+// Hold the wheel down (middle button) and move the mouse up or down: the view scrolls that way, faster the further
+// you go from where you pressed (a still zone first, then quickly very fast); let go to stop.
 // Put it inside the Flickable: SmoothWheel { view: grid }
 import QtQuick
 
@@ -31,6 +33,30 @@ WheelHandler {
             var y = v.contentY + gap * (1 - Math.exp(-Math.min(frameTime, 0.05) * 18))
             v.contentY = y
             root.placed = y
+        }
+    }
+
+    // ---- middle-button autoscroll
+    property DragHandler autoScroll: DragHandler {
+        parent: root.view
+        target: null
+        enabled: root.enabled
+        acceptedButtons: Qt.MiddleButton
+        dragThreshold: 2
+        cursorShape: active ? Qt.SizeVerCursor : Qt.ArrowCursor
+        onActiveChanged: if (active) { root.frame.stop(); root.autoFrame.start() } else root.autoFrame.stop()
+    }
+    property FrameAnimation autoFrame: FrameAnimation {
+        onTriggered: {
+            var v = root.view
+            // window positions: inside a Flickable the handler sits on the moving contents, so its own would run away
+            var d = root.autoScroll.centroid.scenePosition.y - root.autoScroll.centroid.scenePressPosition.y
+            var e = Math.max(0, Math.abs(d) - 12)                  // a still zone round where you pressed
+            if (e === 0) return
+            var speed = (e * 9 + e * e * 0.08) * (d > 0 ? 1 : -1)  // pixels a second: 100 px out ~1700, 300 px out ~9900
+            v.contentY = root.clamp(v.contentY + speed * Math.min(frameTime, 0.05))
+            root.placed = v.contentY
+            root.scrolled()
         }
     }
 

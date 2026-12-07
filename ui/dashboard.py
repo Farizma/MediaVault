@@ -23,7 +23,7 @@ log = logging.getLogger(__name__)
 BILLBOARD_SIZE = 8  # titles in the recommended carousel
 SETTINGS = {"tour_pending", "tmdb_key", "omdb_key", "tpdb_key", "deepl_key", "translate_japanese", "folder_card_size", "night_mode", "reduce_motion", "hud_style", "upscale_level", "show_insights", "core", "theme",
             "custom_accent", "custom_highlight", "custom_page", "custom_surface", "custom_card", "custom_text",
-            "custom_muted", "custom_amber", "custom_red", "auto_credits", "start_fullscreen", "player_window_size", "auto_tags",
+            "custom_muted", "custom_amber", "custom_red", "auto_credits", "start_fullscreen", "player_window_size", "at_end", "auto_tags",
             "fanart_key", "animated_theme", "hover_preview", "detail_order", "title_language", "group_collections", "discord", "discord_detail", "discord_app_id",
             "discord_details", "discord_state", "discord_paused", "discord_hide_adult", "discord_image_text",
             "discord_folders", "discord_hide_tags", "image_quality", "gpu_high_performance", "continue_watching", "lock_scope", "opensubtitles_key", "subtitle_language",
@@ -3656,6 +3656,8 @@ class Dashboard(QObject):
             engine.start_full = value != "0"
         elif key == "player_window_size":
             engine.window_size = value
+        elif key == "at_end":
+            engine.at_end = value or "close"
         elif key == "hud_style":       # "glass" or "classic": the player controls change at once
             import ui
             ui.THEME["glass"] = value != "classic"

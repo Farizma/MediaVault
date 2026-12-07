@@ -172,6 +172,29 @@ Window {
             }
         }
 
+        // Settings > At the end > Stay on a black screen: the video ended; the picture goes, the player stays
+        Rectangle {
+            anchors.fill: parent
+            color: "#000000"
+            opacity: win.st.ended ? 1 : 0
+            visible: opacity > 0
+            Behavior on opacity { NumberAnimation { duration: 600 * Theme.motion; easing.type: Easing.OutCubic } }
+            Column {
+                anchors.centerIn: parent
+                spacing: 18
+                opacity: root.controlsOn ? 1 : 0.35
+                Behavior on opacity { NumberAnimation { duration: 240 * Theme.motion } }
+                Text { anchors.horizontalCenter: parent.horizontalCenter; text: win.st.title || ""; color: "#99FFFFFF"
+                    font.pixelSize: 15; font.weight: Font.DemiBold; width: Math.min(implicitWidth, root.width - 80); elide: Text.ElideRight }
+                Row {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    spacing: 10
+                    GlassButton { label: "Play again"; glyph: "\u21BB"; onClicked: Player.replay() }
+                    GlassButton { label: "Close"; tip: win.st.playerOnly ? "Close (Esc)" : "Back to the library (Esc)"; onClicked: Player.stop() }
+                }
+            }
+        }
+
         // ---------------------------------------------------------------- top bar
         Rectangle {
             id: top
@@ -193,7 +216,8 @@ Window {
                 id: topRow
                 anchors { left: parent.left; right: parent.right; top: parent.top; margins: 28; leftMargin: Theme.glass ? 34 : 28; rightMargin: Theme.glass ? 34 : 28 }
                 spacing: 14
-                GlassButton { tip: "Back to the library (Esc)"; label: "Back"; glyph: "\u2039"; small: true; onClicked: Player.stop() }
+                GlassButton { tip: win.st.playerOnly ? "Close (Esc)" : "Back to the library (Esc)"; label: win.st.playerOnly ? "Close" : "Back"
+                    glyph: win.st.playerOnly ? "\u2715" : "\u2039"; small: true; onClicked: Player.stop() }
                 Text {
                     Layout.fillWidth: true
                     text: win.st.title || ""

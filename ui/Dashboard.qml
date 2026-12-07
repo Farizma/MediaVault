@@ -154,17 +154,22 @@ Item {
     property var searchSpec: ({})
     property int searchCount: 0
     property var searchFacets: ({})
+    function swapGrid(on) {                       // the grid's model changes: no recycled card carries over
+        grid.swapping = true
+        searchMode = on
+        Qt.callLater(function() { grid.swapping = false })
+    }
     function openSearch(spec) {
         selClear(); keyNav = false
         searchFacets = Backend.searchFacets()
         searchSpec = spec || {}
         Backend.searchLayout(searchLayout === "shelf", searchLayout === "landscape")
         Backend.runSearch(searchSpec)
-        searchMode = true
+        swapGrid(true)
         grid.userScrolled = false; grid.positionViewAtBeginning()
     }
     function editSearch(spec) { searchSpec = spec; searchRun.restart() }
-    function exitSearch() { searchMode = false; selClear(); grid.userScrolled = false; grid.positionViewAtBeginning() }
+    function exitSearch() { swapGrid(false); selClear(); grid.userScrolled = false; grid.positionViewAtBeginning() }
     function setSearchLayout(v) {
         if (v === searchLayout) return
         dash.stagger = true; staggerOff.restart()
@@ -312,7 +317,10 @@ Item {
             cellHeight: dash.shelfView ? 276 : dash.cardH + (dash.landscape ? 92 : 74)
             onMovementStarted: userScrolled = true
             cacheBuffer: 900
-            reuseItems: true
+            // cards are recycled while scrolling, but never across the Search page and a tab: a card kept from one
+            // came back in the other showing what it showed before (off for the switch empties the pool)
+            property bool swapping: false
+            reuseItems: !swapping
             focus: true
             keyNavigationEnabled: false                 // moves go through the bindings (Settings > Controls)
             currentIndex: -1
@@ -415,6 +423,7 @@ Item {
                 SearchPanel {
                     visible: dash.searchMode
                     width: grid.span
+                    pageWidth: dash.width
                     spec: dash.searchSpec
                     facets: dash.searchFacets
                     count: dash.searchCount
@@ -1280,7 +1289,10 @@ Item {
                     Layout.fillHeight: true
                     Rectangle {
                         id: tabStrip
-                        anchors.centerIn: parent
+                        // centred on the window, not on the room between the logo and the buttons (they differ in
+                        // width); moved over only as far as it must to stay clear of either side
+                        anchors.verticalCenter: parent.verticalCenter
+                        x: Math.max(0, Math.min(parent.width - width, topBar.width / 2 - dash.gutter - parent.x - width / 2))
                         width: Math.min(tabList.contentWidth + 8, parent.width)
                         height: 38; radius: 14
                         color: "#99000000"; border.color: Theme.line

@@ -11,6 +11,7 @@ Item {
     property var facets: ({})               // Backend.searchFacets(): what can be picked, most used first
     property int count: 0
     property string layout: "grid"          // grid, shelf, landscape
+    property real pageWidth: width          // the whole page: the glow behind reaches its edges
     signal edited(var spec)
     signal back()
     signal layoutPicked(string layout)
@@ -62,6 +63,38 @@ Item {
     }
     readonly property bool any: (spec.query || "") !== "" || kinds.some(function(k) { return picked(k.kind).length || leftOut(k.kind).length })
                                 || (spec.quality || "") !== "" || !!spec.unwatched || list(spec.years).some(function(y) { return y })
+
+    // where a tab's banner would be: a soft glow that slowly cycles through the colours of the rainbow, fading to
+    // nothing before the results (drawn, not layered: a layer that fades to the page's colour would cover the cards)
+    Canvas {
+        id: glow
+        z: -1
+        width: root.pageWidth
+        x: (root.width - width) / 2
+        y: -90
+        height: col.height + 130
+        property real hue: 0
+        NumberAnimation on hue { from: 0; to: 1; duration: 24000; loops: Animation.Infinite; running: Theme.motion > 0 && root.visible }
+        Timer { interval: 120; repeat: true; running: Theme.motion > 0 && root.visible; onTriggered: glow.requestPaint() }
+        onWidthChanged: requestPaint()
+        onHeightChanged: requestPaint()
+        onPaint: {
+            var ctx = getContext("2d"), w = width, h = height
+            ctx.reset()
+            var across = ctx.createLinearGradient(0, 0, w, 0)
+            for (var i = 0; i <= 4; i++)
+                across.addColorStop(i / 4, Qt.hsla((hue + i * 0.09) % 1, 0.9, 0.55, 1))
+            ctx.fillStyle = across
+            ctx.fillRect(0, 0, w, h)
+            ctx.globalCompositeOperation = "destination-in"            // then faded top to bottom
+            var down = ctx.createLinearGradient(0, 0, 0, h)
+            down.addColorStop(0, Qt.rgba(0, 0, 0, 0.34))
+            down.addColorStop(0.55, Qt.rgba(0, 0, 0, 0.16))
+            down.addColorStop(1, Qt.rgba(0, 0, 0, 0))
+            ctx.fillStyle = down
+            ctx.fillRect(0, 0, w, h)
+        }
+    }
 
     Column {
         id: col

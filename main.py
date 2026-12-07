@@ -33,6 +33,9 @@ class App:
         from watcher import Watcher
 
         self.db, self.initial, self.ready = db, initial, False
+        # started by opening a video in Windows (double-click, Open with): only the player shows; the library
+        # window stays hidden and Media Vault ends with the player. Shown after all if it must be (setup, sign-in).
+        self.player_only = bool(initial) and os.path.isfile(initial.strip().strip('"'))
         self.main_window = None
         self.qml_context = None
         self.frames, self.library, self.tabs = FrameProvider(), LibraryModel(), TabsModel()
@@ -68,6 +71,10 @@ class App:
         self.dashboard.lockedChanged.connect(self._after_unlock)
         self.engine.hud = hud_window
         self._restore_window(main_window)
+        if self.player_only and not self.dashboard.needsSetup:
+            main_window.setVisible(False)                 # before the first frame: it never appears
+        else:
+            self.player_only = False
         if not self.dashboard.needsSetup:
             self.start_library()
         else:
@@ -96,6 +103,7 @@ class App:
         self.engine.auto_credits = db.get_setting("auto_credits") != "0"
         self.engine.start_full = db.get_setting("start_fullscreen") != "0"
         self.engine.window_size = db.get_setting("player_window_size") or ""
+        self.engine.at_end = db.get_setting("at_end") or "close"
         try:
             scale, pos, box = (db.get_setting("sub_style") or "1.0,100,0").split(",")
             self.engine.sub = {"scale": float(scale), "pos": int(pos), "box": box == "1"}
@@ -281,6 +289,8 @@ class App:
 
     def _pip_changed(self, on: bool):
         """Picture in picture: only the small video window stays on screen; Media Vault minimises."""
+        if self.player_only:
+            return                                    # no library window showing: nothing to minimise
         if on and self.main_window and self.db.get_setting("pip_keep_library", "0") != "1":
             self.dashboard.minimizeWindow.emit()      # Settings > Playback can keep the library open to browse
 
@@ -311,7 +321,16 @@ class App:
             logging.exception("save window size")
         self.quit()
 
+    def _show_library(self):
+        """The library window after all (a sign-in, or you asked for it): Media Vault no longer ends with the player."""
+        self.player_only = False
+        self.engine.player_only = False
+        self.dashboard.raiseWindow.emit()
+
     def _after_playback(self):
+        if self.player_only and self.main_window is not None and not self.main_window.isVisible():
+            self.quit()                                   # opened from Windows: the player was all there was
+            return
         self.dashboard.libraryChanged.emit()
         self.dashboard.raiseWindow.emit()
 
@@ -375,12 +394,16 @@ class App:
             arg = (arg or "").strip().strip('"')
             if arg and arg != SHOW and os.path.isfile(arg) and is_video(arg):  # only ever play real video files
                 if self.ready and not self.dashboard.locked:
-                    self.dashboard.raiseWindow.emit()
-                    self.play(arg)
+                    self.engine.player_only = self.player_only
+                    self.play(arg)                        # just the player: the library is not brought forward
                 else:
                     self.initial = arg
+                    if self.dashboard.locked:
+                        self._show_library()              # sign in first, in the library window
+            elif self.player_only and self.ready and self.engine.state.get("active"):
+                pass                                      # a plain second launch while only the player shows
             else:
-                self.dashboard.raiseWindow.emit()
+                self._show_library() if self.player_only else self.dashboard.raiseWindow.emit()
         except Exception:
             logging.exception("open with")
             self.dashboard.toast.emit("Could not open that file. Details are in media_vault.log.")
