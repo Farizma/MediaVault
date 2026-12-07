@@ -113,7 +113,7 @@ Item { width: 300; height: 100
         while time.time() < end and full.property("y") > -50:
             app.processEvents()
             time.sleep(0.02)
-        self.assertLess(full.property("y"), -50)                          # reading down through the rest
+        self.assertLessEqual(full.property("y"), -50)                     # reading down through the rest (the wait stops at -50)
         h.setProperty("active", False)
         end = time.time() + 1
         while time.time() < end:
