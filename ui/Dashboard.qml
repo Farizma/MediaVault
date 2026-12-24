@@ -1652,6 +1652,8 @@ Item {
                 model: [
                     { t: "Open", show: true, f: function() { dash.openFolder(folderMenu.info.rel) } },
                     { t: "Choose a picture\u2026", show: folderMenu.info.kind === "folder", f: function() { Backend.pickFolderPicture(folderMenu.info.rel) } },
+                    { t: "Generate a picture", show: folderMenu.info.kind === "folder" && folderMenu.info.picture === "",
+                      f: function() { Backend.generateFolderPicture(folderMenu.info.rel) } },
                     { t: "Remove the picture", show: folderMenu.info.kind === "folder" && folderMenu.info.picture !== "",
                       f: function() { Backend.clearFolderPicture(folderMenu.info.rel) } },
                     { t: folderMenu.info.fav ? "Unpin from the front" : "Pin to the front", show: folderMenu.info.kind === "folder",

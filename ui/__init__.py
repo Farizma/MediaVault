@@ -208,8 +208,10 @@ def pick_images(start_dir: str = "") -> list[str]:
 
 
 def file_url(path, bust: bool = True) -> str:
-    """file:/// URL for QML. `?v=<mtime>` makes Qt reload an image that was replaced in place."""
-    p = Path(path)
+    """file:/// URL for QML. `?v=<mtime>` makes Qt reload an image that was replaced in place. A picture Qt cannot
+    decode (AVIF) is shown from a WebP copy (utils.picture)."""
+    from utils.picture import qt_copy
+    p = qt_copy(path)
     url = QUrl.fromLocalFile(str(p)).toString()
     if bust:
         try:

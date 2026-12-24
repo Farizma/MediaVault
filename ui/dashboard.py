@@ -1332,6 +1332,29 @@ class Dashboard(QObject):
         self._refresh_subtabs()
 
     @Slot(str)
+    def generateFolderPicture(self, rel: str):
+        """A picture made from this folder's own covers, laid out like a collection card. Only for a folder with no picture yet."""
+        d = db.get_directory(self._tab) if self._tab >= 0 else None
+        if not d:
+            return
+        dest = folder_picture_path(self._tab, rel)
+        root = d["folder_path"]
+
+        def run():
+            from utils import folder_art
+            try:
+                items = db.list_media(self._tab)
+                count = sum(1 for i in items if folder_art.top_of(i, root) == rel)
+                n = folder_art.make(rel, count, folder_art.tiles_for(items, root, rel), dest)
+            except Exception as e:
+                log.warning("folder picture for %s: %s", rel, e)
+                self.toast.emit(f"Could not make a picture: {e}")
+                return
+            self.toast.emit(f"Made a picture for {rel} from {n} cover{'s' if n != 1 else ''}" if n else f"Made a picture for {rel}")
+            self.libraryChanged.emit()
+        threading.Thread(target=run, daemon=True).start()
+
+    @Slot(str)
     def clearFolderPicture(self, rel: str):
         try:
             folder_picture_path(self._tab, rel).unlink()

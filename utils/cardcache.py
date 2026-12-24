@@ -92,8 +92,9 @@ def _small(path: str, mtime: int, w: int, h: int) -> Path:
 
 
 def decode(path: str, w: int, h: int) -> QImage:
-    """The picture shrunk smoothly to cover w x h (0 x 0: as it is)."""
-    r = QImageReader(path)
+    """The picture shrunk smoothly to cover w x h (0 x 0: as it is). A format Qt cannot read is read from a WebP copy."""
+    from utils.picture import qt_copy
+    r = QImageReader(str(qt_copy(path)))
     r.setAutoTransform(True)
     img = r.read()
     if img.isNull():

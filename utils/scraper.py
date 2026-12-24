@@ -679,7 +679,7 @@ def custom_spine_path(item: dict) -> Path:
 
 
 SPINE_NAMES = ("{stem}-spine", "{stem}.spine", "spine")  # beside the video; no online source publishes spines
-IMAGE_EXTS = (".jpg", ".jpeg", ".png", ".webp")
+IMAGE_EXTS = (".jpg", ".jpeg", ".png", ".webp", ".avif", ".bmp", ".tif", ".tiff")
 
 
 def spine_path(item: dict, exists=os.path.isfile) -> Path | None:
