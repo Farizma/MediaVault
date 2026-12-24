@@ -1469,6 +1469,8 @@ Item {
     RenameSheet { id: renameSheet; anchors.fill: parent; onDone: dash.selClear() }
     ArtCropper { id: folderCrop; anchors.fill: parent }       // a folder card's picture: frame it, or fit it whole
     Connections { target: Backend; function onFolderPicturePicked(rel, url, path) { folderCrop.open(rel, "folder", url, path) } }
+    FolderArt { id: folderArt; anchors.fill: parent }          // a folder picture made from its thumbnails
+    Connections { target: Backend; function onFolderArtReady(rel, name, slices) { folderArt.load(rel, name, slices) } }
     ActorSheet { id: actorSheet; anchors.fill: parent; onAdded: if (detail.visible) detail.refresh() }
     ResumeAsk { id: resumeAsk; anchors.fill: parent }
     Connections { target: Backend; function onFolderPicked(path, name) { folderSheet.open(path, name) } }
@@ -1652,7 +1654,7 @@ Item {
                 model: [
                     { t: "Open", show: true, f: function() { dash.openFolder(folderMenu.info.rel) } },
                     { t: "Choose a picture\u2026", show: folderMenu.info.kind === "folder", f: function() { Backend.pickFolderPicture(folderMenu.info.rel) } },
-                    { t: "Generate a picture", show: folderMenu.info.kind === "folder" && folderMenu.info.picture === "",
+                    { t: "Generate a picture\u2026", show: folderMenu.info.kind === "folder" && folderMenu.info.picture === "",
                       f: function() { Backend.generateFolderPicture(folderMenu.info.rel) } },
                     { t: "Remove the picture", show: folderMenu.info.kind === "folder" && folderMenu.info.picture !== "",
                       f: function() { Backend.clearFolderPicture(folderMenu.info.rel) } },

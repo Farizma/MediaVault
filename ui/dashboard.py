@@ -1331,28 +1331,50 @@ class Dashboard(QObject):
             return
         self._refresh_subtabs()
 
+    folderArtReady = Signal(str, str, "QVariantList")    # folder (rel), name, slices: the generator opens on them
+
     @Slot(str)
     def generateFolderPicture(self, rel: str):
-        """A picture made from this folder's own covers, laid out like a collection card. Only for a folder with no picture yet."""
-        d = db.get_directory(self._tab) if self._tab >= 0 else None
+        """Pick thumbnails for a generated folder picture (also Shuffle); the popup frames them and saves."""
+        tab = self._tab
+        d = db.get_directory(tab) if tab >= 0 else None
         if not d:
             return
-        dest = folder_picture_path(self._tab, rel)
-        root = d["folder_path"]
 
         def run():
             from utils import folder_art
+            slices = []
             try:
-                items = db.list_media(self._tab)
-                count = sum(1 for i in items if folder_art.top_of(i, root) == rel)
-                n = folder_art.make(rel, count, folder_art.tiles_for(items, root, rel), dest)
+                for p in folder_art.pick(db.list_media(tab), d["folder_path"], rel):
+                    try:
+                        with Image.open(p) as im:
+                            im = ImageOps.exif_transpose(im)
+                            slices.append({"path": str(p), "url": file_url(p), "iw": im.width, "ih": im.height})
+                    except (OSError, ValueError):
+                        continue
             except Exception as e:
                 log.warning("folder picture for %s: %s", rel, e)
-                self.toast.emit(f"Could not make a picture: {e}")
-                return
-            self.toast.emit(f"Made a picture for {rel} from {n} cover{'s' if n != 1 else ''}" if n else f"Made a picture for {rel}")
-            self.libraryChanged.emit()
+            if slices:
+                self.folderArtReady.emit(rel, rel, slices)
+            else:
+                self.toast.emit(f"No thumbnails in {rel} yet")
         threading.Thread(target=run, daemon=True).start()
+
+    @Slot(str, str, str)
+    def saveFolderArt(self, rel: str, name: str, slices: str):
+        """slices: JSON [{path, fx, fy}], left to right."""
+        if self._tab < 0:
+            return
+        from utils import folder_art
+        try:
+            parts = [(Path(x["path"]), float(x["fx"]), float(x["fy"])) for x in json.loads(slices)]
+            if not folder_art.make(name, parts, folder_picture_path(self._tab, rel)):
+                raise ValueError("none of the thumbnails could be read")
+        except Exception as e:
+            log.warning("folder picture for %s: %s", rel, e)
+            self.toast.emit(f"Could not make the picture: {e}")
+            return
+        self._refresh_subtabs()
 
     @Slot(str)
     def clearFolderPicture(self, rel: str):

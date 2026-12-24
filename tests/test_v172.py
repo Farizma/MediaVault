@@ -51,32 +51,63 @@ class FolderArtTests(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def _cover(self, name, color):
+    def _wide(self, name, left, right):
         p = self.dir / f"{name}.png"
-        Image.new("RGB", (300, 450), color).save(p)
+        im = Image.new("RGB", (800, 450), left)
+        im.paste(right, (400, 0, 800, 450))
+        im.save(p)
         return p
 
-    def test_generated_picture_is_a_square_of_the_right_size(self):
-        tiles = [(self._cover(f"t{i}", (i * 9, 40, 90)), f"Title {i}") for i in range(3)]
-        dest = self.dir / "out.webp"
-        drawn = folder_art.make("Artists", 3, tiles, dest)
-        self.assertEqual(drawn, 3)
-        with Image.open(dest) as im:
+    def _pixel(self, path, x, y):
+        with Image.open(path) as im:
             self.assertEqual(im.size, (folder_art.SIZE, folder_art.SIZE))
+            return im.convert("RGB").getpixel((x, y))
 
-    def test_no_tiles_still_makes_a_header_only_picture(self):
-        dest = self.dir / "empty.webp"
-        self.assertEqual(folder_art.make("Empty", 0, [], dest), 0)
-        self.assertTrue(dest.exists())
+    def test_each_slice_shows_the_part_it_was_moved_to(self):
+        src = self._wide("a", (255, 0, 0), (0, 0, 255))
+        dest = self.dir / "out.webp"
+        drawn = folder_art.make("", [(src, 0, 0.5), (src, 1, 0.5), (src, 0, 0.5), (src, 1, 0.5)], dest)
+        self.assertEqual(drawn, 4)
+        for n, want_red in enumerate((True, False, True, False)):
+            r, _, b = self._pixel(dest, 128 + 256 * n, 300)
+            self.assertEqual(r > b, want_red, n)
 
-    def test_tiles_are_capped_and_unreadable_files_are_skipped(self):
-        good = [(self._cover(f"g{i}", (30, 30, 30)), f"G{i}") for i in range(folder_art.MAX_TILES + 4)]
-        bad = (self.dir / "broken.png", "Broken")
-        bad[0].write_bytes(b"not an image")
-        dest = self.dir / "many.webp"
-        drawn = folder_art.make("Many", len(good), [bad] + good, dest)
-        self.assertLessEqual(drawn, folder_art.MAX_TILES)
-        self.assertGreater(drawn, 0)
+    def test_name_tag_is_drawn_bottom_right_only_when_named(self):
+        src = self._wide("a", (20, 20, 20), (20, 20, 20))
+        dest = self.dir / "out.webp"
+        folder_art.make("Demo", [(src, 0.5, 0.5)], dest)
+        self.assertGreater(min(self._pixel(dest, 1015, 875)), 200)
+        self.assertLess(max(self._pixel(dest, 40, 1000)), 60)
+        folder_art.make("  ", [(src, 0.5, 0.5)], dest)
+        self.assertLess(max(self._pixel(dest, 1015, 875)), 60)
+
+    def test_a_very_long_name_is_cut_to_fit(self):
+        src = self._wide("a", (20, 20, 20), (20, 20, 20))
+        dest = self.dir / "out.webp"
+        folder_art.make("A very long folder name " * 10, [(src, 0.5, 0.5)], dest)
+        self.assertLess(max(self._pixel(dest, 10, 875)), 60)
+
+    def test_nothing_readable_writes_nothing(self):
+        bad = self.dir / "broken.png"
+        bad.write_bytes(b"not an image")
+        dest = self.dir / "out.webp"
+        self.assertEqual(folder_art.make("X", [(bad, 0.5, 0.5)], dest), 0)
+        self.assertFalse(dest.exists())
+
+    def test_pick_takes_four_of_this_folders_pictures(self):
+        root = self.dir
+        items = []
+        for folder in ("Ann", "Bo"):
+            (root / folder).mkdir()
+            for i in range(6):
+                item = {"file_path": str(root / folder / f"{i}.mp4"), "media_type": "movie", "title": str(i)}
+                items.append(item)
+                t = scraper.thumb_path(item)
+                t.parent.mkdir(parents=True, exist_ok=True)
+                Image.new("RGB", (16, 9)).save(t)
+        got = folder_art.pick(items, str(root), "Ann")
+        self.assertEqual(len(set(got)), 4)
+        self.assertTrue(all(root / "Ann" in p.parents for p in got))
 
     def test_top_of_splits_subfolder_and_loose_files(self):
         root = str(self.dir)
