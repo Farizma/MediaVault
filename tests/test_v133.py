@@ -1,6 +1,7 @@
 """1.3.0: Continue Watching, right-click menu and selection actions, episode guide, private tabs, favourites and
 watchlist, undo, Fix Scraped Data for box sets, subtitle download."""
 import json
+import io
 import os
 import sys
 import tempfile
@@ -203,8 +204,8 @@ class SubtitleTests(unittest.TestCase):
             self.assertIn("parent_tmdb_id=5", calls[0][0])
             self.assertIn("episode_number=2", calls[0][0])
             dest = Path(tempfile.mkdtemp()) / "a" / "x.en.srt"
-            resp = mock.MagicMock()
-            resp.__enter__.return_value.read.return_value = b"1\n00:00:01,000 --> 00:00:02,000\nHi\n"
+            reply = type("Reply", (io.BytesIO,), {"headers": {}})(b"1\n00:00:01,000 --> 00:00:02,000\nHi\n")
+            resp = mock.MagicMock(__enter__=lambda _: reply)
             with mock.patch("urllib.request.urlopen", return_value=resp):
                 subtitles.download("k", 77, dest)
             self.assertTrue(dest.read_bytes().startswith(b"1\n"))

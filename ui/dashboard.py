@@ -3336,9 +3336,12 @@ class Dashboard(QObject):
     @Slot(str)
     def importSubtitles(self, key: str):
         """Subtitle files from this PC, copied beside the video. A series: each to its episode, by S01E02 in the name."""
-        files = pick_files("Import subtitles", self._media_folder(key), "Subtitles (*.srt *.ass *.ssa *.vtt *.sub)", True)
-        if files:
-            self._import_subtitles(key, files)
+        def run():
+            from . import pick_files
+            files = pick_files("Import subtitles", self._media_folder(key), "Subtitles (*.srt *.ass *.ssa *.vtt *.sub)", True)
+            if files:
+                self._import_subtitles(key, files)
+        QTimer.singleShot(0, run)
 
     def _import_subtitles(self, key: str, files):
         from utils import subtitles

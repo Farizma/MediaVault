@@ -154,6 +154,17 @@ class ViewMoreTests(Library):
         self.d.renameTag("Rainy day", "Storm")
         self.assertEqual(read()["tags"], ["Storm"])
 
+    def test_the_import_button(self):
+        import ui
+        u, p = self.film()
+        mine = Path(tempfile.mkdtemp()) / "mine.en.srt"
+        mine.write_text("x")
+        with mock.patch.object(ui, "pick_files", return_value=[str(mine)]) as picker:
+            self.d.importSubtitles(u)
+            self.qt.processEvents()
+        self.assertEqual(os.path.normcase(picker.call_args[0][1]), os.path.normcase(str(p.parent)))        # opens in the film's folder
+        self.assertTrue(p.with_name("Heat.en.srt").is_file())
+
     def test_subtitles_of_a_series_go_to_their_episodes(self):
         folder = self.dir / "Harbour"
         folder.mkdir()

@@ -4,6 +4,7 @@
 or download `MediaVault_v2.1.0_setup.exe` below.
 
 ### 2.1.0
+- **Fixed: *Import subtitles* did nothing** when clicked.
 - **Finding subtitles tells you more.** Each result shows where it is from, how often it was downloaded and how it is rated,
   and whether it is machine translated. OpenSubtitles also says when the uploader is trusted.
 - **A progress bar while a subtitle downloads.** The list stays open with a tick on the ones you added, and a failed download
