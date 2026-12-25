@@ -30,6 +30,7 @@ _Nothing decided yet._
 | Version | What came in |
 |---|---|
 | 2.0.0 | MediaVault Collector: new name, faster start, regrouped Settings, update channels; tags from the video files; 16:9 folder pictures, mouse side buttons |
+| 1.5.15 | A banner about the new name; updates work from the new GitHub address |
 | 1.5.14 | Generated folder pictures; AVIF pictures; videos opened from Windows come to the front |
 | 1.5.13 | When a video ends: close, black, loop; Windows-opened videos play without the library; centred tabs |
 | 1.5.12 | Spotlight search; Search page with filters, suggestions, sorts and views; player window size |

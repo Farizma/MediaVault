@@ -30,6 +30,22 @@ or download `MediaVault_v2.0.0_setup.exe` below.
 - **Fixed: needless picture errors in the log for video files** (from 1.5.14).
 - Pictures made before this are square and show cropped at the top and bottom: remove them and make them again.
 
+### 1.5.15
+- **Media Vault is getting a new name: MediaVault Collector.** Once version 2.0.0 is out, a banner at
+  the top of the window links to it on GitHub. Your library and settings stay as they are.
+- **Updating inside the app keeps working** when the GitHub page moves to the new name. Versions before this one
+  have to download it from the GitHub page once.
+
+- **Coming soon: version 2.0.0, the Christmas update.** A first look at what is in it:
+- **A new name**, MediaVault Collector, with your library, settings and sign-ins kept as they are.
+- **A faster start.** The vault appears almost at once and spins while your library loads behind it.
+- **Simpler Settings.** Five larger categories with tabs inside, instead of eleven, and bigger icons.
+- **Update channels.** Stay on Stable, or choose Beta to try new features early.
+- **Tags from the video itself.** 4K, HDR10, HEVC, 5.1 or 60 fps from what the file really is, and the genres,
+  keywords and people saved inside it.
+- **Landscape folder pictures.** Folder cards and the pictures you generate for them become 16:9.
+- **Mouse side buttons** to go back and forward.
+
 ### 1.5.14
 - **A video opened from Windows comes to the front.** It could open behind your other windows; the player now opens
   (or comes back, if minimised) on top of them.
