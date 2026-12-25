@@ -525,6 +525,14 @@ Item {
                     x: 12
                     width: flick.width - 26
                     spacing: 14
+                    // keys that reach here came from a text box in this column (it does what it does with them first):
+                    // Enter must not play the film, nor the arrows turn the set. Back (Esc) ends the edit, and saves it.
+                    Keys.onPressed: (e) => {
+                        var at = root.Window.activeFocusItem
+                        if (at && at.readOnly === true) return          // text you only selected to copy
+                        if (at !== root && Backend.keyAction(e.key, e.modifiers) === "back") root.forceActiveFocus()
+                        e.accepted = true
+                    }
                     // with a banner the title sits lower, on the banner's fading edge, leaving the picture its space
                     Item { visible: root.hasBanner; Layout.preferredHeight: pane.bannerH * 0.42; Layout.fillWidth: true }
 
@@ -575,6 +583,39 @@ Item {
                 }
             }
 
+            // a description: just its text in a box that fits it; with none, "Add description", which opens the box
+            component Synopsis: Item {
+                id: syn
+                property string value: ""
+                property alias placeholderText: synArea.placeholderText
+                property bool adding: false
+                signal saved(string text)
+                Layout.fillWidth: true
+                implicitHeight: synArea.visible ? synBox.implicitHeight : addText.implicitHeight + 6
+                ColumnLayout {
+                    id: synBox
+                    width: parent.width
+                    Area {
+                        id: synArea
+                        visible: syn.adding || editing || text !== ""
+                        Layout.fillWidth: true
+                        fit: true; resizable: true; sizeKey: "synopsis_box_height"      // long text: drag the corner; remembered for every title
+                        text: syn.value
+                        onEditingChanged: if (!editing) { syn.adding = false; if (text !== syn.value) syn.saved(text) }
+                    }
+                }
+                Text {
+                    id: addText
+                    visible: !synArea.visible
+                    y: 2
+                    text: "Add description"
+                    color: addArea.containsMouse ? Theme.text : Theme.faint; font.pixelSize: 13
+                    Behavior on color { ColorAnimation { duration: 120 * Theme.motion } }
+                    MouseArea { id: addArea; anchors { fill: parent; margins: -6 }
+                        hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                        onClicked: { syn.adding = true; synArea.edit() } }
+                }
+            }
             component Caption: Text { color: Theme.faint; font.family: Theme.mono; font.pixelSize: 11 }
             // a soft panel-coloured pill behind text that sits on the banner (only while there is a banner)
             component Bubble: Rectangle {
@@ -832,13 +873,11 @@ Item {
                     readonly property bool linked: root.info.inSet === true && !!(root.info.boxSet && root.info.boxSet.key)
                     readonly property bool episodeOnly: linked && !root.setSlide
                     Caption { visible: !parent.episodeOnly; text: root.setSlide ? "BOX SET SYNOPSIS" : "SYNOPSIS" }
-                    Area {
+                    Synopsis {
                         visible: !parent.episodeOnly
-                        Layout.fillWidth: true; Layout.preferredHeight: 104
-                        resizable: true; sizeKey: "synopsis_box_height"      // drag the corner; remembered for every title
                         placeholderText: root.setSlide ? "What this box set is: the story across its films" : "Description"
-                        text: root.info.synopsis || ""
-                        onEditingChanged: if (!editing && text !== (root.info.synopsis || "")) {
+                        value: root.info.synopsis || ""
+                        onSaved: (text) => {
                             Backend.setSynopsis(root.infoKey, text)
                             root.info.synopsis = text
                             if (root.d.isSet) root.d.synopsis = text      // the set's own page, if it is the one open
@@ -855,14 +894,12 @@ Item {
                         onAccepted: focus = false
                         onActiveFocusChanged: if (!activeFocus && text !== (root.info.episodeTitle || "")) { Backend.setEpisodeTitle(root.infoKey, text); root.info.episodeTitle = text }
                     }
-                    Area {
+                    Synopsis {
                         visible: root.info.inSet === true
-                        Layout.fillWidth: true; Layout.preferredHeight: 104
-                        resizable: true; sizeKey: "synopsis_box_height"
                         placeholderText: "What happens in this episode"
-                        text: root.info.episodeSynopsis || ""
+                        value: root.info.episodeSynopsis || ""
                         // saved only once you change it: until then it follows the box set's synopsis
-                        onEditingChanged: if (!editing && text !== (root.info.episodeSynopsis || "")) { Backend.setEpisodeSynopsis(root.infoKey, text); root.info.episodeSynopsis = text }
+                        onSaved: (text) => { Backend.setEpisodeSynopsis(root.infoKey, text); root.info.episodeSynopsis = text }
                     }
                     // translate and the .nfo buttons: under the synopsis, or a box-set film's episode synopsis
                     RowLayout {

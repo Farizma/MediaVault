@@ -9,6 +9,10 @@ or download `MediaVault_v2.0.1_setup.exe` below.
   again. Scraped covers and stills come back with *Fetch missing* (Settings › Library › Folders › Configure).
 - **Clean-ups go to the Recycle Bin** instead of being deleted for good, and artwork beside a video that is still there
   is never treated as unused.
+- **Fixed: Enter in a text box in View More started the film.** Enter, the arrows and other keys now stay in the box you
+  are typing in; Esc finishes the edit and saves it.
+- **Descriptions take only the room they need.** The box fits its text (long ones scroll, or drag the corner), and a
+  title without one shows *Add description*, which opens the box when clicked.
 
 ### 2.0.0
 - **A new name: MediaVault Collector.** Updating replaces the old app and its shortcuts; your library, settings and

@@ -29,7 +29,7 @@ _Nothing decided yet._
 
 | Version | What came in |
 |---|---|
-| 2.0.1 | Fixed: cleaning up unused artwork deleted art in use; clean-ups go to the Recycle Bin |
+| 2.0.1 | Fixed: cleaning up unused artwork deleted art in use; clean-ups go to the Recycle Bin; typing in View More never starts the film; compact descriptions |
 | 2.0.0 | MediaVault Collector: new name, faster start, regrouped Settings, update channels; tags from the video files; 16:9 folder pictures, mouse side buttons |
 | 1.5.15 | A banner about the new name; updates work from the new GitHub address |
 | 1.5.14 | Generated folder pictures; AVIF pictures; videos opened from Windows come to the front |

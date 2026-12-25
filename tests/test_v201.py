@@ -72,5 +72,20 @@ class InUseTests(unittest.TestCase):
             self.assertIn("Heat (1995)", {stem for stem, _ in cleanup._owners(name)}, name)
 
 
+class ViewMoreTests(unittest.TestCase):
+    QML = (ROOT / "ui" / "DetailView.qml").read_text(encoding="utf-8")
+
+    def test_keys_typed_in_a_box_never_reach_view_more(self):
+        col = self.QML[self.QML.index("id: col\n"):self.QML.index("id: section\n")]
+        keys = col[col.index("Keys.onPressed"):col.index("// with a banner")]
+        self.assertIn("e.accepted = true", keys)                       # Enter does not play, arrows do not turn the set
+        self.assertIn("root.forceActiveFocus()", keys)                 # Esc ends the edit
+
+    def test_no_description_is_a_line_that_opens_the_box(self):
+        self.assertIn('text: "Add description"', self.QML)
+        self.assertEqual(self.QML.count("                    Synopsis {\n"), 2)       # a title's, and a film's in a box set
+        self.assertIn("visible: syn.adding || editing || text !== \"\"", self.QML)
+
+
 if __name__ == "__main__":
     unittest.main()
