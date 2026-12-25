@@ -161,7 +161,13 @@ Sheet {
                     onClicked: art.choose(cell.modelData) }
             }
         }
-        Field { id: field; width: parent.width; placeholderText: "Name on the picture"; onAccepted: art.save() }
+        Column {
+            width: parent.width
+            spacing: 6
+            Text { text: "Banner title"; color: Theme.text; font.pixelSize: 13; font.weight: Font.Bold }
+            Field { id: field; width: parent.width; placeholderText: "Leave empty for no banner"; onAccepted: art.save() }
+            Text { text: "Shown bottom right on the picture. Leave it empty for no banner."; color: Theme.faint; font.pixelSize: 11 }
+        }
         Row {
             anchors.right: parent.right
             spacing: 8
