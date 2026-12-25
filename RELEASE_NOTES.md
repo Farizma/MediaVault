@@ -20,6 +20,8 @@ or download `MediaVault_v2.0.0_setup.exe` below.
   never touched.
 - **Folder cards are 16:9.** Folder pictures, the generated ones and your own, are landscape now, and so is the frame
   in *Choose a picture*. Cards are wider to start with (the size slider goes further too).
+- **Player: clicking a box no longer pauses the video**, and the playback line is easier to hit: a click or drag
+  anywhere above or below it in its box skips or scrubs. The volume slider too.
 - **Mouse side buttons.** Back closes the window you are in, else goes to where you were (tab, folder, Search page,
   open title); Forward goes back again.
 - **A scroll bar in *Generate a picture*** when there are more thumbnails than fit, and holding the wheel button now

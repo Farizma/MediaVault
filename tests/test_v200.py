@@ -130,6 +130,15 @@ class StartTests(unittest.TestCase):
             load.assert_not_called()
 
 
+class PlayerBoxTests(unittest.TestCase):
+    def test_boxes_catch_clicks_and_the_lines_fill_their_box(self):
+        hud = (ROOT / "player/Hud.qml").read_text(encoding="utf-8")
+        glass = hud[hud.index("component Glass: Rectangle"):hud.index("component Head: Text")]
+        self.assertIn('MouseArea { anchors.fill: parent; onClicked: root.popup = "" }', glass)
+        seek = hud[hud.index("id: seek\n"):hud.index("onMoved: Player.seekTo(value)")]
+        self.assertIn("Layout.fillHeight: true", seek)
+
+
 class SettingsTests(unittest.TestCase):
     def test_every_page_has_one_tab(self):
         qml = (ROOT / "ui/SettingsView.qml").read_text(encoding="utf-8")

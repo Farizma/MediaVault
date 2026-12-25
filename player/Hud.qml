@@ -269,11 +269,14 @@ Window {
                     implicitHeight: 44; radius: 22
                     RowLayout {
                         anchors { fill: parent; leftMargin: 18; rightMargin: 18 }
-                        spacing: 12
+                        spacing: 0
                         Text { text: win.fmt(win.st.position); color: Theme.text; font.family: Theme.mono; font.pixelSize: 12; Layout.preferredWidth: 64 }
                         Slider {
                             id: seek
+                            // as tall as its box, and a little past both ends of the line: a near miss still skips or scrubs
                             Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            leftPadding: 18; rightPadding: 18
                             from: 0; to: Math.max(1, win.st.duration || 1)
                             value: win.st.position || 0
                             onMoved: Player.seekTo(value)
@@ -324,6 +327,7 @@ Window {
                                 Slider {
                                     id: barVol
                                     width: win.width < 1100 ? 90 : 130
+                                    height: 60                    // the whole height of the box, like the playback line
                                     anchors.verticalCenter: parent.verticalCenter
                                     from: 0; to: 100; stepSize: 1
                                     value: root.vol
@@ -431,6 +435,8 @@ Window {
             property bool clear: false     // controls over the picture: lighter tint, so the video's colour shows through
             color: on ? (clear ? "#470C0C10" : "#7A0C0C10") : classic
             border.color: on ? "#3DFFFFFF" : classicBorder
+            // a click on the box itself (between its buttons) is not a click on the picture: it never pauses
+            MouseArea { anchors.fill: parent; onClicked: root.popup = "" }
             Rectangle {                    // shine across the top, as light catches the glass
                 visible: g.on
                 anchors { left: parent.left; right: parent.right; top: parent.top; margins: 1 }
@@ -936,6 +942,7 @@ Window {
             readonly property real rest: Theme.glass && top.visible ? top.y + topRow.y + topRow.height + 22 : 20   // below the title capsule
             y: -height - 6 + (height + 6 + rest) * drop
             visible: active
+            MouseArea { anchors.fill: parent }        // a click here does not pause either
             Rectangle {
                 id: volGlass
                 anchors.fill: parent
