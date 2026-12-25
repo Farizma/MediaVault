@@ -94,7 +94,7 @@ class FolderArtTests(unittest.TestCase):
         self.assertEqual(folder_art.make("X", [(bad, 0.5, 0.5)], dest), 0)
         self.assertFalse(dest.exists())
 
-    def test_pick_takes_four_of_this_folders_pictures(self):
+    def test_candidates_are_all_of_this_folders_pictures(self):
         root = self.dir
         items = []
         for folder in ("Ann", "Bo"):
@@ -105,8 +105,8 @@ class FolderArtTests(unittest.TestCase):
                 t = scraper.thumb_path(item)
                 t.parent.mkdir(parents=True, exist_ok=True)
                 Image.new("RGB", (16, 9)).save(t)
-        got = folder_art.pick(items, str(root), "Ann")
-        self.assertEqual(len(set(got)), 4)
+        got = folder_art.candidates(items, str(root), "Ann")
+        self.assertEqual(len(set(got)), 6)
         self.assertTrue(all(root / "Ann" in p.parents for p in got))
 
     def test_top_of_splits_subfolder_and_loose_files(self):

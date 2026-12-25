@@ -1331,11 +1331,11 @@ class Dashboard(QObject):
             return
         self._refresh_subtabs()
 
-    folderArtReady = Signal(str, str, "QVariantList")    # folder (rel), name, slices: the generator opens on them
+    folderArtReady = Signal(str, str, "QVariantList")    # folder (rel), name, its thumbnails: the generator opens on them
 
     @Slot(str)
     def generateFolderPicture(self, rel: str):
-        """Pick thumbnails for a generated folder picture (also Shuffle); the popup frames them and saves."""
+        """Gather the folder's thumbnails for a generated picture; the popup picks, frames and saves."""
         tab = self._tab
         d = db.get_directory(tab) if tab >= 0 else None
         if not d:
@@ -1343,19 +1343,19 @@ class Dashboard(QObject):
 
         def run():
             from utils import folder_art
-            slices = []
+            thumbs = []
             try:
-                for p in folder_art.pick(db.list_media(tab), d["folder_path"], rel):
+                for p in folder_art.candidates(db.list_media(tab), d["folder_path"], rel):
                     try:
                         with Image.open(p) as im:
                             im = ImageOps.exif_transpose(im)
-                            slices.append({"path": str(p), "url": file_url(p), "iw": im.width, "ih": im.height})
+                            thumbs.append({"path": str(p), "url": file_url(p), "iw": im.width, "ih": im.height})
                     except (OSError, ValueError):
                         continue
             except Exception as e:
                 log.warning("folder picture for %s: %s", rel, e)
-            if slices:
-                self.folderArtReady.emit(rel, rel, slices)
+            if thumbs:
+                self.folderArtReady.emit(rel, rel, thumbs)
             else:
                 self.toast.emit(f"No thumbnails in {rel} yet")
         threading.Thread(target=run, daemon=True).start()

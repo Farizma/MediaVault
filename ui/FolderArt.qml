@@ -1,23 +1,50 @@
-// Make a folder card's picture: four slices of the folder's thumbnails, each dragged on its own, and the name on a
-// slanted tag bottom right. The preview uses utils/folder_art.py's geometry (1024 x 1024).
-//   FolderArt { id: a }     a.open(rel, name, [{path, url, iw, ih}])
+// Make a folder card's picture: four slices of the folder's thumbnails (chosen below the preview), each dragged on its
+// own, and the name on a slanted tag bottom right. The preview uses utils/folder_art.py's geometry (1024 x 1024).
+//   FolderArt { id: a }     a.load(rel, name, [{path, url, iw, ih}])   (every thumbnail; four are picked at random)
 import QtQuick
+import QtQuick.Controls
 
 Sheet {
     id: art
     title: "Generate a picture"
-    sub: "Drag a slice to move it. Change the name, or clear it to leave the tag off."
+    sub: "Click a slice, then a thumbnail below to put it there. Drag a slice to move it."
     maxWidth: 580
-    maxHeight: 800
+    maxHeight: 840
     property string rel: ""
-    property var slices: []
+    property var thumbs: []
+    property int current: 0                     // the slice a clicked thumbnail goes into
+    property int edits: 0                       // bumped on every change of picks, so the numbers below follow
+    ListModel { id: picks }                     // {path, url, iw, ih, fx, fy}, left to right
     function load(folder, name, list) {
-        if (!(isOpen && rel === folder)) { rel = folder; field.text = name; open() }    // Shuffle keeps your name
-        slices = list
+        rel = folder; field.text = name; thumbs = list
+        shuffle(); open()
+    }
+    function entry(t) { return { path: t.path, url: t.url, iw: t.iw, ih: t.ih, fx: 0.5, fy: 0.5 } }
+    function shuffle() {
+        var pool = thumbs.slice()
+        picks.clear()
+        while (pool.length && picks.count < 4) picks.append(entry(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]))
+        current = 0
+        edits++
+    }
+    function sliceOf(path) {
+        for (var i = 0; i < picks.count; i++) if (picks.get(i).path === path) return i
+        return -1
+    }
+    // put a thumbnail in the selected slice; one already showing elsewhere swaps places
+    function choose(t) {
+        var other = sliceOf(t.path)
+        if (other === current) return
+        if (other >= 0) {
+            var lo = Math.min(other, current), hi = Math.max(other, current)
+            picks.move(hi, lo, 1); picks.move(lo + 1, hi, 1)
+        }
+        else picks.set(current, entry(t))
+        edits++
     }
     function save() {
         var out = []
-        for (var i = 0; i < reps.count; i++) { var s = reps.itemAt(i); out.push({ path: s.modelData.path, fx: s.fx, fy: s.fy }) }
+        for (var i = 0; i < picks.count; i++) { var p = picks.get(i); out.push({ path: p.path, fx: p.fx, fy: p.fy }) }
         Backend.saveFolderArt(rel, field.text, JSON.stringify(out))
         close()
     }
@@ -27,28 +54,30 @@ Sheet {
         spacing: 14
         Item {
             id: stage
-            width: Math.min(parent.width, 500); height: width
+            width: Math.min(parent.width, 420); height: width
             anchors.horizontalCenter: parent.horizontalCenter
             readonly property real k: width / 1024
             Row {
                 anchors.fill: parent
                 Repeater {
-                    id: reps
-                    model: art.slices
+                    model: picks
                     Item {
                         id: slice
-                        required property var modelData
-                        width: stage.width / Math.max(1, art.slices.length); height: stage.height
+                        required property int index
+                        required property string url
+                        required property int iw
+                        required property int ih
+                        required property real fx
+                        required property real fy
+                        width: stage.width / Math.max(1, picks.count); height: stage.height
                         clip: true
-                        property real fx: 0.5
-                        property real fy: 0.5
-                        readonly property real s: Math.max(width / Math.max(1, modelData.iw), height / Math.max(1, modelData.ih))
-                        readonly property real overX: Math.max(0, modelData.iw * s - width)
-                        readonly property real overY: Math.max(0, modelData.ih * s - height)
+                        readonly property real s: Math.max(width / Math.max(1, iw), height / Math.max(1, ih))
+                        readonly property real overX: Math.max(0, iw * s - width)
+                        readonly property real overY: Math.max(0, ih * s - height)
                         Image {
                             x: -slice.overX * slice.fx; y: -slice.overY * slice.fy
-                            width: slice.modelData.iw * slice.s; height: slice.modelData.ih * slice.s
-                            source: slice.modelData.url; asynchronous: true; smooth: true; mipmap: true
+                            width: slice.iw * slice.s; height: slice.ih * slice.s
+                            source: slice.url; asynchronous: true; smooth: true; mipmap: true
                         }
                         MouseArea {
                             anchors.fill: parent
@@ -56,13 +85,16 @@ Sheet {
                             cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
                             property real lastX: 0
                             property real lastY: 0
-                            onPressed: (m) => { lastX = m.x; lastY = m.y }
+                            onPressed: (m) => { art.current = slice.index; lastX = m.x; lastY = m.y }
                             onPositionChanged: (m) => {
-                                if (slice.overX > 0) slice.fx = Math.max(0, Math.min(1, slice.fx - (m.x - lastX) / slice.overX))
-                                if (slice.overY > 0) slice.fy = Math.max(0, Math.min(1, slice.fy - (m.y - lastY) / slice.overY))
+                                if (slice.overX > 0) picks.setProperty(slice.index, "fx", Math.max(0, Math.min(1, slice.fx - (m.x - lastX) / slice.overX)))
+                                if (slice.overY > 0) picks.setProperty(slice.index, "fy", Math.max(0, Math.min(1, slice.fy - (m.y - lastY) / slice.overY)))
                                 lastX = m.x; lastY = m.y
                             }
                         }
+                        // the selected slice
+                        Rectangle { anchors.fill: parent; color: "transparent"; border.color: Theme.blue; border.width: 3
+                            visible: slice.index === art.current }
                     }
                 }
             }
@@ -97,11 +129,36 @@ Sheet {
                 }
             }
         }
+        GridView {
+            id: grid
+            width: parent.width; height: 2 * cellHeight
+            cellWidth: Math.floor(width / 5); cellHeight: Math.round(cellWidth * 0.62)
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+            model: art.thumbs
+            ScrollBar.vertical: ScrollBar {}
+            SmoothWheel { view: grid; step: grid.cellHeight }
+            delegate: Item {
+                id: cell
+                required property var modelData
+                width: grid.cellWidth; height: grid.cellHeight
+                // which slice shows it (1..4), 0 none
+                readonly property int at: art.edits >= 0 ? art.sliceOf(cell.modelData.path) + 1 : 0
+                Image { anchors.fill: parent; anchors.margins: 3; source: cell.modelData.url; asynchronous: true
+                    fillMode: Image.PreserveAspectCrop; sourceSize.width: 200 }
+                Rectangle { anchors.fill: parent; anchors.margins: 1; color: "transparent"; radius: 4; border.width: 2
+                    border.color: cell.at ? Theme.blue : cellArea.containsMouse ? "#66FFFFFF" : "transparent" }
+                Rectangle { visible: cell.at > 0; x: 6; y: 6; width: 18; height: 18; radius: 9; color: Theme.blue
+                    Text { anchors.centerIn: parent; text: cell.at; color: "#FFFFFF"; font.pixelSize: 11; font.weight: Font.Bold } }
+                MouseArea { id: cellArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                    onClicked: art.choose(cell.modelData) }
+            }
+        }
         Field { id: field; width: parent.width; placeholderText: "Name on the picture"; onAccepted: art.save() }
         Row {
             anchors.right: parent.right
             spacing: 8
-            GlassButton { small: true; label: "Shuffle"; tip: "Other thumbnails"; onClicked: Backend.generateFolderPicture(art.rel) }
+            GlassButton { small: true; label: "Shuffle"; tip: "Four at random"; onClicked: art.shuffle() }
             GlassButton { small: true; label: "Cancel"; onClicked: art.close() }
             GlassButton { small: true; primary: true; label: "Save"; onClicked: art.save() }
         }

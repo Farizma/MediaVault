@@ -1,7 +1,6 @@
 """A generated folder picture: up to four vertical slices of the folder's thumbnails, side by side, with the name on a
 slanted white tag bottom right. Square, like the folder cards. ui/FolderArt.qml previews the same geometry."""
 import os
-import random
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont, ImageOps
@@ -31,18 +30,18 @@ def top_of(item: dict, root: str) -> str:
     return parts[0] if len(parts) > 1 else "~"
 
 
-def pick(items: list[dict], root: str, rel: str) -> list[Path]:
-    """Up to four random thumbnails already made for this folder's titles (the cover where a title has none)."""
+def candidates(items: list[dict], root: str, rel: str) -> list[Path]:
+    """Every thumbnail already made for this folder's titles (the cover where a title has none), newest first."""
     from utils import scraper
     found: dict[Path, None] = {}                      # a series' episodes share one thumbnail: once is enough
-    for it in items:
+    for it in sorted(items, key=lambda i: i.get("added_at") or "", reverse=True):
         if top_of(it, root) != rel:
             continue
         for p in (scraper.thumb_path(it), scraper.cover_path(it, os.path.isfile)):
             if os.path.isfile(p):
                 found[Path(p)] = None
                 break
-    return random.sample(list(found), min(SLICES, len(found)))
+    return list(found)
 
 
 def make(name: str, slices: list[tuple[Path, float, float]], dest: Path) -> int:
