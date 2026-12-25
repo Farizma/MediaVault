@@ -421,7 +421,7 @@ Window {
                 Behavior on scale { NumberAnimation { duration: 120 * Theme.motion } }
             }
         }
-        // Liquid Glass surface (Settings: Liquid Glass player controls). Classic: the plain dark HUD panel.
+        // Frosted Glass surface (Settings: Frosted Glass player controls). Classic: the plain dark HUD panel.
         // shortcut: tint + rim + shine, no blur (the video is another native window; see the top of this file)
         component Glass: Rectangle {
             id: g
@@ -911,7 +911,7 @@ Window {
             property real drop: 0          // 0 = above the screen, 1 = resting
             property real grow: 0          // 0 = dot, 1 = full pill
             readonly property bool active: drop > 0 || grow > 0
-            property real squish: 0        // Liquid Glass: a quick stretch each time the volume changes
+            property real squish: 0        // Frosted Glass: a quick stretch each time the volume changes
             function ping() { hideVol.stop(); idleVol.restart(); if (grow < 1 && !showVol.running) showVol.restart()
                               else if (Theme.glass && Theme.motion > 0) wobble.restart() }
             SequentialAnimation {
@@ -941,7 +941,7 @@ Window {
                 anchors.fill: parent
                 radius: height / 2
                 readonly property real k: Math.min(1, volPill.grow)
-                // a bright dot that darkens into glass as it opens (Liquid Glass: see-through, with a rim and a shine)
+                // a bright dot that darkens into glass as it opens (Frosted Glass: see-through, with a rim and a shine)
                 color: Qt.rgba(1 - 0.95 * k, 1 - 0.95 * k, 1 - 0.94 * k, Theme.glass ? 0.95 - 0.43 * k : 0.95)
                 border.color: Qt.rgba(1, 1, 1, (Theme.glass ? 0.26 : 0.18) * k)
                 Rectangle {

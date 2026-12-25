@@ -1,4 +1,4 @@
-# Media Vault — Roadmap
+# MediaVault Collector — Roadmap
 
 Status: 🟢 planned (decided, not built) · 💡 proposed (not decided yet) · ✅ shipped.
 Ideas move from Proposed to Planned once we choose to build them. Requests are welcome as
@@ -17,7 +17,6 @@ _Nothing decided yet._
 | Seek-bar previews | A thumbnail of the frame under the cursor on the progress bar | M |
 | Trailers | Play the TMDB trailer from View More | S |
 | Profiles | Separate watch progress and ratings per person; a kids profile limited by rating | M |
-| Subtitle download | Fetch missing subtitles from OpenSubtitles, synced to the audio | M |
 | Watch together | Synced playback across PCs on the same network | L |
 | Trakt / Letterboxd sync | Two-way watch history and ratings | M |
 | Year in review | A yearly page from the watch log: hours, top genres, most rewatched | S |
@@ -53,7 +52,7 @@ _Nothing decided yet._
 | 1.4.5 | A tab inside another tab's folder takes its files; r18.dev matches content IDs and folder codes |
 | 1.4.4 | JAV details from r18.dev by the code in the file name |
 | 1.4.3 | Fast with big libraries: card pictures prepared in the background, first screen of every tab preloaded |
-| 1.4.2 | Liquid Glass player controls; phone pages with resume and watched sync, series and box-set pages, search, subtitles |
+| 1.4.2 | Frosted Glass player controls; phone pages with resume and watched sync, series and box-set pages, search, subtitles |
 | 1.4.1 | View More carousel turns without a blink; pop-up windows grow with a big window |
 | 1.4.0 | Remote access through Tailscale (password, QR code, home-screen app); video converts as it streams |
 | 1.3.9 | Folder pictures framed or fitted; folder card size; Part / Episode names; 3D / VR format picker in the player |

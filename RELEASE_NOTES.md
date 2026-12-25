@@ -20,6 +20,9 @@ or download `MediaVault_v2.0.0_setup.exe` below.
   open title); Forward goes back again.
 - **A scroll bar in *Generate a picture*** when there are more thumbnails than fit, and holding the wheel button now
   also scrolls the Spotlight and actor lists.
+- **Fixed: *Save* could be below the edge of *Generate a picture*** in a smaller window.
+- **The glass player controls are now called Frosted Glass** (Settings › Playback › *Frosted Glass player controls*).
+  They look the same.
 - **Fixed: needless picture errors in the log for video files** (from 1.5.14).
 - Pictures made before this are square and show cropped at the top and bottom: remove them and make them again.
 
@@ -337,15 +340,15 @@ or download `MediaVault_v2.0.0_setup.exe` below.
 - **Videos convert as they stream.** Files a phone or browser cannot play (MKV, HEVC, surround Opus...) are converted
   on the fly to 1080p, 720p or 480p, on your graphics card when it can. Add ffmpeg in Settings › About & Updates ›
   Components. Converted pieces live in a temporary folder and are deleted on their own.
-- **The phone pages, redone in Liquid Glass.** Frosted header, tabs and panels over the cover art.
+- **The phone pages, redone in Frosted Glass.** Frosted header, tabs and panels over the cover art.
   - Resume where you stopped, on the phone or on the PC: your place is saved as you watch, and a video counts as
     watched at 92 %, just like on the PC. Tabs that do not track watched videos stay that way.
   - Continue Watching row, search, series and box-set pages with every episode, and the next episode starts by itself.
   - Folder tabs such as Artists show a card per folder, with your folder pictures.
   - Subtitles: .srt and .vtt files next to the video, and text subtitles inside the file (with ffmpeg).
-- **Liquid Glass player controls.** The title floats in a glass capsule, the control bar and volume are glass, and
+- **Frosted Glass player controls.** The title floats in a glass capsule, the control bar and volume are glass, and
   the volume that drops down from the top stretches like liquid as you change it. Prefer the old look? Settings ›
-  Playback › *Liquid Glass player controls* switches back to Classic at once.
+  Playback › *Frosted Glass player controls* switches back to Classic at once.
 - **Pop-up windows grow with the window.** Settings, View More and the other sheets scale up, contents and all, on a
   big window or screen.
 

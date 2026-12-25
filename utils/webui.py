@@ -1,4 +1,4 @@
-"""The pages a phone (or any browser) sees: library, folders, a series or box set, the player. Liquid Glass styled:
+"""The pages a phone (or any browser) sees: library, folders, a series or box set, the player. Frosted Glass styled:
 frosted, see-through panels (the page's art shows through, blurred) with a bright rim, capsule controls.
 
 Every value from the library is HTML-escaped; every address is built from library ids, never from a path.
@@ -22,7 +22,7 @@ a{color:inherit;text-decoration:none}
 /* the page's art, blurred, behind everything: what the glass has to show through */
 .bg{position:fixed;inset:-40px;z-index:-1;background:#000 center/cover no-repeat;filter:blur(40px) saturate(1.4) brightness(.55);transform:translateZ(0)}
 .bg.none{background:radial-gradient(120% 80% at 20% 0%,#1d2a4a 0%,#000 60%),radial-gradient(90% 70% at 100% 30%,#3a1d3f 0%,transparent 60%)}
-/* Liquid Glass: frosted, a little see-through, a bright rim on top, a soft shadow under */
+/* Frosted Glass: frosted, a little see-through, a bright rim on top, a soft shadow under */
 .glass{background:var(--glass);-webkit-backdrop-filter:blur(26px) saturate(180%);backdrop-filter:blur(26px) saturate(180%);
  border:1px solid var(--rim);box-shadow:inset 0 1px 0 var(--glass-hi),inset 0 -1px 0 rgba(0,0,0,.25),0 8px 30px rgba(0,0,0,.35)}
 header{position:sticky;top:0;z-index:5;margin:0;padding:10px 14px;padding-top:max(10px,env(safe-area-inset-top));

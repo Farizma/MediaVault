@@ -6,6 +6,7 @@
 
 A Windows media library and player. Point it at your folders and it keeps the library up to date by itself:
 it finds new videos, looks up covers and details, and plays everything in a full-screen player with glass controls.
+It was called Media Vault before version 2.0.0.
 PySide6 + QML front end, Python back end, mpv or VLC for playback.
 
 ![The library](docs/images/dashboard.png)
@@ -22,6 +23,16 @@ The setup file is not code-signed yet, so Windows SmartScreen may say it "protec
 Updates: Settings › About › Updates checks GitHub, shows what's new, and installs new versions inside MediaVault,
 with no wizard. It closes, updates, opens again and shows what changed.
 
+**Update channels** (same page):
+
+| Channel | What you get |
+|---|---|
+| **Stable** | Finished releases. Best for everyday use, and what you start on. |
+| **Beta** | New features early, before everyone gets them. Expect the odd rough edge. |
+| **Nightly** | Every change as it is made, for testing. It can break, so back up first. Offered only with developer mode on (Settings › About › Advanced). |
+
+Updating from Media Vault 1.x replaces the old app and its shortcuts. Your library, settings and sign-ins stay where they are.
+
 ## First start
 
 A short setup asks for your folders (each becomes a tab) and, optionally, a TMDB key for posters and synopses.
@@ -35,14 +46,21 @@ or take it again any time from Settings › About › Help.
 ### Library
 - **Tabs per folder**, renamable and draggable, with optional subtabs from subfolders and folder-card tabs.
   A tab inside another tab's folder takes over its files.
-- **Search** across title, synopsis, tags, genres, notes, year and format; sort, genre / quality / unwatched
-  filters, favourites, a watchlist and *Surprise me*.
+- **Folder pictures:** on a folder-card tab, choose your own 16:9 picture for a folder, or right-click it ›
+  *Generate a picture*: four of its thumbnails side by side, each dragged into place, with an optional banner title.
+- **Spotlight** (Ctrl+K): titles from every tab as you type, plus actors, genres, studios and tags. Its **Search page**
+  combines filters (include or leave out), years, quality and its own sorting.
+- **Filters in each tab:** sort, genre, quality, unwatched, favourites, a watchlist and *Surprise me*.
 - **Three layouts per tab:** Grid, Shelf (DVD spines) and Landscape (16:9 thumbnails).
 - **Continue Watching** and **Recently Added** rows, and a recommended billboard.
 - **Box sets:** films of a series (TMDB collections, or "Part 1 / Ep 1" names) share one card; make your own,
-  move films between sets, or ungroup one.
+  move films between sets, or ungroup one. A series kept in one folder per season is one card.
 - **Big libraries stay fast:** card pictures are prepared in the background, and the first screen of every tab
-  is ready before you open it.
+  is ready before you open it. The vault shows right away and spins while the library loads behind it.
+- **Mouse:** the side buttons go back and forward; hold the wheel down and move to scroll.
+- **Pictures** in JPG, PNG, WebP, AVIF, BMP and TIFF.
+
+![Generating a folder picture](docs/images/folder-picture.png)
 
 ### View More
 - A **3D DVD box** you can spin and zoom, with front, spine, back and disc art. Scraped art first; yours always wins.
@@ -52,7 +70,7 @@ or take it again any time from Settings › About › Help.
 - **Actor pages:** click a face in Cast for a full-size photo, their details and biography, and every title of theirs
   in your vault.
 - **Show in folder**, **Open .nfo**, and for JAV titles the product code (for example SONE-360) under the title.
-- Resume or start over; choose a thumbnail from the video.
+- Resume or start over; choose a thumbnail from the video, or generate **screengrabs** for the Gallery.
 
 <p>
   <img src="docs/images/view-more.png" width="66%" alt="View More">
@@ -74,7 +92,9 @@ or take it again any time from Settings › About › Help.
 - mpv or VLC, chosen from your hardware. Track, subtitle and audio-delay controls, speed 0.5×–3×, upscaling,
   HDR tone mapping or passthrough, and 3D / VR formats (180°, 360°, fisheye).
 - Skip intro, skip credits into a next-episode countdown, picture in picture, black out other screens,
-  snapshot to box art or fanart.
+  snapshot to box art or fanart, and subtitles found online (OpenSubtitles, with a free key).
+- When a video ends: close, stay on a black screen, or play it again. The volume and window size are remembered.
+- A video opened from Windows (double-click or *Open with*) opens in front, on its own, without the library.
 - **Keyboard and game controller**, remappable in Settings › Playback › Controls.
 
 ### Everywhere else
@@ -84,11 +104,11 @@ or take it again any time from Settings › About › Help.
 - **Privacy lock** on launch: password, Windows Hello, security keys or phone passkeys; private tabs.
 - **Insights:** watch time and favourite genres from what you actually watched.
 - **Library Status:** duplicates (best copy marked), missing episodes, missing artwork and offline folders.
-- **Themes:** eight dark themes including a custom one, optional animated colours, Liquid Glass or Classic controls.
+- **Themes:** eight dark themes including a custom one, optional animated colours, Frosted Glass or Classic controls.
 - **Discord status**, optional, with privacy settings.
 - **Backups:** automatic database backups, and portable `.mvault` files with the whole library and its artwork.
-- **About & Updates:** every tool MediaVault uses with its version, updated one at a time or all at once,
-  each with a rollback.
+- **Settings** in five categories with tabs: Library, Appearance, Playback, Privacy & Services, and About.
+- **Updates:** every tool MediaVault uses with its version, updated one at a time or all at once, each with a rollback.
 
 ![Settings](docs/images/settings.png)
 
@@ -110,8 +130,9 @@ On first start a setup window installs anything missing (PySide6, mpv/VLC, watch
 Tests: `python -m unittest discover -s tests` (Qt tests need `QT_QPA_PLATFORM=offscreen` on a machine without a display).
 Installer: `python build_installer.py` on Windows (PyInstaller, then Inno Setup 6) makes
 `dist/MediaVault_v<version>_setup.exe`. Releases are built by `.github/workflows/release.yml`: raise `VERSION`
-in `version.py` and push to `main`; the workflow tests, builds the setup on Windows, and publishes release
-`v<version>`.
+in `version.py`, add its section to `RELEASE_NOTES.md` and push to `main`; the workflow tests, builds the setup on
+Windows, and publishes release `v<version>` with that version's notes. A push to `beta` or `nightly` publishes a
+pre-release for that channel instead, `v<version>-beta.<build>`.
 
 ## Reporting a problem
 

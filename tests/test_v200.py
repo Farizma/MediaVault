@@ -56,6 +56,33 @@ class ChannelTests(unittest.TestCase):
             out = components.whats_new("2.0.0", "2.1.0-beta.10")
         self.assertEqual([v["version"] for v in out["versions"]], ["2.1.0"])
 
+    def test_skipped_versions_come_from_their_own_releases(self):
+        def one(v, pre=False):
+            return {**rel(f"v{v}", pre), "body": f"### {v}\n- Notes of {v}\n"}
+        every = [one("2.2.0"), one("2.1.0"), one("2.1.5", pre=True), one("2.0.0")]
+        with mock.patch.object(components, "_get_json", lambda url: every if "per_page" in url else every[0]):
+            out = components.whats_new("2.0.0", "2.2.0")
+        self.assertEqual([v["version"] for v in out["versions"]], ["2.2.0", "2.1.0"])
+
+        def offline(url):
+            if "per_page" in url:
+                raise OSError("rate limited")
+            return every[0]
+        with mock.patch.object(components, "_get_json", offline):
+            self.assertEqual([v["version"] for v in components.whats_new("2.0.0", "2.2.0")["versions"]], ["2.2.0"])
+
+    def test_a_release_is_published_with_only_its_own_notes(self):
+        sys.path.insert(0, str(ROOT / "tools"))
+        import latest_notes
+        text = (ROOT / "RELEASE_NOTES.md").read_text(encoding="utf-8")
+        out = latest_notes.latest(text, version.VERSION + "-beta.3")
+        number = version.VERSION.split("-")[0]
+        self.assertEqual(list(components.note_sections(out)), [number])
+        self.assertIn("Install or update", out)
+        self.assertNotIn("### 1.5.14", out)
+        with self.assertRaises(SystemExit):
+            latest_notes.latest(text, "99.0.0")
+
     def test_installers_only_from_this_repo_old_name_or_new(self):
         for repo in version.REPOS:
             with self.assertRaisesRegex(ValueError, "checksum"):      # address accepted; then it wants the checksum

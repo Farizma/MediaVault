@@ -115,9 +115,8 @@ jobs:
         run: |
           $v = python -c "from version import VERSION; print(VERSION)"
           $setup = "dist\MediaVault_v${v}_setup.exe"
-          $hash = (Get-FileHash $setup -Algorithm SHA256).Hash.ToLower()
-          $notes = (Get-Content RELEASE_NOTES.md -Raw) + "`n`nSHA-256 of MediaVault_v${v}_setup.exe: ``$hash``"
-          Set-Content release-notes.txt $notes
+          python tools/latest_notes.py release-notes.txt $setup      # this version's notes only
+          if ($LASTEXITCODE -ne 0) { exit 1 }
           $tag = "v$v"
           if ("${{ steps.plan.outputs.replace }}" -eq "true") {
             # same version, rebuilt from this commit: the tag moves here and the release is made again

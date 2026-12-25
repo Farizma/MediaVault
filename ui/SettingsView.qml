@@ -541,7 +541,7 @@ Item {
                     }
                     Toggle {
                         Layout.fillWidth: true
-                        text: "Liquid Glass player controls"
+                        text: "Frosted Glass player controls"
                         hint: "Frosted glass title bar, controls and volume. Off: the classic dark controls."
                         checked: Backend.setting("hud_style") !== "classic"
                         onToggled: Backend.setSetting("hud_style", checked ? "glass" : "classic")

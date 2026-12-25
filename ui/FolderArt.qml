@@ -54,7 +54,8 @@ Sheet {
         spacing: 14
         Item {
             id: stage
-            width: parent.width; height: width * 9 / 16
+            // smaller in a low window, so Save is on screen without scrolling (430: everything else in the popup)
+            width: Math.min(parent.width, Math.max(320, (art.height / art.zoom - 48 - 430) * 16 / 9)); height: width * 9 / 16
             anchors.horizontalCenter: parent.horizontalCenter
             readonly property real k: width / 1280
             Row {

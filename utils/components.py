@@ -197,11 +197,19 @@ def note_sections(body: str) -> dict:
 
 def whats_new(since: str, upto: str = "") -> dict:
     """The changes after version `since`, up to `upto` (default: the newest release), newest first:
-    {"version": newest, "page": its release page, "versions": [{"version", "notes"}]}. Notes come from the
-    release of `upto` (it carries the history), so versions you skipped are included."""
+    {"version": newest, "page": its release page, "versions": [{"version", "notes"}]}. A release's notes are only its
+    own (before 2.0.0 they carried the history), so versions you skipped are read from their own releases."""
+    skipped = []
+    if since not in ("", "0"):
+        try:
+            skipped = [x.get("body") or "" for x in _releases() if not (x.get("draft") or x.get("prerelease"))]
+        except Exception:
+            skipped = []                               # the newest version's own notes still show
     r = _get_json(version.RELEASES_API.rsplit("/", 1)[0] + f"/tags/v{upto}") if upto else _newest_release()
     tag = (r.get("tag_name") or "").lstrip("vV")
     parts = note_sections(r.get("body") or "")
+    for body in skipped:
+        parts = {**note_sections(body), **parts}
     picked = [{"version": v, "notes": n} for v, n in parts.items() if newer(v, since) and not newer(v, tag.split("-")[0])]     # a beta's notes sit under its own number
     picked.sort(key=lambda x: _vt(x["version"]), reverse=True)
     if not picked and r.get("body"):

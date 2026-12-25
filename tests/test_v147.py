@@ -1,5 +1,5 @@
 """1.4.2: the phone pages: resume and watched sync, series and box-set pages, search, subtitles, folder cards,
-Liquid Glass styling."""
+Frosted Glass styling."""
 import http.client
 import json
 import os
@@ -84,7 +84,7 @@ class PhoneTests(unittest.TestCase):
     def test_library_groups_series_and_sets_and_searches(self):
         r, body = self.get(f"/{self.t}/")
         self.assertEqual(r.status, 200)
-        self.assertIn('class="glass', body)                                   # Liquid Glass
+        self.assertIn('class="glass', body)                                   # Frosted Glass
         self.assertIn(f"/{self.t}/series/", body)                             # one card for the series
         self.assertIn(f"/{self.t}/set/7", body)                               # one card for the box set
         self.assertNotIn(">Dune: Part Two<", body)
