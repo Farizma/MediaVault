@@ -6,7 +6,7 @@ Rectangle {
     id: root
     property string kind: "appearance"
     property color tint: Theme.blue
-    width: 24; height: 24; radius: 7
+    width: 24; height: width; radius: width * 0.29
     color: tint
     gradient: Gradient {               // a soft top-down sheen, like the system icons
         GradientStop { position: 0; color: Qt.lighter(root.tint, 1.18) }
@@ -15,11 +15,12 @@ Rectangle {
     Canvas {
         id: glyph
         anchors.centerIn: parent
-        width: 14; height: 14
+        width: root.width * 14 / 24; height: width
+        onWidthChanged: requestPaint()
         property string kind: root.kind
         onKindChanged: requestPaint()
         onPaint: {
-            var c = getContext("2d"); c.reset()
+            var c = getContext("2d"); c.reset(); c.scale(width / 14, width / 14)
             c.fillStyle = "#FFFFFF"; c.strokeStyle = "#FFFFFF"; c.lineWidth = 1.6; c.lineJoin = "round"; c.lineCap = "round"
             switch (kind) {
             case "appearance":       // contrast: a circle, left half filled

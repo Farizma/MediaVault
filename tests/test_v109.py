@@ -252,7 +252,7 @@ class DesktopShortcutTests(unittest.TestCase):
     def test_installer_never_makes_a_second_shortcut(self):
         iss = (ROOT / "installer.iss").read_text(encoding="utf-8")
         self.assertIn("Tasks: desktopicon; Check: DesktopIconNeeded", iss)
-        self.assertIn("DeleteFile(ExpandConstant('{userdesktop}\\Media Vault.lnk'))", iss)
+        self.assertIn("DeleteFile(ExpandConstant('{userdesktop}\\MediaVault Collector.lnk'))", iss)
 
 
 if __name__ == "__main__":

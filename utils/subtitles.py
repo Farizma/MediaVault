@@ -1,5 +1,5 @@
 """Find subtitles online (the player's Audio & Subtitles panel > "Find subtitles online"): OpenSubtitles' REST API,
-with your own free API key (Settings > Integrations & APIs). One request to search, one to get the download link.
+with your own free API key (Settings > Privacy & Services > Integrations). One request to search, one to get the download link.
 The file is saved in the hidden .vault-assets folder next to the video, never over anything of yours."""
 import json
 import urllib.error

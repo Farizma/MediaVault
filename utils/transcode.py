@@ -5,10 +5,10 @@ ffmpeg makes an HLS stream (the format Safari plays natively, and every other br
 H.264 video at the chosen height and AAC stereo sound, in 4-second pieces written to a scratch folder as fast as
 the PC can make them. The graphics card does the work when it can (NVIDIA NVENC, AMD AMF, Intel Quick Sync), else
 the processor (libx264). A conversion nobody has asked for in 15 minutes (a long pause) is stopped and its folder
-removed; all of them go when streaming stops or Media Vault closes, and anything a crash left behind is cleared at
+removed; all of them go when streaming stops or MediaVault closes, and anything a crash left behind is cleared at
 the next start. Nothing is ever written beside your videos.
 
-ffmpeg is an optional download (Settings > About & Updates, or the Streaming page's button), kept in bin/ffmpeg/.
+ffmpeg is an optional download (Settings > About > Updates, or the Streaming page's button), kept in bin/ffmpeg/.
 """
 import logging
 import os

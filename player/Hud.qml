@@ -898,7 +898,7 @@ Window {
                 Repeater { model: root.castList
                     Row2 { label: modelData.name + "  \u00B7  " + modelData.kind; onPicked: { root.popup = ""; Backend.castPlaying(modelData.id) } } }
                 Text { visible: root.castList.length === 0; Layout.fillWidth: true; wrapMode: Text.Wrap; leftPadding: 10; rightPadding: 10; bottomPadding: 6
-                    color: Theme.muted; font.pixelSize: 12; text: "Looking for AirPlay and Chromecast devices\u2026 (add-ons: Settings \u203A Streaming)" }
+                    color: Theme.muted; font.pixelSize: 12; text: "Looking for AirPlay and Chromecast devices\u2026 (add-ons: Settings \u203A Playback \u203A Streaming)" }
             }
         }
 

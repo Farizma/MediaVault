@@ -138,7 +138,7 @@ class WiringTests(unittest.TestCase):
         self.assertIn('a === "viewMore" && currentItem', dash)
         self.assertIn('stepTab(a === "nextTab" ? 1 : -1)', dash)
         self.assertIn("Backend.keyAction(e.key, e.modifiers)", detail)
-        self.assertIn('["Controls", "#FF2D55", "controls"]', settings)
+        self.assertIn('["Controls", "Controls"]', settings)
         for f in ("Sheet", "SettingsView", "FixMatch", "InsightsSheet", "PickerView", "FolderSheet", "ArtCropper", "ResumeAsk"):
             self.assertIn('Backend.keyAction(e.key, e.modifiers)', read("ui", f + ".qml"), f)   # a remapped Back closes it
         self.assertIn("tests.test_v137", read(".github", "workflows", "release.yml"))

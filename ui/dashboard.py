@@ -22,7 +22,7 @@ from . import dvd_box, file_url, pick_folder, pick_image
 
 log = logging.getLogger(__name__)
 BILLBOARD_SIZE = 8  # titles in the recommended carousel
-SETTINGS = {"tour_pending", "tmdb_key", "omdb_key", "tpdb_key", "deepl_key", "translate_japanese", "folder_card_size", "night_mode", "reduce_motion", "hud_style", "upscale_level", "show_insights", "core", "theme",
+SETTINGS = {"tour_pending", "update_channel", "developer_mode", "components_open", "components_hide_ok", "tmdb_key", "omdb_key", "tpdb_key", "deepl_key", "translate_japanese", "folder_card_size", "night_mode", "reduce_motion", "hud_style", "upscale_level", "show_insights", "core", "theme",
             "custom_accent", "custom_highlight", "custom_page", "custom_surface", "custom_card", "custom_text",
             "custom_muted", "custom_amber", "custom_red", "auto_credits", "start_fullscreen", "player_window_size", "at_end", "auto_tags",
             "fanart_key", "animated_theme", "hover_preview", "detail_order", "title_language", "group_collections", "discord", "discord_detail", "discord_app_id",
@@ -858,7 +858,7 @@ class Dashboard(QObject):
     layoutChanged = Signal()           # the tab shown now is a DVD tab (grid / shelf) or a Landscape one
     subfoldersReady = Signal(int, "QVariantList")    # folder id, its subfolders (Configure > Subfolders)
     subtabsChanged = Signal()                        # the subtabs under a folder tab (its first-level subfolders)
-    padButton = Signal(str)            # a controller button, while Settings > Controls waits for one
+    padButton = Signal(str)            # a controller button, while Settings > Playback > Controls waits for one
     minimizeWindow = Signal()          # picture in picture: only the small video window stays on screen
     thumbnailsReady = Signal(int)
     screengrabsReady = Signal(str, "QVariantList")     # title key, [{id, at, ok}] per slot
@@ -872,11 +872,11 @@ class Dashboard(QObject):
     whatsNew = Signal("QVariantMap")               # {mode: "preview" | "installed", version, page, versions, error}        # person id, what their site says (an actor page fills in)
     translationReady = Signal(str, str, str)     # token, English, error: a Fix Scraped Data translation preview
     artPicked = Signal(str, str, str, str)       # key, face, image url, path: View More opens its crop editor
-    componentsChecked = Signal("QVariantList")   # Settings > About & Updates, after a check or an update
+    componentsChecked = Signal("QVariantList")   # Settings > About > Updates, after a check or an update
     updateCountChanged = Signal()                # how many things have an update (badge on Settings)
     startupReadyChanged = Signal()               # the library is loaded: the opening vault may open
     lockedChanged = Signal()                     # Privacy lock: the lock screen shows / goes away
-    lockChanged = Signal()                       # a sign-in was added or removed (Settings > Privacy)
+    lockChanged = Signal()                       # a sign-in was added or removed (Settings > Privacy & Services > Lock)
     unlockResult = Signal(bool, str)             # ok, message for the lock screen
     _unlocked = Signal()                         # from a worker thread: open the library (on the main thread)
     continueChanged = Signal()                   # the Continue Watching row
@@ -884,7 +884,8 @@ class Dashboard(QObject):
     undoOffered = Signal(str)                    # a message with an Undo button (Backend.undoLast)
     jobsChanged = Signal()                       # progress pills under the top bar (utils/progress.py)
     _progress = Signal("QVariantMap")            # from any thread: one job's new state, handled on the main thread
-    _quitForUpdate = Signal()                    # from a worker thread: close Media Vault so setup can replace it
+    _firstPictures = Signal()                    # from a worker thread: the first screen's pictures are in memory
+    _quitForUpdate = Signal()                    # from a worker thread: close MediaVault so setup can replace it
     appUpdateProgress = Signal(float)            # 0..1 while the new setup.exe downloads; -1 = failed              # path, suggested tab name
     matchResults = Signal(str, "QVariantList")   # key, candidates
     matchWaiting = Signal(str, "QVariantList")   # key, the sites still answering ([] = the search is over)
@@ -909,7 +910,7 @@ class Dashboard(QObject):
         self._subtab_of: dict[int, str] = {}        # the subtab each tab was left on (this session)
         self._billboard, self._insights = {"visible": False, "items": []}, {}
         self._bb_keys: list[str] = []  # the carousel deck; kept across refreshes so it does not reshuffle
-        self._ignored_now: dict[str, set] = {}   # Library health: hidden until Media Vault restarts
+        self._ignored_now: dict[str, set] = {}   # Library health: hidden until MediaVault restarts
         self._offline: list[str] = []
         self.stream = streaming.StreamServer()
         self._remote_info: dict = {}
@@ -939,6 +940,7 @@ class Dashboard(QObject):
         self._update_count = 0
         self._startup_ready = False
         self.componentsChecked.connect(self._count_updates)
+        self._firstPictures.connect(self.mark_ready)
         self._quitForUpdate.connect(self._quit_for_update)     # queued: runs on the main thread
         self._locked = False
         self._unlocking = False
@@ -1062,7 +1064,7 @@ class Dashboard(QObject):
 
     @Slot()
     def lockNow(self):
-        """Settings > Privacy > Lock now: stop playback and show the lock screen."""
+        """Settings > Privacy & Services > Lock > Lock now: stop playback and show the lock screen."""
         self._lock_now()
 
     def _lock_now(self, quiet: bool = False):
@@ -1094,7 +1096,7 @@ class Dashboard(QObject):
         except ValueError as e:
             return str(e)
         self.lockChanged.emit()
-        self.toast.emit("Password set: Media Vault asks for it when it starts")
+        self.toast.emit("Password set: MediaVault asks for it when it starts")
         return ""
 
     @Slot()
@@ -1129,6 +1131,7 @@ class Dashboard(QObject):
         self.lockChanged.emit()
         self.toast.emit("Lock turned off")
 
+    @Slot()
     def mark_ready(self):
         if not self._startup_ready:
             self._startup_ready = True
@@ -1328,7 +1331,7 @@ class Dashboard(QObject):
             save_folder_picture(path, x, y, w, h, turns, folder_picture_path(self._tab, rel))
         except Exception as e:
             log.warning("folder picture %s: %s", path, e)
-            self.toast.emit("That file is not a picture Media Vault can read")
+            self.toast.emit("That file is not a picture MediaVault can read")
             return
         self._refresh_subtabs()
 
@@ -1576,7 +1579,7 @@ class Dashboard(QObject):
             self._recent = rows
             self.recentChanged.emit()
 
-    # -- keyboard and controller: one list of actions, each remappable in Settings > Controls (utils/controls.py)
+    # -- keyboard and controller: one list of actions, each remappable in Settings > Playback > Controls (utils/controls.py)
     @Slot()
     def pressEscape(self):
         """The mouse's Back button over a window inside the app: it closes it, as Esc does."""
@@ -1821,7 +1824,8 @@ class Dashboard(QObject):
         t = time.perf_counter()
         self.reload()
         log.info("library: %d cards on screen, built in %d ms", self.library.rowCount(), (time.perf_counter() - t) * 1000)
-        self.mark_ready()        # the cards and the carousel are in: the opening vault can open
+        # the vault opens once the first screen's pictures are in memory too, or after a second at most
+        QTimer.singleShot(1000, self.mark_ready)
         self.warm_cards()
 
     def warm_cards(self):
@@ -1842,6 +1846,8 @@ class Dashboard(QObject):
             try:
                 t = time.perf_counter()
                 jobs = card_jobs(dpr)
+                cardcache.warm([j for j in jobs if j[4] and cardcache.CACHE.has_copy(*j[:4])])
+                self._firstPictures.emit()
                 missing = sum(1 for j in jobs if not cardcache.CACHE.has_copy(*j[:4]))
                 listed = time.perf_counter() - t
                 if missing > 50:            # the first start after updating (or a big new folder): show it
@@ -2052,7 +2058,7 @@ class Dashboard(QObject):
             try:
                 if link["source"] == "tpdb":
                     if not keys.get("tpdb"):
-                        raise scraper.ScrapeError("ThePornDB links need a ThePornDB token (Settings \u203A Integrations & APIs)")
+                        raise scraper.ScrapeError("ThePornDB links need a ThePornDB token (Settings \u203A Privacy & Services \u203A Integrations)")
                     h = self._fetch_hit(key, "tpdb", link["id"])
                     row = {"id": link["id"], "source": "tpdb"}
                 elif link["source"] in ("mal", "tvmaze", "kitsu", "r18"):
@@ -2064,12 +2070,12 @@ class Dashboard(QObject):
                     row = {"id": str(aid), "source": "anilist"}
                 elif link["source"] == "tmdb":
                     if not keys.get("tmdb"):
-                        raise scraper.ScrapeError("TMDB links need a TMDB API key (Settings \u203A Integrations & APIs)")
+                        raise scraper.ScrapeError("TMDB links need a TMDB API key (Settings \u203A Privacy & Services \u203A Integrations)")
                     h = scraper.tmdb_details(link["kind"], int(link["id"]), keys["tmdb"])
                     row = {"id": f"{'tv' if link['kind'] == 'show' else 'movie'}:{link['id']}", "source": "tmdb"}
                 else:
                     if not keys.get("omdb"):
-                        raise scraper.ScrapeError("IMDb links need an OMDb API key (Settings \u203A Integrations & APIs)")
+                        raise scraper.ScrapeError("IMDb links need an OMDb API key (Settings \u203A Privacy & Services \u203A Integrations)")
                     h = scraper.omdb_details(link["id"], keys["omdb"])
                     row = {"id": link["id"], "source": "omdb"}
                 row.update(title=h.get("title") or "", year=(h.get("release_date") or "")[:4],
@@ -2129,8 +2135,8 @@ class Dashboard(QObject):
                     self.matchFailed.emit(key, "; ".join(errors))
                 else:
                     self.matchResults.emit(key, [])
-        if q and not link and re.match(r"https?://", q, re.I):     # a page Media Vault cannot read: say so, not search its address
-            self.matchFailed.emit(key, "Media Vault does not read links from that site. It reads TMDB, AniList, MyAnimeList, "
+        if q and not link and re.match(r"https?://", q, re.I):     # a page MediaVault cannot read: say so, not search its address
+            self.matchFailed.emit(key, "MediaVault does not read links from that site. It reads TMDB, AniList, MyAnimeList, "
                                        "IMDb, TVmaze, Kitsu, ThePornDB (scenes, movies, JAV) and r18.dev pages")
             return
         if q:
@@ -2428,7 +2434,7 @@ class Dashboard(QObject):
                         "photo": file_url(photo) if photo and photo.exists() else ""})
         return out
 
-    # -- what's new: before an update (preview) and once after one (Media Vault reopened on a newer version)
+    # -- what's new: before an update (preview) and once after one (MediaVault reopened on a newer version)
     @Slot()
     def previewUpdate(self):
         """The changes in the newest release since this version, from its GitHub release notes."""
@@ -2461,7 +2467,7 @@ class Dashboard(QObject):
             try:
                 out = components.whats_new(since or "0", upto)
                 if only:
-                    out["versions"] = [v for v in out["versions"] if v["version"] == upto][:1]
+                    out["versions"] = [v for v in out["versions"] if v["version"] == upto.split("-")[0]][:1]
             except Exception as e:
                 log.warning("release notes: %s", e)
                 import version
@@ -2604,7 +2610,7 @@ class Dashboard(QObject):
 
     @Slot("QVariantList", result="QVariant")       # a list: QML's array arrives as one (QVariant gave a QJSValue)
     def actorLabels(self, facts):
-        """Labels to suggest for a new detail: all Media Vault uses, less those already on the page being edited."""
+        """Labels to suggest for a new detail: all MediaVault uses, less those already on the page being edited."""
         from utils import people
         return people.labels_for([list(f) for f in (facts or []) if f])
 
@@ -2864,7 +2870,7 @@ class Dashboard(QObject):
             return True
         except Exception as e:
             log.warning("actor photo %s: %s", path, e)
-            self.toast.emit("That file is not a picture Media Vault can read")
+            self.toast.emit("That file is not a picture MediaVault can read")
             return False
 
     # -- box sets you edit: add a film to a set (or a new one), take it out, or ungroup a whole set
@@ -3069,8 +3075,8 @@ class Dashboard(QObject):
         self._sync_nfo(key)
 
     def _sync_nfo(self, key: str):
-        """A folder with Save .nfo files ticked: an edit in Media Vault goes into the title's .nfo straight away (only
-        the tags Media Vault keeps; the rest of the file stays)."""
+        """A folder with Save .nfo files ticked: an edit in MediaVault goes into the title's .nfo straight away (only
+        the tags MediaVault keeps; the rest of the file stays)."""
         item = self._one_file(key)
         if not item or item.get("media_type") != "movie":
             return
@@ -3085,7 +3091,7 @@ class Dashboard(QObject):
     @Slot(str)
     def translateSynopsis(self, key: str):
         """View More > Translate to English: a Japanese title and description put into English (DeepL with a key in
-        Settings > Integrations & APIs, else Google Translate). The Japanese title stays, as the original title."""
+        Settings > Privacy & Services > Integrations, else Google Translate). The Japanese title stays, as the original title."""
         d = self._detail(key) or {}
         title, text = d.get("title") or "", d.get("synopsis") or ""
         if not (translate.is_japanese(title) or translate.is_japanese(text)):
@@ -3128,7 +3134,7 @@ class Dashboard(QObject):
 
     @Slot(str)
     def createNfo(self, key: str):
-        """View More > Create .nfo: a template beside the video, filled with what Media Vault knows, opened in your
+        """View More > Create .nfo: a template beside the video, filled with what MediaVault knows, opened in your
         text editor. Edit it, save it, then Read .nfo."""
         item = self._one_file(key)
         if not item:
@@ -3149,7 +3155,7 @@ class Dashboard(QObject):
 
     @Slot(str)
     def updateNfo(self, key: str):
-        """View More > Update .nfo: the .nfo rewritten with the details you see now (what you changed in Media Vault)."""
+        """View More > Update .nfo: the .nfo rewritten with the details you see now (what you changed in MediaVault)."""
         item = self._one_file(key)
         if not item:
             return
@@ -3171,7 +3177,7 @@ class Dashboard(QObject):
 
     @Slot(str)
     def rewriteNfo(self, key: str):
-        """View More > Rewrite .nfo: one fresh .nfo with only the fields Media Vault reads, combining these details with
+        """View More > Rewrite .nfo: one fresh .nfo with only the fields MediaVault reads, combining these details with
         every .nfo beside the video (the old ones are backed up first)."""
         item = self._one_file(key)
         if not item:
@@ -3181,7 +3187,7 @@ class Dashboard(QObject):
         except (OSError, SyntaxError) as e:
             self.toast.emit(f"Could not write the .nfo: {e}")
             return
-        self.toast.emit(f"Rewrote {dest.name}: the old one is in Media Vault's backups")
+        self.toast.emit(f"Rewrote {dest.name}: the old one is in MediaVault's backups")
         self.boxArtChanged.emit(key)
 
     @Slot(int)
@@ -3189,7 +3195,7 @@ class Dashboard(QObject):
         """A folder's Configure window > Rewrite .nfo files: every film's .nfo made again and combined (see rewriteNfo)."""
         def work():
             n = nfo.rewrite_many(db.list_media(dir_id))
-            self.toast.emit(f"Rewrote {n} .nfo file{'s' if n != 1 else ''}; the old ones are in Media Vault's backups")
+            self.toast.emit(f"Rewrote {n} .nfo file{'s' if n != 1 else ''}; the old ones are in MediaVault's backups")
         threading.Thread(target=work, daemon=True, name="nfo-rewrite").start()
 
     @Slot(str)
@@ -3697,6 +3703,8 @@ class Dashboard(QObject):
         if key.startswith("custom_") and value and not re.match(r"^#[0-9A-Fa-f]{6}$", value):   # "" = back to default
             return
         db.set_setting(key, value.strip() if key.endswith("_key") else value)
+        if key == "developer_mode" and value != "1" and db.get_setting("update_channel") == "nightly":
+            db.set_setting("update_channel", "stable")       # not waiting there for the next time it is turned on
         engine = self.app.engine
         if key == "night_mode":
             engine.night = value == "1"
@@ -3721,7 +3729,7 @@ class Dashboard(QObject):
             from utils import gpu_pref
             try:
                 if gpu_pref.apply(value != "0") == "yours":
-                    self.toast.emit("You chose a GPU for Media Vault in Windows' Graphics settings: change it there")
+                    self.toast.emit("You chose a GPU for MediaVault in Windows' Graphics settings: change it there")
             except OSError:
                 log.warning("GPU preference", exc_info=True)
         elif key in ("group_collections", "title_language"):
@@ -3779,7 +3787,7 @@ class Dashboard(QObject):
         if kind == "private_dirs":
             from utils import applock
             if not applock.enabled():
-                self.toast.emit("Set a password or another sign-in first (Settings \u203A Privacy)")
+                self.toast.emit("Set a password or another sign-in first (Settings \u203A Privacy & Services \u203A Lock)")
                 return
         v = int(value) if kind.endswith("dirs") else value
         now = set(db.hidden(kind))
@@ -4003,8 +4011,8 @@ class Dashboard(QObject):
         def run():
             from datetime import date
             from . import save_file
-            dest = save_file("Save portable backup", str(Path.home() / f"Media Vault backup {date.today()}.mvault"),
-                             "Media Vault backup (*.mvault)")
+            dest = save_file("Save portable backup", str(Path.home() / f"MediaVault backup {date.today()}.mvault"),
+                             "MediaVault backup (*.mvault)")
             if not dest:
                 return
 
@@ -4022,12 +4030,12 @@ class Dashboard(QObject):
     def importPortable(self):
         def run():
             from . import pick_files
-            src = next(iter(pick_files("Restore portable backup", str(Path.home()), "Media Vault backup (*.mvault *.zip)")), "")
+            src = next(iter(pick_files("Restore portable backup", str(Path.home()), "MediaVault backup (*.mvault *.zip)")), "")
             if not src:
                 return
             try:
                 n = backup_manager.import_portable(src)
-                self.toast.emit(f"Artwork restored ({n['art']} files). Restart Media Vault to finish restoring the library.")
+                self.toast.emit(f"Artwork restored ({n['art']} files). Restart MediaVault to finish restoring the library.")
             except Exception as e:
                 log.exception("portable import")
                 self.toast.emit(f"Could not restore: {e}")
@@ -4052,7 +4060,7 @@ class Dashboard(QObject):
 
     @Slot(result=bool)
     def fileTypesOn(self):
-        """Whether Media Vault is offered in "Open with" right now (read from Windows, not a saved guess)."""
+        """Whether MediaVault is offered in "Open with" right now (read from Windows, not a saved guess)."""
         import setup
         return setup.file_types_command() is not None
 
@@ -4065,7 +4073,7 @@ class Dashboard(QObject):
             except Exception as e:
                 log.exception("repair")
                 left = [str(e)]
-            self.toast.emit("Everything is installed. Restart Media Vault." if not left
+            self.toast.emit("Everything is installed. Restart MediaVault." if not left
                             else "Still missing: " + ", ".join(left) + ". See setup.log.")
         threading.Thread(target=work, daemon=True, name="runtime").start()
 
@@ -4086,7 +4094,7 @@ class Dashboard(QObject):
     def checkUpdates(self):
         self.app.check_updates(manual=True)
 
-    # -- Settings > Components: the tools Media Vault uses, their versions, and updates (Media Vault's own from GitHub)
+    # -- Settings > About > Updates: the tools MediaVault uses, their versions, and updates (MediaVault's own from GitHub)
     @Slot(result="QVariantList")
     def components(self):
         from utils import components
@@ -4097,6 +4105,13 @@ class Dashboard(QObject):
         import version
         from utils import components
         return {"version": version.VERSION, "repo": version.REPO, "page": version.RELEASES_PAGE, "installed": components.frozen()}
+
+    @Slot(result="QVariantMap")
+    def updateChannels(self):
+        """{current, channels: [{id, name, about}]}: nightly is only offered in developer mode."""
+        from utils import components
+        dev = db.get_setting("developer_mode") == "1"
+        return {"current": components.channel(), "channels": [c for c in components.CHANNELS if dev or c["id"] != "nightly"]}
 
     @Slot()
     def checkComponents(self):
@@ -4126,7 +4141,7 @@ class Dashboard(QObject):
 
     @Slot(str, str)
     def installAppUpdate(self, url: str, name: str):
-        """Download a Media Vault setup from GitHub and install it without the wizard: Media Vault closes, setup
+        """Download a MediaVault setup from GitHub and install it without the wizard: MediaVault closes, setup
         replaces it in the same folder and starts it again. Also used to roll back (an older release's setup)."""
         from utils import components
         if not components.frozen():
@@ -4147,7 +4162,7 @@ class Dashboard(QObject):
 
     @Slot()
     def updateAll(self):
-        """Update everything that has an update: the video engines, shader and packages first, Media Vault last
+        """Update everything that has an update: the video engines, shader and packages first, MediaVault last
         (installing it closes and reopens the app)."""
         def work():
             from utils import components
@@ -4167,7 +4182,7 @@ class Dashboard(QObject):
             if failed:
                 self.toast.emit("Could not update " + ", ".join(failed))
             elif done:
-                self.toast.emit("Updated " + ", ".join(done) + ". Restart Media Vault to use them.")
+                self.toast.emit("Updated " + ", ".join(done) + ". Restart MediaVault to use them.")
             if app.get("status") == "update" and app.get("setup") and components.frozen():
                 self.installAppUpdate(app["setup"], app["setup"].split("/")[-1])
             elif not todo:
@@ -4189,7 +4204,7 @@ class Dashboard(QObject):
 
     @Slot()
     def windowClosing(self):
-        """The library window is closing: save its size and place, then end Media Vault."""
+        """The library window is closing: save its size and place, then end MediaVault."""
         self.app._main_closing()
 
     @Slot()
@@ -4227,7 +4242,7 @@ class Dashboard(QObject):
             self.stream.stop()
         self.streamChanged.emit()
 
-    # -- Remote access: your own devices anywhere, through Tailscale (Settings > Streaming, with its guide)
+    # -- Remote access: your own devices anywhere, through Tailscale (Settings > Playback > Streaming, with its guide)
     remoteChanged = Signal()
 
     @Property("QVariantMap", notify=remoteChanged)
@@ -4288,7 +4303,7 @@ class Dashboard(QObject):
     @Slot()
     def installCastSupport(self):
         if getattr(sys, "frozen", False):     # the installed app: they come built in (1.1.1 and later)
-            self.toast.emit("AirPlay and Chromecast come built into Media Vault 1.1.1 and later: update it in Settings \u203A About & Updates")
+            self.toast.emit("AirPlay and Chromecast come built into MediaVault 1.1.1 and later: update it in Settings \u203A About \u203A Updates")
             return
 
         def work():

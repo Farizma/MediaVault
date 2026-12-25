@@ -1,5 +1,5 @@
 // Line icons for the player bar, drawn on a canvas so they stay crisp at any size (no GPU needed).
-// kinds: airplay, pip, snapshot, back, forward, panel, blackout, fullscreen, windowed, vr
+// kinds: airplay, pip, snapshot, back, forward, panel, blackout, fullscreen, windowed, vr; top bar: search, plus, insights, gear
 import QtQuick
 
 Canvas {
@@ -76,6 +76,24 @@ Canvas {
                 if (!o) { x += sx * 5; y += sy * 5; sx = -sx; sy = -sy }
                 ctx.beginPath(); ctx.moveTo(x, y + sy * 5.5); ctx.lineTo(x, y); ctx.lineTo(x + sx * 5.5, y); ctx.stroke()
             }
+        } else if (kind === "search") {
+            ctx.lineWidth = 2
+            ctx.beginPath(); ctx.arc(9.5, 9.5, 6, 0, Math.PI * 2); ctx.stroke()
+            ctx.beginPath(); ctx.moveTo(14, 14); ctx.lineTo(19, 19); ctx.stroke()
+        } else if (kind === "plus") {
+            ctx.lineWidth = 2
+            ctx.beginPath(); ctx.moveTo(11, 4); ctx.lineTo(11, 18); ctx.moveTo(4, 11); ctx.lineTo(18, 11); ctx.stroke()
+        } else if (kind === "insights") {               // three bars
+            for (const [x, top] of [[3, 12], [9, 7.5], [15, 3]]) { rrect(ctx, x, top, 4, 19 - top, 1.2); ctx.fill() }
+        } else if (kind === "gear") {                   // eight teeth round a ring
+            ctx.beginPath()
+            for (let i = 0; i < 32; i++) {
+                const a = (i - 0.5) * Math.PI / 16, r = i % 4 < 2 ? 9.3 : 6.9
+                ctx.lineTo(11 + r * Math.cos(a), 11 + r * Math.sin(a))
+            }
+            ctx.closePath()
+            ctx.moveTo(14.2, 11); ctx.arc(11, 11, 3.2, 0, Math.PI * 2, true)
+            ctx.fill()
         } else if (kind === "vr") {                     // a headset seen from the front: visor, two lenses, a notch for the nose
             ctx.beginPath()
             ctx.moveTo(4.5, 6); ctx.lineTo(17.5, 6); ctx.arcTo(20.5, 6, 20.5, 9, 3); ctx.lineTo(20.5, 13)

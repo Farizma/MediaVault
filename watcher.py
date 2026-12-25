@@ -579,7 +579,7 @@ def scan_directory(directory: dict) -> int:
 # ------------------------------------------------------------------ watcher
 
 def read_nfos(directory: dict, paths) -> int:
-    """.nfo files that changed on disk, read into their titles (a folder with Save .nfo files ticked). Media Vault's
+    """.nfo files that changed on disk, read into their titles (a folder with Save .nfo files ticked). MediaVault's
     own writes are skipped, so its edits do not come back round. Returns how many titles changed."""
     if "nfo" not in db.scrape_opts(directory):
         return 0

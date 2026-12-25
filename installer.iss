@@ -1,28 +1,34 @@
-; Media Vault setup: the standard Windows install wizard (Inno Setup 6).
+; MediaVault setup: the standard Windows install wizard (Inno Setup 6).
 ; Build:  python build_installer.py   (makes dist\MediaVault with PyInstaller, then runs:  iscc /DAppVersion=x.y.z installer.iss)
 ;
 ; Where it installs: anywhere you choose. Setup starts without administrator rights (the default folder is your own
-; %LOCALAPPDATA%\Programs\Media Vault, no prompt). If you pick "Install for all users", or a folder you cannot write
+; %LOCALAPPDATA%\Programs\MediaVault Collector, no prompt). If you pick "Install for all users", or a folder you cannot write
 ; to (C:\Program Files, another drive's root, ...), it asks Windows for administrator permission (UAC) and carries on
 ; elevated with the folder you chose. Upgrades reuse the folder of the installed version.
 
 #ifndef AppVersion
   #define AppVersion "1.0.0"
 #endif
+#ifndef NumericVersion
+  #define NumericVersion AppVersion
+#endif
 
 [Setup]
-; never change AppId: it is how setup recognises an installed Media Vault (upgrades, uninstall)
+; never change AppId: it is how setup recognises an installed MediaVault (upgrades, uninstall)
 AppId={{6F1C2D4E-8A3B-4C7D-9E21-5B0F7A9C3D18}
-AppName=Media Vault
+AppName=MediaVault Collector
 AppVersion={#AppVersion}
-AppVerName=Media Vault {#AppVersion}
+AppVerName=MediaVault Collector {#AppVersion}
 AppPublisher=Farizma
 AppPublisherURL=https://github.com/Farizma/MediaVault
 AppSupportURL=https://github.com/Farizma/MediaVault/issues
 AppUpdatesURL=https://github.com/Farizma/MediaVault/releases
-VersionInfoVersion={#AppVersion}
-DefaultDirName={autopf}\Media Vault
-DefaultGroupName=Media Vault
+; numbers only: a beta is 2.0.0-beta.7
+VersionInfoVersion={#NumericVersion}
+DefaultDirName={autopf}\MediaVault Collector
+DefaultGroupName=MediaVault Collector
+; not the "Media Vault" Start menu folder of versions before 2.0.0
+UsePreviousGroup=no
 DisableDirPage=no
 DisableProgramGroupPage=yes
 UsePreviousAppDir=yes
@@ -36,7 +42,7 @@ SetupIconFile=icon.ico
 WizardImageFile=ui\brand\wizard-large.bmp
 WizardSmallImageFile=ui\brand\wizard-small.bmp
 UninstallDisplayIcon={app}\MediaVault.exe
-UninstallDisplayName=Media Vault
+UninstallDisplayName=MediaVault Collector
 WizardStyle=modern
 Compression=lzma2/max
 SolidCompression=yes
@@ -56,19 +62,26 @@ Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription:
 Source: "dist\MediaVault\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 
+[InstallDelete]
+; the shortcuts of versions before 2.0.0, when the app was called Media Vault
+Type: files; Name: "{autodesktop}\Media Vault.lnk"
+Type: files; Name: "{autoprograms}\Media Vault\Media Vault.lnk"
+Type: files; Name: "{autoprograms}\Media Vault\Uninstall Media Vault.lnk"
+Type: dirifempty; Name: "{autoprograms}\Media Vault"
+
 [Icons]
-Name: "{group}\Media Vault"; Filename: "{app}\MediaVault.exe"
-Name: "{group}\Uninstall Media Vault"; Filename: "{uninstallexe}"
-Name: "{autodesktop}\Media Vault"; Filename: "{app}\MediaVault.exe"; Tasks: desktopicon; Check: DesktopIconNeeded
+Name: "{group}\MediaVault Collector"; Filename: "{app}\MediaVault.exe"
+Name: "{group}\Uninstall MediaVault Collector"; Filename: "{uninstallexe}"
+Name: "{autodesktop}\MediaVault Collector"; Filename: "{app}\MediaVault.exe"; Tasks: desktopicon; Check: DesktopIconNeeded
 
 [Run]
-Filename: "{app}\MediaVault.exe"; Description: "Start Media Vault"; Flags: nowait postinstall skipifsilent
-; an update from inside Media Vault runs setup with no wizard (/VERYSILENT /RELAUNCH): start Media Vault again after,
+Filename: "{app}\MediaVault.exe"; Description: "Start MediaVault Collector"; Flags: nowait postinstall skipifsilent
+; an update from inside MediaVault runs setup with no wizard (/VERYSILENT /RELAUNCH): start MediaVault again after,
 ; as the person who asked for it (not as administrator, when an all-users copy needed elevation)
 Filename: "{app}\MediaVault.exe"; Flags: nowait runasoriginaluser; Check: RelaunchAfterUpdate
 
 [Registry]
-; Media Vault itself writes its "Open with" entries (Settings › Integrations & APIs); uninstalling removes them.
+; MediaVault itself writes its "Open with" entries (Settings › Privacy & Services › Integrations); uninstalling removes them.
 ; dontcreatekey: setup never adds them, it only cleans them up.
 Root: HKCU; Subkey: "Software\Classes\MediaVault.Video"; Flags: uninsdeletekey dontcreatekey
 Root: HKCU; Subkey: "Software\Classes\.mp4\OpenWithProgids"; ValueType: none; ValueName: "MediaVault.Video"; Flags: uninsdeletevalue dontcreatekey
@@ -76,14 +89,14 @@ Root: HKCU; Subkey: "Software\Classes\.mkv\OpenWithProgids"; ValueType: none; Va
 Root: HKCU; Subkey: "Software\Classes\.avi\OpenWithProgids"; ValueType: none; ValueName: "MediaVault.Video"; Flags: uninsdeletevalue dontcreatekey
 
 [UninstallDelete]
-; things Media Vault downloads into its own folder after install (video engines, shader)
+; things MediaVault downloads into its own folder after install (video engines, shader)
 Type: filesandordirs; Name: "{app}\bin"
 
 [Code]
 var
   Relaunched: Boolean;
 
-// Media Vault's own updater passes /RELAUNCH with /VERYSILENT.
+// MediaVault's own updater passes /RELAUNCH with /VERYSILENT.
 function RelaunchAfterUpdate: Boolean;
 begin
   Result := WizardSilent and (Pos('/RELAUNCH', Uppercase(GetCmdTail)) > 0);
@@ -93,14 +106,14 @@ end;
 // your own. A per-user install or update leaves it out when the shared desktop already has one.
 function DesktopIconNeeded: Boolean;
 begin
-  Result := IsAdminInstallMode or not FileExists(ExpandConstant('{commondesktop}\Media Vault.lnk'));
+  Result := IsAdminInstallMode or not FileExists(ExpandConstant('{commondesktop}\MediaVault Collector.lnk'));
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
   // tidy a second shortcut an earlier update left on your own desktop (it ran in the other install mode)
-  if (CurStep = ssPostInstall) and FileExists(ExpandConstant('{commondesktop}\Media Vault.lnk')) then
-    DeleteFile(ExpandConstant('{userdesktop}\Media Vault.lnk'));
+  if (CurStep = ssPostInstall) and FileExists(ExpandConstant('{commondesktop}\MediaVault Collector.lnk')) then
+    DeleteFile(ExpandConstant('{userdesktop}\MediaVault Collector.lnk'));
 end;
 
 // The nearest folder of Path that exists (setup creates the rest).
@@ -151,7 +164,7 @@ begin
       else
         MsgBox('Setup could not restart as administrator (' + SysErrorMessage(Code) + ').' + #13#10#13#10 +
                'Right-click the setup file and choose "Run as administrator", or pick a folder you can write to, such as' + #13#10 +
-               ExpandConstant('{localappdata}') + '\Programs\Media Vault', mbError, MB_OK);
+               ExpandConstant('{localappdata}') + '\Programs\MediaVault Collector', mbError, MB_OK);
     end;
     Result := False;
   end;

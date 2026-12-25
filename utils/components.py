@@ -1,6 +1,6 @@
-"""Settings > Components: every tool Media Vault uses, the version on this PC, and whether a newer one exists.
+"""Settings > About > Updates: every tool MediaVault uses, the version on this PC, and whether a newer one exists.
 
-The installed EXE carries its Python packages inside it, so those update together with Media Vault; libmpv,
+The installed EXE carries its Python packages inside it, so those update together with MediaVault; libmpv,
 libVLC and the upscaling shader live in bin/ and update on their own. A source install (python main.py)
 updates its packages with pip.
 """
@@ -41,8 +41,46 @@ def _vt(v: str) -> tuple:
     return tuple(int(x) for x in re.findall(r"\d+", v or "")[:3]) or (0,)
 
 
+def _order(v: str) -> tuple:
+    """2.1.0-nightly.8 > 2.1.0-beta.7 (build numbers count up across both), and the finished 2.1.0 is above them all."""
+    build = re.search(r"-(?:beta|nightly)\.(\d+)$", v or "")
+    return _vt(v), (0, int(build[1])) if build else (1, 0)
+
+
 def newer(latest: str, installed: str) -> bool:
-    return bool(latest) and _vt(latest) > _vt(installed)
+    return bool(latest) and _order(latest) > _order(installed)
+
+
+# Settings > About > Updates. Each channel also gets what the ones above it get.
+CHANNELS = [
+    {"id": "stable", "name": "Stable", "about": "Finished releases, tested before they go out. Best for everyday use."},
+    {"id": "beta", "name": "Beta", "about": "New features early, once they work but before everyone gets them. Expect the odd rough edge."},
+    {"id": "nightly", "name": "Nightly", "about": "Every change as it is made, for testing during development. It can break: back up your library first."},
+]
+
+
+def channel() -> str:
+    """The update channel you chose; nightly only counts while developer mode is on."""
+    import database as db
+    want = db.get_setting("update_channel") or "stable"
+    if want == "nightly" and db.get_setting("developer_mode") != "1":
+        return "stable"
+    return want if want in [c["id"] for c in CHANNELS] else "stable"
+
+
+def _releases() -> list[dict]:
+    return _get_json(version.RELEASES_API.rsplit("/", 1)[0] + "?per_page=100")
+
+
+def _newest_release() -> dict:
+    """The newest release of your channel, as GitHub describes it. Betas and nightlies are pre-releases there, so
+    releases/latest (stable, and every version before 2.0.0) never returns one."""
+    ch = channel()
+    if ch == "stable":
+        return _get_json(version.RELEASES_API)
+    tag = lambda r: (r.get("tag_name") or "").lstrip("vV")      # noqa: E731
+    fits = [r for r in _releases() if not r.get("draft") and re.match(r"\d", tag(r)) and (ch == "nightly" or "-nightly." not in tag(r))]
+    return max(fits, key=lambda r: _order(tag(r))) if fits else _get_json(version.RELEASES_API)
 
 
 def _get_json(url: str) -> dict:
@@ -71,8 +109,8 @@ def inventory() -> list[dict]:
     from utils import bin_dir
     import utils
     utils.use_bin_dir()
-    rows = [{"id": "app", "name": "Media Vault", "role": "This app", "installed": version.VERSION, "kind": "app"},
-            {"id": "python", "name": "Python", "role": "Runs Media Vault" + (" (built in)" if frozen() else ""),
+    rows = [{"id": "app", "name": "MediaVault Collector", "role": "This app", "installed": version.VERSION, "kind": "app"},
+            {"id": "python", "name": "Python", "role": "Runs MediaVault" + (" (built in)" if frozen() else ""),
              "installed": "%d.%d.%d" % sys.version_info[:3], "kind": "bundled" if frozen() else "system"}]
     try:
         from PySide6 import QtCore
@@ -130,8 +168,8 @@ def latest_vlc() -> str:
 
 
 def app_release() -> dict:
-    """The newest Media Vault release on GitHub: version, page, setup download (None if none is attached), notes."""
-    r = _get_json(version.RELEASES_API)
+    """The newest MediaVault release on GitHub: version, page, setup download (None if none is attached), notes."""
+    r = _newest_release()
     tag = (r.get("tag_name") or "").lstrip("vV")
     want = version.SETUP_NAME.format(version=tag).lower()
     assets = r.get("assets") or []
@@ -161,10 +199,10 @@ def whats_new(since: str, upto: str = "") -> dict:
     """The changes after version `since`, up to `upto` (default: the newest release), newest first:
     {"version": newest, "page": its release page, "versions": [{"version", "notes"}]}. Notes come from the
     release of `upto` (it carries the history), so versions you skipped are included."""
-    r = _get_json(version.RELEASES_API.rsplit("/", 1)[0] + f"/tags/v{upto}") if upto else _get_json(version.RELEASES_API)
+    r = _get_json(version.RELEASES_API.rsplit("/", 1)[0] + f"/tags/v{upto}") if upto else _newest_release()
     tag = (r.get("tag_name") or "").lstrip("vV")
     parts = note_sections(r.get("body") or "")
-    picked = [{"version": v, "notes": n} for v, n in parts.items() if newer(v, since) and not newer(v, tag)]
+    picked = [{"version": v, "notes": n} for v, n in parts.items() if newer(v, since) and not newer(v, tag.split("-")[0])]     # a beta's notes sit under its own number
     picked.sort(key=lambda x: _vt(x["version"]), reverse=True)
     if not picked and r.get("body"):
         picked = [{"version": tag, "notes": (r.get("body") or "").strip()}]
@@ -173,7 +211,7 @@ def whats_new(since: str, upto: str = "") -> dict:
 
 def asset_digest(url: str) -> str:
     """The SHA-256 GitHub publishes for one of this repo's release files ("" if it has none)."""
-    for r in _get_json(version.RELEASES_API.rsplit("/", 1)[0] + "?per_page=30"):
+    for r in _releases():
         for a in r.get("assets") or []:
             if a.get("browser_download_url") == url:
                 return (a.get("digest") or "").removeprefix("sha256:").lower()
@@ -183,7 +221,7 @@ def asset_digest(url: str) -> str:
 def previous_release() -> dict:
     """The newest release older than this one that has a setup file (what "Roll back" installs), or {}."""
     best = {}
-    for r in _get_json(version.RELEASES_API.rsplit("/", 1)[0] + "?per_page=30"):
+    for r in _releases():
         tag = (r.get("tag_name") or "").lstrip("vV")
         if r.get("draft") or r.get("prerelease") or not newer(version.VERSION, tag):
             continue
@@ -275,10 +313,10 @@ def _update(component: str, log=print) -> str:
             rollback.remember_pip(component, before)
     if component == "libmpv":
         setup.download_mpv(writable_bin(), log)
-        return "libmpv updated. Restart Media Vault to use it."
+        return "libmpv updated. Restart MediaVault to use it."
     if component == "libvlc":
         setup.download_vlc(writable_bin(), log)
-        return "libVLC updated. Restart Media Vault to use it."
+        return "libVLC updated. Restart MediaVault to use it."
     if component == "ffmpeg":
         setup.download_ffmpeg(writable_bin(), log)
         return "ffmpeg installed: video converts as it streams."
@@ -288,9 +326,9 @@ def _update(component: str, log=print) -> str:
     pkg = next((p for p in PACKAGES if p[0] == component), None)
     if pkg:
         if frozen():          # MediaVault.exe is not Python: "pip install" through it did nothing
-            return f"{pkg[1]} is built into Media Vault and updates with it."
+            return f"{pkg[1]} is built into MediaVault and updates with it."
         setup.pip_install(["-U", pkg[3]], log)
-        return f"{pkg[1]} updated. Restart Media Vault to use it."
+        return f"{pkg[1]} updated. Restart MediaVault to use it."
     raise ValueError(f"unknown component {component}")
 
 
@@ -305,9 +343,9 @@ def rollback_component(component: str, log=print) -> str:
         try:
             rollback.request(component, _installed(component))
         except PermissionError:
-            raise ValueError("the earlier version is in Media Vault's own folder, which Windows will not let it change. "
-                             "Run Media Vault as administrator once to roll back") from None
-        return f"Restart Media Vault to finish going back to {want}."
+            raise ValueError("the earlier version is in MediaVault's own folder, which Windows will not let it change. "
+                             "Run MediaVault as administrator once to roll back") from None
+        return f"Restart MediaVault to finish going back to {want}."
     pkg = next((p for p in PACKAGES if p[0] == component), None)
     if not pkg or frozen():
         raise ValueError(f"{component} cannot be rolled back on its own")
@@ -316,7 +354,7 @@ def rollback_component(component: str, log=print) -> str:
     now = _installed(component)
     setup.pip_install([f"{pkg[3]}=={want}"], log)
     rollback.remember_pip(component, now)              # rolling back again undoes it
-    return f"{pkg[1]} is back on {want}. Restart Media Vault to use it."
+    return f"{pkg[1]} is back on {want}. Restart MediaVault to use it."
 
 
 def install_dir() -> Path:
@@ -360,7 +398,7 @@ def installed_for_all_users(folder: Path) -> bool | None:
 
 
 def setup_arguments(folder: Path, all_users: bool) -> str:
-    """No wizard: install over this copy, in its own folder, then start Media Vault again. Setup closes Media
+    """No wizard: install over this copy, in its own folder, then start MediaVault again. Setup closes Media
     Vault if it is still running. For a copy installed for all users, Windows asks for permission once (UAC)."""
     args = ["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CLOSEAPPLICATIONS", "/RELAUNCH",
             f'/DIR="{folder}"', f'/LOG="{Path(tempfile.gettempdir()) / "MediaVault_update.log"}"']
@@ -373,7 +411,7 @@ def download_setup(url: str, name: str, progress=lambda done, total: None, sha25
     and check it against the SHA-256 GitHub publishes for it. Setup is run silently right after, so a file that
     does not match is deleted, never started."""
     import hashlib
-    if not url.lower().startswith(f"https://github.com/{version.REPO}/releases/download/".lower()) \
+    if not url.lower().startswith(tuple(f"https://github.com/{r}/releases/download/".lower() for r in version.REPOS)) \
             or not re.fullmatch(r"[A-Za-z0-9_.\-]{1,120}\.exe", name) or ".." in name:
         raise ValueError("refusing to download an installer from an unexpected address")
     want = asset_digest(url) if sha256 is None else sha256.lower()
@@ -391,7 +429,7 @@ def download_setup(url: str, name: str, progress=lambda done, total: None, sha25
             digest.update(chunk)
             done += len(chunk)
             if done > 1 << 30:
-                raise IOError("the download is far larger than a Media Vault installer")
+                raise IOError("the download is far larger than a MediaVault installer")
             progress(done, total)
             t.update(done=done)
     if (total and dest.stat().st_size != total) or digest.hexdigest() != want:
@@ -401,7 +439,7 @@ def download_setup(url: str, name: str, progress=lambda done, total: None, sha25
 
 
 def run_setup(path: Path) -> None:
-    """Start the downloaded setup in the background, with no wizard (see setup_arguments). Media Vault quits
+    """Start the downloaded setup in the background, with no wizard (see setup_arguments). MediaVault quits
     right after; setup replaces its files and starts it again."""
     if sys.platform != "win32":
         raise OSError("the installer only runs on Windows")

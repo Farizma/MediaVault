@@ -55,7 +55,7 @@ Rectangle {
 
         Image { Layout.alignment: Qt.AlignHCenter; source: "brand/icon-128.png"; sourceSize: Qt.size(128, 128)
             Layout.preferredWidth: 72; Layout.preferredHeight: 72; smooth: true; mipmap: true }
-        Text { Layout.alignment: Qt.AlignHCenter; text: root.forTab ? "This tab is private" : "Media Vault is locked"
+        Text { Layout.alignment: Qt.AlignHCenter; text: root.forTab ? "This tab is private" : "MediaVault is locked"
             color: Theme.text; font.pixelSize: 22; font.weight: Font.ExtraBold }
         Text { Layout.alignment: Qt.AlignHCenter; Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap
             color: Theme.faint; font.pixelSize: 12

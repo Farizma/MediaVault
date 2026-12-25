@@ -234,7 +234,7 @@ class UpdateInUseTests(unittest.TestCase):
 class ClosingTests(unittest.TestCase):
     def test_window_close_goes_through_backend(self):
         root = Path(__file__).resolve().parent.parent
-        self.assertIn("onClosing: Backend.windowClosing()", (root / "ui" / "Main.qml").read_text(encoding="utf-8"))
+        self.assertIn("onClosing: if (win.booted) Backend.windowClosing()", (root / "ui" / "Main.qml").read_text(encoding="utf-8"))
         self.assertNotIn("closing.connect", (root / "main.py").read_text(encoding="utf-8"))
         from ui.dashboard import Dashboard
         self.assertTrue(hasattr(Dashboard, "windowClosing"))

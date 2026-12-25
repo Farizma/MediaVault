@@ -28,7 +28,7 @@ POSTER_BOX = (360, 540)  # a cover (the size at Low; see IMAGE_QUALITY)
 FANART_BOX = (960, 540)  # only for frames the user captures for the billboard
 
 # Settings > Library > Image resolution: how large scraped (and your own) pictures are kept, and how hard they are
-# compressed. Always WebP. Low is what Media Vault saved before 1.1.2; Medium is the default.
+# compressed. Always WebP. Low is what MediaVault saved before 1.1.2; Medium is the default.
 IMAGE_QUALITY = {
     "low": {"poster": (360, 540), "gallery": (960, 540), "banner": (1280, 720), "art": 0.75, "webp": 72,
             "tmdb_poster": "w342", "tmdb_still": "w780"},
@@ -312,7 +312,7 @@ def gallery_link(text: str, key: str) -> dict:
     m = _TMDB_IMAGES.search(text)
     if m:
         if not key:
-            raise ScrapeError("TMDB links need a TMDB API key (Settings \u203A Integrations & APIs)")
+            raise ScrapeError("TMDB links need a TMDB API key (Settings \u203A Privacy & Services \u203A Integrations)")
         kind, tid, season, episode, which = m.group(1).lower(), int(m.group(2)), m.group(3), m.group(4), (m.group(5) or "").lower()
         if episode is not None and kind == "tv":
             base = f"tv/{tid}/season/{int(season)}/episode/{int(episode)}"
@@ -340,7 +340,7 @@ def gallery_link(text: str, key: str) -> dict:
 def tmdb_search(kind: str, query: str, year: str, key: str) -> list[dict]:
     """Fix Scraped Data: up to 12 TMDB candidates for a title (adult titles included: you are searching by hand)."""
     if not key:
-        raise ScrapeError("TMDB needs an API key (Settings \u203A Integrations & APIs)")
+        raise ScrapeError("TMDB needs an API key (Settings \u203A Privacy & Services \u203A Integrations)")
     path = "search/tv" if kind == "show" else "search/movie"
     year_key = "first_air_date_year" if kind == "show" else "year"
     data = _tmdb_json(path, key, query=query, include_adult="true", **({year_key: year} if year else {}))

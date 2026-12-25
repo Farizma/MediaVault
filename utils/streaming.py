@@ -3,7 +3,7 @@
 1. Any browser on your Wi-Fi (phone, tablet, TV browser, another PC): a small local web server with your
    library and a player. Off until you switch it on; every link carries a random secret that changes each time,
    and files are only ever looked up by their library id (never by a path from the request).
-   Remote access (Settings > Streaming): your own devices anywhere, through Tailscale (a private network between
+   Remote access (Settings > Playback > Streaming): your own devices anywhere, through Tailscale (a private network between
    them; nothing is opened to the internet). They sign in with a password once; the link's secret is kept.
    Files a browser cannot play, or too big for a home upload, convert as they play (utils/transcode.py).
 2. Chromecast / Google TV (pychromecast) and AirPlay (Apple TV, AirPlay 2 TVs; pyatv): the device is told to
@@ -66,7 +66,7 @@ SECURITY_HEADERS = {
 _BLANK = b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2 3"/>'
 WEB = Path(__file__).resolve().parent.parent / "ui" / "web"
 ICON = Path(__file__).resolve().parent.parent / "ui" / "brand" / "icon-256.png"
-_MANIFEST = json.dumps({"name": "Media Vault", "short_name": "Media Vault", "start_url": "/", "display": "standalone",
+_MANIFEST = json.dumps({"name": "MediaVault Collector", "short_name": "MediaVault", "start_url": "/", "display": "standalone",
                         "background_color": "#000000", "theme_color": "#000000",
                         "icons": [{"src": "/icon.png", "sizes": "256x256", "type": "image/png"}]}).encode()
 

@@ -69,8 +69,8 @@ class LockTests(unittest.TestCase):
 class ScreenTests(unittest.TestCase):
     def test_nothing_shows_or_plays_while_locked(self):
         main = (ROOT / "ui" / "Main.qml").read_text(encoding="utf-8")
-        self.assertIn("visible: !Backend.locked", main)
-        self.assertIn("LockScreen { anchors.fill: parent; z: 2000 }", main)
+        self.assertIn("visible: win.booted && !Backend.locked", main)
+        self.assertIn('z: 2000; active: win.booted; source: "LockScreen.qml" }', main)
         self.assertIn("&& !Backend.locked", main)                                # the vault opens after sign-in
         py = (ROOT / "main.py").read_text(encoding="utf-8")
         self.assertIn("if self.ready and not self.dashboard.locked:", py)        # "Open with" waits for sign-in

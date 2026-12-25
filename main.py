@@ -1,4 +1,4 @@
-"""Media Vault entry point.
+"""MediaVault entry point.
 
 1. setup.run_setup()             checks every requirement, installs what is missing, and refuses to
                                  start until it is all there (no skip)
@@ -21,6 +21,35 @@ PIPE_NAME = "MediaVaultSingleton"
 SHOW = "\0show"  # message that means "just bring the window forward"
 
 
+def restore_window(w, setting: str, show: bool = True) -> None:
+    """The library window where it was last time (setting: "x,y,w,h,maximised"), if that screen is still there.
+    show=False: a hidden window, which gets there when it is first shown."""
+    from PySide6.QtGui import QWindow
+    from PySide6.QtCore import QRect
+    from PySide6.QtGui import QGuiApplication
+    try:
+        x, y, width, height, maxed = (int(v) for v in setting.split(","))
+    except ValueError:
+        return
+    g = QRect(x, y, max(width, w.minimumWidth()), max(height, w.minimumHeight()))
+    if any(sc.availableGeometry().intersects(g) for sc in QGuiApplication.screens()):   # a monitor may be gone
+        w.setGeometry(g)
+    if maxed and show:
+        w.showMaximized()
+    elif maxed:
+        w.setProperty("restoreTo", QWindow.Visibility.Maximized.value)
+
+
+def first_frame(w) -> None:
+    """Wait until the window has drawn once (the vault), so the work after this happens behind it."""
+    from PySide6.QtCore import QEventLoop, QTimer
+    loop = QEventLoop()
+    w.frameSwapped.connect(loop.quit)
+    QTimer.singleShot(1500, loop.quit)          # a window that cannot draw (minimised, remote session) does not hold it up
+    loop.exec(QEventLoop.ProcessEventsFlag.ExcludeUserInputEvents)
+    w.frameSwapped.disconnect(loop.quit)
+
+
 class App:
     """Owns the long-lived services and connects them: watcher -> dashboard, player -> database."""
 
@@ -34,7 +63,7 @@ class App:
 
         self.db, self.initial, self.ready = db, initial, False
         # started by opening a video in Windows (double-click, Open with): only the player shows; the library
-        # window stays hidden and Media Vault ends with the player. Shown after all if it must be (setup, sign-in).
+        # window stays hidden and MediaVault ends with the player. Shown after all if it must be (setup, sign-in).
         self.player_only = bool(initial) and os.path.isfile(initial.strip().strip('"'))
         self.main_window = None
         self.qml_context = None
@@ -70,11 +99,12 @@ class App:
             pass
         self.dashboard.lockedChanged.connect(self._after_unlock)
         self.engine.hud = hud_window
-        self._restore_window(main_window)
         if self.player_only and not self.dashboard.needsSetup:
-            main_window.setVisible(False)                 # before the first frame: it never appears
+            main_window.setVisible(False)                 # main() never showed it
         else:
             self.player_only = False
+            if not main_window.isVisible():
+                main_window.show()
         if not self.dashboard.needsSetup:
             self.start_library()
         else:
@@ -146,7 +176,7 @@ class App:
         self.updates.start()
         if self.initial:
             pending, self.initial = self.initial, None
-            self.handle_arg(pending)            # kept back again (in self.initial) while Media Vault is locked
+            self.handle_arg(pending)            # kept back again (in self.initial) while MediaVault is locked
 
     def _presence_tick(self):
         """Feed the player state to the Discord status (it sends only real changes, rate limited)."""
@@ -198,7 +228,7 @@ class App:
                     self.dashboard.toast.emit(f"{n} OVA series {'is' if n == 1 else 'are'} now box sets")
             except Exception:
                 logging.warning("OVA box sets: will try again at the next start", exc_info=True)
-        # once after updating to 1.5.9: Media Vault's own older .nfo files brought to today's template (in the background)
+        # once after updating to 1.5.9: MediaVault's own older .nfo files brought to today's template (in the background)
         if self.db.get_setting("nfo_template_2") != "1":
             def upgrade_nfos():
                 from utils import nfo
@@ -300,26 +330,13 @@ class App:
         self.db.set_intro(os.path.dirname(session.path), start, end)
 
     def _pip_changed(self, on: bool):
-        """Picture in picture: only the small video window stays on screen; Media Vault minimises."""
+        """Picture in picture: only the small video window stays on screen; MediaVault minimises."""
         if self.player_only:
             return                                    # no library window showing: nothing to minimise
         if on and self.main_window and self.db.get_setting("pip_keep_library", "0") != "1":
             self.dashboard.minimizeWindow.emit()      # Settings > Playback can keep the library open to browse
 
-    # -- the library window: same size and place as last time; closing it ends Media Vault, player included
-    def _restore_window(self, w):
-        from PySide6.QtCore import QRect
-        from PySide6.QtGui import QGuiApplication
-        try:
-            x, y, width, height, maxed = (int(v) for v in (self.db.get_setting("window_geometry") or "").split(","))
-        except (ValueError, Exception):
-            return
-        g = QRect(x, y, max(width, w.minimumWidth()), max(height, w.minimumHeight()))
-        if any(sc.availableGeometry().intersects(g) for sc in QGuiApplication.screens()):   # a monitor may be gone
-            w.setGeometry(g)
-        if maxed:
-            w.showMaximized()
-
+    # -- the library window: same size and place as last time; closing it ends MediaVault, player included
     def _main_closing(self, *_):
         from PySide6.QtGui import QWindow
         w = self.main_window
@@ -334,7 +351,7 @@ class App:
         self.quit()
 
     def _show_library(self):
-        """The library window after all (a sign-in, or you asked for it): Media Vault no longer ends with the player."""
+        """The library window after all (a sign-in, or you asked for it): MediaVault no longer ends with the player."""
         self.player_only = False
         self.engine.player_only = False
         self.dashboard.raiseWindow.emit()
@@ -357,7 +374,7 @@ class App:
     def set_file_types(self, on: bool):
         try:
             (setup.register_file_types if on else setup.unregister_file_types)()
-            self.dashboard.toast.emit("Media Vault added to \"Open with\"" if on else "File associations removed")
+            self.dashboard.toast.emit("MediaVault added to \"Open with\"" if on else "File associations removed")
         except Exception as e:
             logging.exception("file types")
             self.dashboard.toast.emit(f"Could not change file associations: {e}")
@@ -365,10 +382,10 @@ class App:
     def _updates_found(self, found):
         self.dashboard.checkComponents()        # fills the update badge on Settings
         if found.get("app"):
-            self.dashboard.toast.emit(f"Media Vault {found['app']} is available. Settings > About & Updates.")
+            self.dashboard.toast.emit(f"MediaVault {found['app']} is available. Settings > About > Updates.")
             return
         names = ", ".join(found["packages"] + (["libmpv"] if found["mpv"] else []))
-        self.dashboard.toast.emit(f"Updates available: {names}. Settings > About & Updates.")
+        self.dashboard.toast.emit(f"Updates available: {names}. Settings > About > Updates.")
 
     def restart(self):
         """Close and start again (to finish a rollback). The new copy starts once this one has gone."""
@@ -378,7 +395,7 @@ class App:
         self.quit()
 
     def quit(self):
-        """Media Vault ends: the player and its windows go too (a picture-in-picture window never stays behind)."""
+        """MediaVault ends: the player and its windows go too (a picture-in-picture window never stays behind)."""
         from PySide6.QtGui import QGuiApplication
         self.shutdown()
         QGuiApplication.quit()
@@ -391,7 +408,7 @@ class App:
                     self.dashboard.toast.emit("Everything is up to date")
                 elif manual:  # the person asked, so apply
                     setup.apply_updates(found)
-                    self.dashboard.toast.emit("Updated. Restart Media Vault to use the new versions.")
+                    self.dashboard.toast.emit("Updated. Restart MediaVault to use the new versions.")
             except Exception as e:
                 logging.exception("update check")
                 self.dashboard.toast.emit(f"Update check failed: {e}")
@@ -422,7 +439,7 @@ class App:
             self.dashboard.toast.emit("Could not open that file. Details are in media_vault.log.")
 
     def _after_unlock(self):
-        """A file opened with "Open with" while Media Vault was locked plays once it is unlocked."""
+        """A file opened with "Open with" while MediaVault was locked plays once it is unlocked."""
         if not self.dashboard.locked and self.initial and self.ready:
             pending, self.initial = self.initial, None
             self.handle_arg(pending)
@@ -487,7 +504,7 @@ def main() -> int:
     qapp = QApplication(sys.argv[:1])
     from PySide6.QtGui import QIcon
     qapp.setWindowIcon(QIcon(str(Path(__file__).resolve().parent / "ui" / "brand" / "icon-256.png")))  # taskbar, title bars
-    qapp.setApplicationName("Media Vault")
+    qapp.setApplicationName("MediaVault Collector")
 
     def send_to_primary() -> bool:
         sock = QLocalSocket()
@@ -523,10 +540,9 @@ def main() -> int:
             db.init_db()
             from utils import applock
             if applock.enabled() and QMessageBox.question(
-                    None, "Media Vault", "Turn off the Media Vault lock (password, Windows Hello, security keys and "
+                    None, "MediaVault", "Turn off the MediaVault lock (password, Windows Hello, security keys and "
                     "passkeys)? Your library is not changed.") == QMessageBox.StandardButton.Yes:
                 applock.reset()
-    app = App(qapp, arg)
     reduced = ui.detect_reduced_motion()  # the Windows "show animations" switch ...
     if db.db_exists():
         db.init_db()
@@ -544,40 +560,66 @@ def main() -> int:
     else:
         ui.apply_theme("")
 
-    def on_connection():
-        conn = server.nextPendingConnection()
-        if conn:
-            buf = bytearray()
-            conn.readyRead.connect(lambda c=conn, b=buf: b.extend(bytes(c.readAll())))
-            # the whole message arrives before the sender disconnects; act on it from the event loop afterwards
-            conn.disconnected.connect(lambda c=conn, b=buf: (b.extend(bytes(c.readAll())),
-                                                           QTimer.singleShot(0, lambda: app.handle_arg(bytes(b).decode("utf-8", "ignore"))),
-                                                           c.deleteLater()))
-    server.newConnection.connect(on_connection)
-
     ui.load_fonts(qapp)
     QQuickStyle.setStyle("Basic")  # the only style that lets every control be re-skinned
     engine = QQmlApplicationEngine()
+    ctx = engine.rootContext()
+    ctx.setContextProperty("Theme", ui.THEME)
+    engine.setInitialProperties({"visible": False})
+    engine.load(QUrl.fromLocalFile(str(ui.QML_DIR / "Main.qml")))
+    engine.setInitialProperties({})
+    window = engine.rootObjects()[0] if engine.rootObjects() else None
+    # the vault first, everything else behind it. Not for a video opened from Windows: only the player shows then
+    only_player = db.db_exists() and bool(arg) and os.path.isfile(arg.strip().strip('"'))
+    if window and db.db_exists():
+        restore_window(window, db.get_setting("window_geometry") or "", show=not only_player)
+    if window and not only_player:
+        window.setVisible(True)
+        first_frame(window)
+
+    app = App(qapp, arg)
     engine.addImageProvider("frames", app.frames)
     from utils import cardcache
     engine.addImageProvider("card", cardcache.CardProvider())     # card-sized covers, cached (see utils/cardcache)
-    ctx = engine.rootContext()
     app.qml_context = ctx
-    for name, obj in (("Theme", ui.THEME), ("Backend", app.dashboard), ("Library", app.library),
+    for name, obj in (("Backend", app.dashboard), ("Library", app.library),
                       ("SearchResults", app.dashboard.search_model),
                       ("Tabs", app.tabs), ("Onboarding", app.wizard), ("Player", app.engine)):
         ctx.setContextProperty(name, obj)
-    engine.load(QUrl.fromLocalFile(str(ui.QML_DIR / "Main.qml")))
+    if window:
+        window.setProperty("booted", True)               # builds the dashboard (or the first-start setup)
     engine.load(QUrl.fromLocalFile(str(ui.PLAYER_DIR / "Hud.qml")))
     if len(engine.rootObjects()) < 2:
         logging.critical("QML failed to load (see qt log lines above)")
-        QMessageBox.critical(None, "Media Vault", "The interface failed to load. Details are in media_vault.log.")
+        QMessageBox.critical(None, "MediaVault", "The interface failed to load. Details are in media_vault.log.")
         return 1
-    qapp.setQuitOnLastWindowClosed(False)     # Media Vault ends when its library window closes (see App._main_closing)
+    qapp.setQuitOnLastWindowClosed(False)     # MediaVault ends when its library window closes (see App._main_closing)
     from ui.clickaway import ClickAway
     app.click_away = ClickAway(qapp)                    # a click outside a text box saves it and ends the edit
     engine.rootObjects()[0].installEventFilter(app.click_away)
     app.attach(engine.rootObjects()[0], engine.rootObjects()[1])
+
+    def on_connection():
+        while conn := server.nextPendingConnection():
+            buf = bytearray()
+
+            def done(c=conn, b=buf):                     # act on it from the event loop afterwards
+                b.extend(bytes(c.readAll()))
+                QTimer.singleShot(0, lambda: app.handle_arg(bytes(b).decode("utf-8", "ignore")))
+                c.deleteLater()
+            if conn.state() == QLocalSocket.LocalSocketState.UnconnectedState:   # sent while this copy was still starting
+                done()
+                continue
+            conn.readyRead.connect(lambda c=conn, b=buf: b.extend(bytes(c.readAll())))
+            conn.disconnected.connect(done)              # the whole message arrives before the sender disconnects
+    server.newConnection.connect(on_connection)
+    on_connection()                                      # a video opened while this one was still starting
+
+    def load_engines():                                  # start-up only looked for their files (setup._looks_complete)
+        broken = [n for n in ("mpv", "vlc") if not setup.has_lib(n)]
+        if broken:
+            logging.warning("video engine not loading: %s", ", ".join(broken))
+    threading.Thread(target=load_engines, daemon=True, name="video-engines").start()
     if restored:
         app.dashboard.toast.emit("Portable backup restored")
     code = qapp.exec()

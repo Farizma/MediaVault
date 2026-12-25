@@ -24,14 +24,27 @@ Item {
         var m = {}; customColours.forEach(function(x) { m[x.key] = x.value }); customMap = m
         customAccent = c.accent; customHighlight = c.highlight
     }
-    property int section: 0
+    property int section: 0                  // the category on the left
+    property int tab: 0                      // the tab inside it
     property real shown: 0                   // 0..1: the sheet materialises (scale + fade), and dematerialises faster
-    // name, icon tint, icon: fixed system colours (like macOS) so they read the same in every theme
-    readonly property var sections: [["Library", "#0A84FF", "folders"], ["Appearance", "#AF52DE", "appearance"], ["Playback", "#FF3B30", "playback"], ["Controls", "#FF2D55", "controls"],
-                                     ["Library Status", "#FF9F0A", "health"], ["Integrations & APIs", "#8E8E93", "integrations"],
-                                     ["Streaming", "#5AC8FA", "streaming"], ["Privacy", "#64D2FF", "privacy"], ["About & Updates", "#FF9500", "components"], ["Backups", "#34C759", "backups"],
-                                     ["Help", "#5E5CE6", "help"]]
-    readonly property string sectionName: sections[section][0]
+    // name, icon tint, icon (fixed system colours, like macOS, so they read the same in every theme), what is in it,
+    // and its tabs: [label, the page it shows (sectionName)]
+    readonly property var sections: [
+        ["Library", "#0A84FF", "folders", "Folders, status, backups", [["Folders", "Library"], ["Status", "Library Status"], ["Backups", "Backups"]]],
+        ["Appearance", "#AF52DE", "appearance", "Themes, View More", [["Theme", "Appearance"], ["View More", "View More"]]],
+        ["Playback", "#FF3B30", "playback", "Video, controls, streaming", [["Video", "Playback"], ["Controls", "Controls"], ["Streaming", "Streaming"]]],
+        ["Privacy & Services", "#34C759", "privacy", "Lock, integrations", [["Lock", "Privacy"], ["Integrations", "Integrations & APIs"]]],
+        ["About", "#FF9500", "components", "Updates, help, advanced", [["Updates", "About & Updates"], ["Help", "Help"], ["Advanced", "Advanced"]]]]
+    readonly property var tabs: sections[section][4]
+    readonly property string sectionName: tabs[Math.min(tab, tabs.length - 1)][1]
+    function go(i) { if (section !== i) { tab = 0; section = i } }
+    // a row under Updates that something can be done with: a newer version, or a part that is not installed
+    function canAct(c) { return ["update", "missing", "optional"].indexOf(c.status) >= 0 && c.kind !== "bundled" && c.kind !== "system" }
+    readonly property int waiting: comps.slice(1).filter(canAct).length
+    property bool compsOpen: Backend.setting("components_open") === "1"
+    property bool hideOk: Backend.setting("components_hide_ok") === "1"
+    property var channels: Backend.updateChannels()
+    property bool developer: Backend.setting("developer_mode") === "1"
     signal configureFolder(int id, var source)      // the dashboard opens the folder's Configure window
     signal openTagManager(var source)
     signal tourAsked()                                // Help › Take the tour again
@@ -48,7 +61,7 @@ Item {
     property var report: ({})
     property var comps: []
     property bool checking: false
-    property real downloading: -1           // 0..1 while the new Media Vault installer downloads
+    property real downloading: -1           // 0..1 while the new MediaVault installer downloads
     readonly property var appInfo: Backend.appInfo()
     readonly property var appRow: comps.length ? comps[0] : ({})
     property var castLibs: ({})
@@ -89,7 +102,7 @@ Item {
     focus: visible
     z: 20
     Keys.onEscapePressed: close()
-    // a remapped Back key (Settings > Controls), or a controller's Back button, closes it too
+    // a remapped Back key (Settings > Playback > Controls), or a controller's Back button, closes it too
     Keys.onPressed: (e) => { if (Backend.keyAction(e.key, e.modifiers) === "back") { close(); e.accepted = true } }
 
     // the sheet grows out of the button that opened it, and shrinks back into it
@@ -148,7 +161,7 @@ Item {
         // ---- section list
         Rectangle {
             id: nav
-            width: sheet.width < 820 ? 200 : 240
+            width: sheet.width < 900 ? 236 : 276
             height: parent.height
             color: "#66000000"
             radius: sheet.radius
@@ -159,31 +172,35 @@ Item {
                 Row {
                     Layout.bottomMargin: 16
                     spacing: 10
-                    Rectangle { width: 36; height: 36; radius: 11; color: Theme.fillHover; border.color: Theme.lineStrong
-                        Text { anchors.centerIn: parent; text: "⚙"; color: Theme.green; font.pixelSize: 16 } }
+                    Rectangle { width: 44; height: 44; radius: 13; color: Theme.fillHover; border.color: Theme.lineStrong
+                        HudIcon { anchors.centerIn: parent; width: 26; height: 26; kind: "gear"; color: Theme.green } }
                     Column {
                         anchors.verticalCenter: parent.verticalCenter
-                        Text { text: "Vault Settings"; color: Theme.text; font.pixelSize: 14; font.weight: Font.ExtraBold }
-                        Text { text: "Changes save as you go"; color: Theme.faint; font.family: Theme.mono; font.pixelSize: 10 }
+                        Text { text: "Vault Settings"; color: Theme.text; font.pixelSize: 17; font.weight: Font.ExtraBold }
+                        Text { text: "Changes save as you go"; color: Theme.faint; font.family: Theme.mono; font.pixelSize: 11 }
                     }
                 }
                 Repeater {
                     model: root.sections
                     Rectangle {
                         readonly property bool on: root.section === index
-                        Layout.fillWidth: true; height: 38; radius: 12
+                        Layout.fillWidth: true; implicitHeight: 60; radius: 14
                         color: on ? Qt.rgba(1, 1, 1, 0.15) : (navArea.containsMouse ? Theme.fill : "transparent")
                         border.color: on ? Theme.line : "transparent"
                         Row {
                             anchors { left: parent.left; leftMargin: 8; verticalCenter: parent.verticalCenter }
-                            spacing: 10
-                            SettingsIcon { tint: modelData[1]; kind: modelData[2]; anchors.verticalCenter: parent.verticalCenter }
-                            Text { text: modelData[0]; anchors.verticalCenter: parent.verticalCenter
-                                color: parent.parent.on ? Theme.text : Theme.faint; font.pixelSize: 12; font.weight: Font.DemiBold }
+                            spacing: 13
+                            SettingsIcon { width: 38; tint: modelData[1]; kind: modelData[2]; anchors.verticalCenter: parent.verticalCenter }
+                            Column {
+                                anchors.verticalCenter: parent.verticalCenter
+                                spacing: 1
+                                Text { text: modelData[0]; color: on ? Theme.text : Theme.soft; font.pixelSize: 15; font.weight: Font.DemiBold }
+                                Text { text: modelData[3]; color: Theme.faint; font.pixelSize: 11 }
+                            }
                         }
-                        Badge { count: modelData[0] === "About & Updates" ? Backend.updateCount : 0
+                        Badge { count: modelData[0] === "About" ? Backend.updateCount : 0
                             anchors { right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter } }
-                        MouseArea { id: navArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.section = index }
+                        MouseArea { id: navArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.go(index) }
                     }
                 }
                 Item { Layout.fillHeight: true }
@@ -192,17 +209,46 @@ Item {
             }
         }
 
+        // ---- the category's tabs: stay put while the page under them scrolls
+        Rectangle {
+            id: tabBar
+            anchors { left: nav.right; leftMargin: 28; top: parent.top; topMargin: 15 }
+            width: tabRow.width + 6; height: 38; radius: 12
+            color: Theme.fill; border.color: Theme.line
+            Rectangle {              // the pill glides to the tab you pick
+                readonly property Item at: { tabRow.width; return tabRep.count > root.tab ? tabRep.itemAt(root.tab) : null }
+                x: at ? 3 + at.x : 3; y: 3; width: at ? at.width : 0; height: 32; radius: 9
+                color: Qt.rgba(1, 1, 1, 0.16)
+                Behavior on x { NumberAnimation { duration: 220 * Theme.motion; easing.type: Easing.OutCubic } }
+                Behavior on width { NumberAnimation { duration: 220 * Theme.motion; easing.type: Easing.OutCubic } }
+            }
+            Row {
+                id: tabRow
+                x: 3; y: 3
+                Repeater {
+                    id: tabRep
+                    model: root.tabs
+                    Item {
+                        width: tabLabel.implicitWidth + 34; height: 32
+                        Text { id: tabLabel; anchors.centerIn: parent; text: modelData[0]; font.pixelSize: 13; font.weight: Font.DemiBold
+                            color: root.tab === index || tabArea.containsMouse ? Theme.text : Theme.muted }
+                        MouseArea { id: tabArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onPressed: root.tab = index }
+                    }
+                }
+            }
+        }
+
         // ---- section body
         Flickable {
             id: flick
             SmoothWheel { view: flick; step: 160 }
-            anchors { left: nav.right; right: parent.right; top: parent.top; bottom: parent.bottom; leftMargin: 28; rightMargin: 16; topMargin: 26; bottomMargin: 24 }
+            anchors { left: nav.right; right: parent.right; top: tabBar.bottom; bottom: parent.bottom; leftMargin: 28; rightMargin: 16; topMargin: 20; bottomMargin: 24 }
             contentHeight: body.implicitHeight
             clip: true
             boundsBehavior: Flickable.StopAtBounds
             ScrollBar.vertical: ScrollBar {}
             onVisibleChanged: contentY = 0
-            Connections { target: root; function onSectionChanged() { flick.contentY = 0; swap.restart() } }
+            Connections { target: root; function onSectionNameChanged() { flick.contentY = 0; swap.restart() } }
             ParallelAnimation {     // a new section slides up a touch and fades in, like a macOS settings pane
                 id: swap
                 NumberAnimation { target: body; property: "opacity"; from: 0; to: 1; duration: 220 * Theme.motion; easing.type: Easing.OutCubic }
@@ -351,7 +397,7 @@ Item {
 
                 // Appearance: order of the sections in View More
                 ColumnLayout {
-                    visible: root.sectionName === "Appearance"
+                    visible: root.sectionName === "View More"
                     Layout.fillWidth: true
                     Layout.topMargin: 10
                     spacing: 8
@@ -433,7 +479,7 @@ Item {
                     visible: root.sectionName === "Playback"
                     Layout.fillWidth: true
                     spacing: 12
-                    Heading { title: "Playback"; sub: "Media Vault looks at this PC and picks the video engine and upscaling for you. Override either one if you like."; Layout.rightMargin: 48 }
+                    Heading { title: "Playback"; sub: "MediaVault looks at this PC and picks the video engine and upscaling for you. Override either one if you like."; Layout.rightMargin: 48 }
                     Rectangle {        // what was detected
                         Layout.fillWidth: true
                         implicitHeight: specs.implicitHeight + 28
@@ -481,7 +527,7 @@ Item {
                     Toggle {
                         Layout.fillWidth: true
                         text: "Use the high-performance GPU"
-                        hint: "On a laptop with two GPUs, draws Media Vault on the fast one (NVIDIA / AMD) instead of the built-in one, so scrolling and animations stay smooth. The interface always draws on the GPU (Direct3D 11); videos already use the fast GPU. Applies next launch; also shown in Windows Settings \u203A Display \u203A Graphics."
+                        hint: "On a laptop with two GPUs, draws MediaVault on the fast one (NVIDIA / AMD) instead of the built-in one, so scrolling and animations stay smooth. The interface always draws on the GPU (Direct3D 11); videos already use the fast GPU. Applies next launch; also shown in Windows Settings \u203A Display \u203A Graphics."
                         checked: Backend.setting("gpu_high_performance") !== "0"
                         onToggled: Backend.setSetting("gpu_high_performance", checked ? "1" : "0")
                     }
@@ -594,7 +640,7 @@ Item {
                     Toggle {
                         Layout.fillWidth: true
                         text: "Keep the library open during picture in picture"
-                        hint: "A mini player: the video stays in the corner while you browse. Off: Media Vault minimises."
+                        hint: "A mini player: the video stays in the corner while you browse. Off: MediaVault minimises."
                         checked: Backend.setting("pip_keep_library") === "1"
                         onToggled: Backend.setSetting("pip_keep_library", checked ? "1" : "0")
                     }
@@ -798,7 +844,7 @@ Item {
                                 anchors { left: parent.left; right: parent.right; top: parent.top; margins: 14 }
                                 spacing: 10
                                 Text { Layout.fillWidth: true; wrapMode: Text.Wrap; color: Theme.text; font.pixelSize: 12
-                                    text: "Delete every cover, banner, disc, Gallery image and actor photo Media Vault saved? Your videos are not touched. Fetch missing (or Download images again) gets them back from the internet; art you made yourself cannot be downloaded again." }
+                                    text: "Delete every cover, banner, disc, Gallery image and actor photo MediaVault saved? Your videos are not touched. Fetch missing (or Download images again) gets them back from the internet; art you made yourself cannot be downloaded again." }
                                 Toggle { id: keepOwn; checked: true; text: "Keep the art I added myself (my box art and Gallery images)"; font.pixelSize: 12 }
                                 RowLayout {
                                     spacing: 8
@@ -1056,7 +1102,7 @@ Item {
                     }
                 }
 
-                // Privacy: a lock when Media Vault starts (utils/applock.py)
+                // Privacy: a lock when MediaVault starts (utils/applock.py)
                 ColumnLayout {
                     visible: root.sectionName === "Privacy"
                     Layout.fillWidth: true
@@ -1070,7 +1116,7 @@ Item {
                         spacing: 10
                         Rectangle { width: 8; height: 8; radius: 4; color: root.lock.enabled ? Theme.green : Theme.faint }
                         Text { Layout.fillWidth: true; color: Theme.text; font.pixelSize: 13
-                            text: root.lock.enabled ? "On: Media Vault asks you to sign in when it starts" : "Off: anyone at this PC can open Media Vault" }
+                            text: root.lock.enabled ? "On: MediaVault asks you to sign in when it starts" : "Off: anyone at this PC can open MediaVault" }
                         GlassButton { small: true; visible: root.lock.enabled === true; label: "Lock now"; onClicked: { root.close(); Backend.lockNow() } }
                     }
 
@@ -1088,7 +1134,7 @@ Item {
                     }
                     Toggle {
                         Layout.fillWidth: true
-                        text: "Lock when Media Vault is minimised"
+                        text: "Lock when MediaVault is minimised"
                         hint: "Not while a video plays, and not when picture in picture minimises it."
                         checked: Backend.setting("lock_on_minimize") === "1"
                         onToggled: Backend.setSetting("lock_on_minimize", checked ? "1" : "0")
@@ -1100,14 +1146,14 @@ Item {
                         property string scope: Backend.setting("lock_scope") || "app"
                         id: scopeRow
                         Repeater {
-                            model: [["app", "All of Media Vault"], ["private", "Only private tabs"]]
+                            model: [["app", "All of MediaVault"], ["private", "Only private tabs"]]
                             Pill { label: modelData[1]; selected: scopeRow.scope === modelData[0]; accent: Theme.blue
                                 onClicked: { scopeRow.scope = modelData[0]; Backend.setSetting("lock_scope", modelData[0]) } }
                         }
                     }
                     Text { Layout.fillWidth: true; wrapMode: Text.Wrap; color: Theme.faint; font.pixelSize: 12
-                        text: scopeRow.scope === "private" ? "Media Vault opens without asking. Private tabs (a folder's Configure \u203A Private tab) and their titles stay hidden, also from All, search, Insights and Discord, until you click one and sign in."
-                                                           : "Media Vault asks you to sign in when it starts. Signing in opens private tabs too." }
+                        text: scopeRow.scope === "private" ? "MediaVault opens without asking. Private tabs (a folder's Configure \u203A Private tab) and their titles stay hidden, also from All, search, Insights and Discord, until you click one and sign in."
+                                                           : "MediaVault asks you to sign in when it starts. Signing in opens private tabs too." }
                     Flow {
                         Layout.fillWidth: true; spacing: 6
                         visible: privateRep.count > 0
@@ -1171,7 +1217,7 @@ Item {
 
                     Caption { text: "IF YOU ARE LOCKED OUT"; Layout.topMargin: 8 }
                     Text { Layout.fillWidth: true; wrapMode: Text.Wrap; color: Theme.faint; font.pixelSize: 12
-                        text: "Close Media Vault, press Win + R and run  \u201CMediaVault.exe\u201D --reset-lock  from its folder. It asks before turning the lock off; your library is not changed." }
+                        text: "Close MediaVault, press Win + R and run  \u201CMediaVault.exe\u201D --reset-lock  from its folder. It asks before turning the lock off; your library is not changed." }
                     GlassButton { small: true; visible: root.lock.enabled === true; label: "Turn the lock off"; onClicked: Backend.turnOffLock() }
                 }
 
@@ -1263,7 +1309,7 @@ Item {
                                     anchors.verticalCenter: parent.verticalCenter
                                     spacing: 1
                                     readonly property var pv: root.discordPreview
-                                    Text { text: "Watching Media Vault"; color: "#F2F3F5"; font.pixelSize: 12; font.weight: Font.Bold }
+                                    Text { text: "Watching MediaVault"; color: "#F2F3F5"; font.pixelSize: 12; font.weight: Font.Bold }
                                     Text { textFormat: Text.PlainText; color: "#DBDEE1"; font.pixelSize: 12
                                         text: root.discordDetail === "minimal" ? "Watching a movie" : (dcol.pv.movie || "Blade Runner 2049 (2017)") }
                                     Text { textFormat: Text.PlainText; visible: text !== ""; color: "#B5BAC1"; font.pixelSize: 11
@@ -1324,10 +1370,10 @@ Item {
                                 text: "Whole folders can show less, or nothing: Library \u203A Configure \u203A Discord." }
                         }
                         Caption { text: "IMAGE TOOLTIP" }
-                        Field { Layout.fillWidth: true; placeholderText: "Media Vault"; text: Backend.setting("discord_image_text")
+                        Field { Layout.fillWidth: true; placeholderText: "MediaVault"; text: Backend.setting("discord_image_text")
                             onActiveFocusChanged: if (!activeFocus) Backend.setSetting("discord_image_text", text) }
                         Caption { text: "DISCORD APPLICATION ID" }
-                        Field { Layout.fillWidth: true; placeholderText: "From discord.com/developers \u203A Applications \u203A New (name it Media Vault)"
+                        Field { Layout.fillWidth: true; placeholderText: "From discord.com/developers \u203A Applications \u203A New (name it MediaVault)"
                             text: Backend.setting("discord_app_id"); validator: RegularExpressionValidator { regularExpression: /[0-9]{0,24}/ }
                             onActiveFocusChanged: if (!activeFocus) { Backend.setSetting("discord_app_id", text); root.discordState = Backend.discordStatus() } }
                         Row {
@@ -1342,7 +1388,7 @@ Item {
                     Caption { text: "WINDOWS"; Layout.topMargin: 8 }
                     Toggle {
                         Layout.fillWidth: true
-                        text: "Offer Media Vault in “Open with”"
+                        text: "Offer MediaVault in “Open with”"
                         hint: ".mp4  .mkv  .avi"
                         checked: Backend.fileTypesOn()       // what Windows has now, not a remembered guess
                         onToggled: Backend.setFileTypes(checked)
@@ -1354,13 +1400,13 @@ Item {
                     visible: root.sectionName === "Streaming"
                     Layout.fillWidth: true
                     spacing: 10
-                    Heading { title: "Streaming"; sub: "Watch on a phone, tablet or TV. Media Vault serves the files from this PC; nothing is uploaded anywhere."; Layout.rightMargin: 48 }
+                    Heading { title: "Streaming"; sub: "Watch on a phone, tablet or TV. MediaVault serves the files from this PC; nothing is uploaded anywhere."; Layout.rightMargin: 48 }
 
                     Caption { text: "ANY BROWSER ON THIS WI-FI" }
                     Toggle {
                         Layout.fillWidth: true
                         text: "Share the library on this network"
-                        hint: "Anyone on your network who has the link can watch. The link gets a new secret every time you switch this on, and sharing is off again when Media Vault restarts."
+                        hint: "Anyone on your network who has the link can watch. The link gets a new secret every time you switch this on, and sharing is off again when MediaVault restarts."
                         checked: Backend.streamUrl !== ""
                         onToggled: Backend.setStreaming(checked)
                     }
@@ -1382,7 +1428,7 @@ Item {
                     // ---- away from home: your own devices through Tailscale, with the guide right here
                     Caption { text: "AWAY FROM HOME (REMOTE ACCESS)" }
                     Text { Layout.fillWidth: true; wrapMode: Text.Wrap; color: Theme.faint; font.pixelSize: 12
-                        text: "Watch from your iPhone or another computer anywhere, through Tailscale: a free app that links your own devices into a private, encrypted network. Nothing is opened to the internet, and your router needs no changes. This PC must be on, with Media Vault open." }
+                        text: "Watch from your iPhone or another computer anywhere, through Tailscale: a free app that links your own devices into a private, encrypted network. Nothing is opened to the internet, and your router needs no changes. This PC must be on, with MediaVault open." }
                     component Step: Rectangle {
                         id: step
                         property int n: 1
@@ -1454,7 +1500,7 @@ Item {
                     Step {
                         n: 5; done: root.remote.on === true
                         title: "Turn on Remote access"
-                        body: "Media Vault then listens for your Tailscale devices too, and starts doing so whenever it opens. If Windows asks whether Media Vault may use networks, allow it."
+                        body: "MediaVault then listens for your Tailscale devices too, and starts doing so whenever it opens. If Windows asks whether MediaVault may use networks, allow it."
                         Toggle { Layout.fillWidth: true; text: "Remote access"; enabled: root.remote.passwordSet === true
                             hint: root.remote.passwordSet ? "Your Tailscale devices, after signing in" : "Set a password first (step 4)"
                             checked: root.remote.wanted === true; onToggled: Backend.setRemoteAccess(checked) }
@@ -1463,7 +1509,7 @@ Item {
                         n: 6; done: false
                         title: "Open it on your phone"
                         body: root.remote.url
-                              ? "Scan this with the iPhone's Camera (Tailscale connected), sign in, then Share \u203A Add to Home Screen: Media Vault opens like an app."
+                              ? "Scan this with the iPhone's Camera (Tailscale connected), sign in, then Share \u203A Add to Home Screen: MediaVault opens like an app."
                               : "The address appears here once Tailscale is signed in on this PC."
                         RowLayout {
                             visible: (root.remote.url || "") !== ""
@@ -1489,7 +1535,7 @@ Item {
                     // ---- converting: files a browser cannot play, or too big for a home upload
                     Caption { text: "CONVERTING AS IT PLAYS" }
                     Text { Layout.fillWidth: true; wrapMode: Text.Wrap; color: Theme.faint; font.pixelSize: 12
-                        text: "An iPhone cannot play MKV and some sound formats, and a 4K file is too big for most home uploads. With ffmpeg, Media Vault converts such a video as it plays (with your graphics card when it can): pick Original, 1080p, 720p or 480p under the video. Away from home it starts at 720p; a file the phone cannot play starts at 1080p." }
+                        text: "An iPhone cannot play MKV and some sound formats, and a 4K file is too big for most home uploads. With ffmpeg, MediaVault converts such a video as it plays (with your graphics card when it can): pick Original, 1080p, 720p or 480p under the video. Away from home it starts at 720p; a file the phone cannot play starts at 1080p." }
                     RowLayout {
                         Layout.fillWidth: true
                         spacing: 10
@@ -1553,7 +1599,7 @@ Item {
                             ColumnLayout {
                                 Layout.fillWidth: true
                                 spacing: 2
-                                Text { text: "Tour of Media Vault"; color: "#FFFFFF"; font.pixelSize: 13; font.weight: Font.Bold }
+                                Text { text: "Tour of MediaVault"; color: "#FFFFFF"; font.pixelSize: 13; font.weight: Font.Bold }
                                 Text { Layout.fillWidth: true; text: "The walk-through from your first start: tabs, search, View More, Insights and Settings."; color: Theme.faint; font.pixelSize: 12; wrapMode: Text.Wrap }
                             }
                             GlassButton { small: true; label: "Take the tour"; onClicked: root.tourAsked() }
@@ -1621,7 +1667,7 @@ Item {
                             "Series: press O in the player where the credits start once, and every episode jumps to the next one there.",
                             "Library Status finds copies you have twice, gaps in seasons and titles without covers. It never deletes anything.",
                             "Animated colours (Appearance) tint the page from the poster you hover. The Custom theme lets you pick your own two colours.",
-                            "Portable backup (Settings › Backups) carries your whole library and artwork to another PC."
+                            "Portable backup (Settings › Library › Backups) carries your whole library and artwork to another PC."
                         ]
                         RowLayout {
                             Layout.fillWidth: true
@@ -1632,7 +1678,7 @@ Item {
                     }
                 }
 
-                // Components: every tool Media Vault uses, its version here, and updates (Media Vault itself from GitHub)
+                // Components: every tool MediaVault uses, its version here, and updates (MediaVault itself from GitHub)
                 ColumnLayout {
                     visible: root.sectionName === "About & Updates"
                     Layout.fillWidth: true
@@ -1641,7 +1687,7 @@ Item {
                         Layout.fillWidth: true
                         Layout.rightMargin: 48
                         spacing: 12
-                        Heading { title: "About & Updates"; sub: "The tools Media Vault is built on, the versions on this PC, and whether newer ones exist. Updates install here, without a setup wizard, and each one can be rolled back." }
+                        Heading { title: "Updates"; sub: "The tools MediaVault is built on, the versions on this PC, and whether newer ones exist. Updates install here, without a setup wizard, and each one can be rolled back." }
                         GlassButton { Layout.alignment: Qt.AlignBottom; small: true; label: root.checking ? "Checking\u2026" : "Check now"
                             enabled: !root.checking; opacity: enabled ? 1 : 0.5
                             onClicked: { root.checking = true; Backend.checkComponents() } }
@@ -1650,12 +1696,12 @@ Item {
                             small: true; primary: Backend.updateCount > 0
                             label: Backend.updateCount > 0 ? "Update all (" + Backend.updateCount + ")" : "Update all"
                             enabled: Backend.updateCount > 0 && root.downloading < 0; opacity: enabled ? 1 : 0.45
-                            tip: "Video engines, shader and packages first, then Media Vault itself (it closes and reopens)"
+                            tip: "Video engines, shader and packages first, then MediaVault itself (it closes and reopens)"
                             onClicked: Backend.updateAll()
                         }
                     }
 
-                    // Media Vault itself
+                    // MediaVault itself
                     Rectangle {
                         Layout.fillWidth: true
                         implicitHeight: appCol.implicitHeight + 28
@@ -1664,16 +1710,16 @@ Item {
                             id: appCol
                             anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; margins: 14 }
                             spacing: 14
-                            Image { width: 44; height: 44; source: "brand/icon-128.png"; sourceSize: Qt.size(88, 88); smooth: true; mipmap: true }   // the app icon
+                            Image { Layout.preferredWidth: 64; Layout.preferredHeight: 64; source: "brand/icon-128.png"; sourceSize: Qt.size(128, 128); smooth: true; mipmap: true }   // the app icon
                             ColumnLayout {
                                 Layout.fillWidth: true
                                 spacing: 2
-                                Text { text: "Media Vault " + root.appInfo.version; color: Theme.text; font.pixelSize: 15; font.weight: Font.Bold }
+                                Text { text: "MediaVault Collector " + root.appInfo.version; color: Theme.text; font.pixelSize: 15; font.weight: Font.Bold }
                                 Text {
                                     Layout.fillWidth: true; wrapMode: Text.Wrap; font.pixelSize: 12
                                     color: root.appRow.status === "update" ? Theme.green : root.appRow.status === "error" ? Theme.amber : Theme.muted
                                     text: root.downloading >= 0 && root.downloading < 1 ? "Downloading version " + root.appRow.latest + "\u2026 " + Math.round(root.downloading * 100) + "%"
-                                        : root.downloading >= 1 ? "Installing\u2026 Media Vault closes now and opens again by itself in a moment."
+                                        : root.downloading >= 1 ? "Installing\u2026 MediaVault closes now and opens again by itself in a moment."
                                         : root.checking ? "Checking GitHub for a newer version\u2026"
                                         : root.appRow.status === "update" ? "Version " + root.appRow.latest + " is available."
                                         : root.appRow.status === "error" ? "Could not reach GitHub. Check your connection and try again."
@@ -1705,7 +1751,7 @@ Item {
                                 visible: (root.appRow.previous || "") !== "" && root.downloading < 0
                                 label: asking ? "Install " + root.appRow.previous + "?" : "Roll back"
                                 glyphColor: Theme.amber
-                                tip: "Install Media Vault " + root.appRow.previous + " again, the same way as an update. Your library stays."
+                                tip: "Install MediaVault " + root.appRow.previous + " again, the same way as an update. Your library stays."
                                 onClicked: {
                                     if (!asking) { asking = true; appBackReset.restart(); return }
                                     asking = false
@@ -1716,16 +1762,72 @@ Item {
                         }
                     }
 
-                    Caption { text: "WHAT MEDIA VAULT USES"; Layout.topMargin: 6 }
+                    // which releases you are offered (utils/components.py CHANNELS)
+                    Caption { text: "UPDATE CHANNEL"; Layout.topMargin: 10 }
+                    Rectangle {
+                        Layout.fillWidth: true
+                        implicitHeight: chanCol.height + 8
+                        radius: 14; color: Theme.slate; border.color: Theme.line
+                        Column {
+                            id: chanCol
+                            x: 4; y: 4; width: parent.width - 8
+                            Repeater {
+                                model: root.channels.channels || []
+                                Rectangle {
+                                    id: chan
+                                    readonly property bool on: modelData.id === root.channels.current
+                                    width: chanCol.width; height: 58; radius: 11
+                                    color: on ? Qt.rgba(1, 1, 1, 0.09) : chanArea.containsMouse ? Theme.fill : "transparent"
+                                    Rectangle {
+                                        id: radio
+                                        x: 14; anchors.verticalCenter: parent.verticalCenter
+                                        width: 20; height: 20; radius: 10
+                                        color: chan.on ? Theme.blue : "transparent"
+                                        border.color: chan.on ? Theme.blue : Theme.faint; border.width: 1.5
+                                        Rectangle { anchors.centerIn: parent; width: 8; height: 8; radius: 4; color: Theme.onBlue; visible: chan.on }
+                                    }
+                                    Column {
+                                        anchors { left: radio.right; leftMargin: 14; right: parent.right; rightMargin: 14; verticalCenter: parent.verticalCenter }
+                                        spacing: 2
+                                        Text { text: modelData.name; color: Theme.text; font.pixelSize: 14; font.weight: Font.DemiBold }
+                                        Text { width: parent.width; text: modelData.about; color: Theme.faint; font.pixelSize: 12; wrapMode: Text.Wrap; maximumLineCount: 2; elide: Text.ElideRight }
+                                    }
+                                    MouseArea { id: chanArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                        onClicked: if (!chan.on) { Backend.setSetting("update_channel", modelData.id); root.channels = Backend.updateChannels()
+                                            root.checking = true; Backend.checkComponents() } }
+                                }
+                            }
+                        }
+                    }
+                    Text { Layout.fillWidth: true; wrapMode: Text.Wrap; color: Theme.faint; font.pixelSize: 11
+                        text: "Switching back to Stable keeps the version you have until a newer finished release comes out. To go back sooner, use Roll back." }
+
+                    // the parts it is built on: folded away, with a count when one has something to install
+                    Rectangle {
+                        Layout.fillWidth: true; Layout.topMargin: 8
+                        implicitHeight: 52; radius: 14
+                        color: foldArea.containsMouse ? Theme.fillHover : Theme.slate; border.color: Theme.line
+                        MouseArea { id: foldArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                            onClicked: { root.compsOpen = !root.compsOpen; Backend.setSetting("components_open", root.compsOpen ? "1" : "0") } }
+                        Text { id: chevron; x: 18; anchors.verticalCenter: parent.verticalCenter; text: "\u203A"; color: Theme.muted; font.pixelSize: 22
+                            rotation: root.compsOpen ? 90 : 0
+                            Behavior on rotation { NumberAnimation { duration: 200 * Theme.motion; easing.type: Easing.OutCubic } } }
+                        Text { id: foldTitle; x: 40; anchors.verticalCenter: parent.verticalCenter; text: "What MediaVault uses"; color: Theme.text; font.pixelSize: 14; font.weight: Font.DemiBold }
+                        Badge { count: root.waiting; anchors { left: foldTitle.right; leftMargin: 10; verticalCenter: parent.verticalCenter } }
+                        Toggle { visible: root.compsOpen; anchors { right: parent.right; rightMargin: 14; verticalCenter: parent.verticalCenter }
+                            text: "Hide up to date"; checked: root.hideOk
+                            onToggled: { root.hideOk = checked; Backend.setSetting("components_hide_ok", checked ? "1" : "0") } }
+                    }
+                    Text { visible: root.compsOpen && root.hideOk && root.waiting === 0; Layout.leftMargin: 14; color: Theme.faint; font.pixelSize: 12
+                        text: root.checking ? "Checking\u2026" : "Everything is up to date." }
                     Repeater {
-                        model: root.comps.slice(1)
+                        model: !root.compsOpen ? [] : root.comps.slice(1).filter(function(c) { return !root.hideOk || root.canAct(c) || c.status === "error" || c.rollbackPending === true })
                         Rectangle {
                             id: compRow
                             Layout.fillWidth: true
                             implicitHeight: 56
                             radius: 12; color: Theme.slate; border.color: Theme.line
-                            readonly property bool canAct: (modelData.status === "update" || modelData.status === "missing" || modelData.status === "optional")
-                                                           && modelData.kind !== "bundled" && modelData.kind !== "system"
+                            readonly property bool canAct: root.canAct(modelData)
                             RowLayout {
                                 anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; leftMargin: 14; rightMargin: 10 }
                                 spacing: 12
@@ -1758,7 +1860,7 @@ Item {
                                     small: true
                                     visible: modelData.rollbackPending === true || (modelData.previous || "") !== ""
                                     label: modelData.rollbackPending ? "Restart to finish" : "Roll back"
-                                    tip: modelData.rollbackPending ? "Media Vault puts back " + modelData.previous + " as it starts"
+                                    tip: modelData.rollbackPending ? "MediaVault puts back " + modelData.previous + " as it starts"
                                                                    : "Go back to " + modelData.previous
                                     glyphColor: Theme.amber
                                     onClicked: modelData.rollbackPending ? Backend.restartApp() : Backend.rollbackComponent(modelData.id)
@@ -1772,9 +1874,24 @@ Item {
                             }
                         }
                     }
-                    Text { Layout.fillWidth: true; wrapMode: Text.Wrap; color: Theme.faint; font.pixelSize: 11
-                        text: root.appInfo.installed ? "Python and its packages are built into Media Vault and update with it. libmpv, libVLC and the shader update on their own, into your Media Vault folder."
+                    Text { visible: root.compsOpen; Layout.fillWidth: true; wrapMode: Text.Wrap; color: Theme.faint; font.pixelSize: 11
+                        text: root.appInfo.installed ? "Python and its packages are built into MediaVault and update with it. libmpv, libVLC and the shader update on their own, into your MediaVault folder."
                                                      : "Running from source: Update uses pip for Python packages. libmpv, libVLC and the shader download into bin/." }
+                }
+
+                // Advanced
+                ColumnLayout {
+                    visible: root.sectionName === "Advanced"
+                    Layout.fillWidth: true
+                    spacing: 12
+                    Heading { title: "Advanced"; sub: "For building and testing MediaVault itself. You do not need anything here to use it."; Layout.rightMargin: 48 }
+                    Toggle {
+                        Layout.fillWidth: true
+                        text: "Developer mode"
+                        hint: "Adds the Nightly channel under Updates. Turning this off puts you back on Stable if you were on Nightly."
+                        checked: root.developer
+                        onToggled: { root.developer = checked; Backend.setSetting("developer_mode", checked ? "1" : "0"); root.channels = Backend.updateChannels() }
+                    }
                 }
 
                 // Backups

@@ -510,7 +510,7 @@ class PlayerEngine(QObject):
         self.window_size = ""       # "1280x720" (screen pixels) for the window; "" = where and how big it was last
         self.at_end = "close"       # a video with nothing after it: close, black (stay on a black screen), loop
         self._ended = False         # this one reached its end and was kept open (black)
-        self.player_only = False    # opened from Windows with the library hidden: closing ends Media Vault
+        self.player_only = False    # opened from Windows with the library hidden: closing ends MediaVault
         self.auto_credits = True    # series: the next-episode countdown starts where the credits start
         self.pip = False
         self._full_geo = None
@@ -584,7 +584,7 @@ class PlayerEngine(QObject):
 
     def _window_geometry(self, screen):
         """Where the theater window opens: where it was last time if that is still on a screen, else centred over
-        most of the screen Media Vault is on."""
+        most of the screen MediaVault is on."""
         a = screen.availableGeometry()
         size = window_size(self.window_size, screen.devicePixelRatio(), a.width(), a.height())
         if size:                                    # Settings > Player window size: that size, centred
@@ -599,7 +599,7 @@ class PlayerEngine(QObject):
     def _start(self, path):
         screen = self.screen or QGuiApplication.primaryScreen()
         self.win = BlackWindow()
-        self.win.setTitle("Media Vault")
+        self.win.setTitle("MediaVault Collector")
         self.win.setScreen(screen)
         self.win.setMinimumSize(QSize(480, 270))
         self.win.setGeometry(self._window_geometry(screen))
@@ -889,7 +889,7 @@ class PlayerEngine(QObject):
             "toastId": self._toast[0], "toast": self._toast[1],
             "snapshot": self._snap_kind, "snapId": self._snap_id,
             "ended": self._ended,                        # at the end, kept on a black screen (Settings > At the end)
-            "playerOnly": self.player_only,              # no library behind: Back / Esc close Media Vault
+            "playerOnly": self.player_only,              # no library behind: Back / Esc close MediaVault
         }
         self.stateChanged.emit()
 
@@ -927,7 +927,7 @@ class PlayerEngine(QObject):
             return
         key = db.get_setting("opensubtitles_key", "") or ""
         if not key:
-            self._say("Add a free OpenSubtitles API key in Settings \u203A Integrations & APIs")
+            self._say("Add a free OpenSubtitles API key in Settings \u203A Privacy & Services \u203A Integrations")
             self.stateChanged.emit()
             return
         lang = (db.get_setting("subtitle_language", "en") or "en").strip().lower()
@@ -1253,7 +1253,7 @@ class PlayerEngine(QObject):
 
     @Slot()
     def togglePip(self):
-        """Picture in picture: the video becomes a small always-on-top window in the corner, Media Vault
+        """Picture in picture: the video becomes a small always-on-top window in the corner, MediaVault
         minimises, and the HUD shows Back, Play / Pause, Skip and PiP (return). Again (or Esc) returns to the theater."""
         if not self.win:
             return

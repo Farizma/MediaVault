@@ -82,7 +82,7 @@ UNKNOWN = "?"
 
 
 def store_date(value: str) -> str:
-    """A date as Media Vault keeps it: 1990-03-14, or 1990 alone; anything else as it was written."""
+    """A date as MediaVault keeps it: 1990-03-14, or 1990 alone; anything else as it was written."""
     v = " ".join(str(value or "").split())
     key = _date_key(v)
     if key:
@@ -128,7 +128,7 @@ def shown_facts(facts) -> list:
 
 
 def labels_for(facts) -> list:
-    """Labels to suggest when adding a detail: every one Media Vault uses (its own and any on an actor's page),
+    """Labels to suggest when adding a detail: every one MediaVault uses (its own and any on an actor's page),
     in ORDER, without those this actor already has."""
     import database as db
     seen = {k.casefold() for k in ORDER} | DROPPED

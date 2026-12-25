@@ -1,4 +1,4 @@
-"""SQLite interface for Media Vault.
+"""SQLite interface for MediaVault.
 
 One connection per thread (SQLite connections are not shared across threads),
 WAL mode so the UI can read while the watcher writes.
@@ -47,7 +47,7 @@ CREATE TABLE IF NOT EXISTS media_items (
     container TEXT,
     audio_layout TEXT,
     frame_rate REAL,
-    added_at TEXT,                      -- when Media Vault first saw the file ("recently added")
+    added_at TEXT,                      -- when MediaVault first saw the file ("recently added")
     tmdb_id INTEGER,
     collection_id INTEGER,              -- TMDB collection (box set) the film belongs to
     collection_name TEXT,
@@ -1413,7 +1413,7 @@ def set_watched(uids, done: bool) -> None:
 
 
 def private_dirs() -> set:
-    """Folders (tabs) marked private: hidden until you sign in (Settings > Privacy)."""
+    """Folders (tabs) marked private: hidden until you sign in (Settings > Privacy & Services > Lock)."""
     return {int(d) for d in hidden("private_dirs")}
 
 

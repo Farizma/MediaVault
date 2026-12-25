@@ -1,4 +1,4 @@
-"""Settings > Library > Storage: find and delete artwork Media Vault saved that nothing uses any more, or all of it.
+"""Settings > Library > Storage: find and delete artwork MediaVault saved that nothing uses any more, or all of it.
 
 Artwork lives in a hidden ".vault-assets" folder next to the videos (covers, banners, discs, Gallery images, your own
 box art) and in the app cache (box sets, home videos, actor photos, the text cards drawn for the 3D box). Only those
@@ -6,7 +6,7 @@ places are ever touched: never a video, never anything else in your folders.
 
 "Unused": art for a video that is no longer in the library (deleted, renamed, moved), a series folder with no
 episodes left, a box set or home video that is gone, an actor in no title's cast, a card for a title that is gone.
-Files Media Vault does not recognise are left alone. A folder whose drive is unplugged is skipped (its titles are
+Files MediaVault does not recognise are left alone. A folder whose drive is unplugged is skipped (its titles are
 still in the library, so their art is not unused).
 
 "All": every piece of artwork, so the next Fetch missing (or Download images again) downloads it fresh; the art you
@@ -111,7 +111,7 @@ def plan(mode: str = "unused", keep_own: bool = True, found=None) -> list[tuple[
 
 
 def _allowed(p: Path) -> bool:
-    """Only ever inside a .vault-assets folder or Media Vault's own cache."""
+    """Only ever inside a .vault-assets folder or MediaVault's own cache."""
     cache = (db.data_dir() / "cache").resolve()
     try:
         rp = p.resolve()

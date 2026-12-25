@@ -25,7 +25,7 @@ Sheet {
     // editing the page yourself: details, other names, biography (kept; a look-up does not overwrite them)
     property bool editing: false
     property var editFacts: []
-    property var labelIdeas: []                    // labels to add: all Media Vault uses, less those on this page
+    property var labelIdeas: []                    // labels to add: all MediaVault uses, less those on this page
     function refreshLabels() {                     // only suggestions: editing opens even if this fails
         try { labelIdeas = Backend.actorLabels(editFacts.filter(function(f) { return String(f[0]).trim() })) || [] }
         catch (e) { labelIdeas = [] }
@@ -442,7 +442,7 @@ Sheet {
                 Layout.fillWidth: true
                 visible: !root.loading && !root.editing && !(root.info.facts || []).length && !(root.info.bio)
                 text: root.page.source === "custom" ? "An actor you added. Their page shows your photo and the titles they are in."
-                    : root.page.source === "tpdb" || root.page.source === "tmdb" ? "No details found. Their site may need an API key (Settings › Integrations & APIs)."
+                    : root.page.source === "tpdb" || root.page.source === "tmdb" ? "No details found. Their site may need an API key (Settings › Privacy & Services › Integrations)."
                     : "No details found on their site."
                 color: Theme.faint; font.pixelSize: 12; wrapMode: Text.Wrap
             }

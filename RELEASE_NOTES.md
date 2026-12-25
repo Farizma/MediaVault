@@ -1,9 +1,19 @@
-## Media Vault 1.5.15
+## MediaVault Collector 2.0.0
 
-**Install or update:** Settings › About & Updates › Download & install (it installs inside Media Vault and reopens),
-or download `MediaVault_v1.5.15_setup.exe` below.
+**Install or update:** Settings › About › Updates › Download & install (it installs inside the app and reopens),
+or download `MediaVault_v2.0.0_setup.exe` below.
 
-### 1.5.15
+### 2.0.0
+- **A new name: MediaVault Collector.** Updating replaces the old app and its shortcuts; your library, settings and
+  sign-ins stay where they are.
+- **Opens faster.** The vault appears straight away and its dial spins while the library and its pictures load behind
+  it. Before, the window waited for all of that.
+- **Settings regrouped.** Five larger categories (Library, Appearance, Playback, Privacy & Services, About) with tabs
+  inside each, instead of eleven. Bigger icons there and on the buttons in the top bar.
+- **Update channels** (Settings › About › Updates): Stable for finished releases, or Beta for new features early.
+  Developer mode (Settings › About › Advanced) adds Nightly, for testing.
+- **What MediaVault uses folds away**, with a number when something can be updated or installed. Unfolded, *Hide up to
+  date* leaves only those.
 - **Folder cards are 16:9.** Folder pictures, the generated ones and your own, are landscape now, and so is the frame
   in *Choose a picture*. Cards are wider to start with (the size slider goes further too).
 - **Mouse side buttons.** Back closes the window you are in, else goes to where you were (tab, folder, Search page,

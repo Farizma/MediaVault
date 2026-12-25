@@ -1,4 +1,4 @@
-"""Japanese titles and descriptions in English: DeepL when you have a key (Settings > Integrations & APIs), else Google Translate.
+"""Japanese titles and descriptions in English: DeepL when you have a key (Settings > Privacy & Services > Integrations), else Google Translate.
 
 Only text that is mostly Japanese is sent, and only the text: nothing about your library. Google's endpoint is the
 free one its web page uses: it can change or refuse without warning, so a failure just leaves the Japanese.

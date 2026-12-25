@@ -46,7 +46,7 @@ def command() -> list[str]:
     cmd = [sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", "--windowed",
            "--name", "MediaVault", "--paths", str(ROOT), "--icon", str(ROOT / "icon.ico"),
            "--collect-submodules", "watchdog",
-           # Settings > Components reads package versions from their metadata, which PyInstaller leaves out by default
+           # Settings > About > Updates reads package versions from their metadata, which PyInstaller leaves out by default
            *[a for d in ("PySide6", "python-mpv", "python-vlc", "watchdog", "pillow", "py7zr", "pychromecast", "pyatv")
              for a in ("--copy-metadata", d)],
            # Chromecast and AirPlay ship inside the app: the installed app has no Python for pip to install them into
@@ -92,7 +92,7 @@ def installer() -> Path | None:
     if not iscc:
         print("Inno Setup 6 (iscc) not found: install it from jrsoftware.org to build the setup.")
         return None
-    subprocess.run([iscc, f"/DAppVersion={VERSION}", str(ROOT / "installer.iss")], check=True, cwd=ROOT)
+    subprocess.run([iscc, f"/DAppVersion={VERSION}", f"/DNumericVersion={VERSION.split('-')[0]}", str(ROOT / "installer.iss")], check=True, cwd=ROOT)
     out = ROOT / "dist" / f"MediaVault_v{VERSION}_setup.exe"
     sign(out)
     return out

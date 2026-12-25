@@ -51,7 +51,7 @@ Rectangle {
                     ColumnLayout {
                         Layout.fillWidth: true
                         spacing: 2
-                        Text { Layout.fillWidth: true; text: "Welcome to Media Vault"; color: "#FFFFFF"; font.pixelSize: 24; font.weight: Font.ExtraBold; font.letterSpacing: -0.6; wrapMode: Text.Wrap }
+                        Text { Layout.fillWidth: true; text: "Welcome to MediaVault"; color: "#FFFFFF"; font.pixelSize: 24; font.weight: Font.ExtraBold; font.letterSpacing: -0.6; wrapMode: Text.Wrap }
                         Text { Layout.fillWidth: true; text: "Point it at your folders. It keeps the library up to date by itself."; color: Theme.faint; font.pixelSize: 13; wrapMode: Text.Wrap }
                     }
                 }
@@ -128,7 +128,7 @@ Rectangle {
 
                 Text { text: "POSTERS AND SYNOPSES (OPTIONAL)"; color: Theme.faint; font.family: Theme.mono; font.pixelSize: 11; Layout.topMargin: 6 }
                 Field { id: tmdb; Layout.fillWidth: true; placeholderText: "TMDB API key"; echoMode: TextInput.Password }
-                Toggle { id: associate; Layout.fillWidth: true; Layout.topMargin: 4; checked: true; text: "Offer Media Vault in “Open with”"; hint: "For .mp4, .mkv and .avi files" }
+                Toggle { id: associate; Layout.fillWidth: true; Layout.topMargin: 4; checked: true; text: "Offer MediaVault in “Open with”"; hint: "For .mp4, .mkv and .avi files" }
 
             }
         }

@@ -40,7 +40,7 @@ def _get(path: str, key: str, retries: int = 2) -> dict:
                 time.sleep(min(int(e.headers.get("Retry-After") or 5), 30))
                 continue
             if e.code in (401, 403):
-                raise TPDBError("ThePornDB refused the API token (Settings › Integrations & APIs)") from None
+                raise TPDBError("ThePornDB refused the API token (Settings › Privacy & Services › Integrations)") from None
             raise TPDBError(f"ThePornDB: HTTP {e.code}") from None
         except Exception as e:
             raise TPDBError(f"ThePornDB: {e}") from None

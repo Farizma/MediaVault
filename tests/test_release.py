@@ -15,7 +15,7 @@ from utils import components  # noqa: E402
 
 class VersionTests(unittest.TestCase):
     def test_semver_and_compare(self):
-        self.assertRegex(version.VERSION, r"^\d+\.\d+\.\d+$")
+        self.assertRegex(version.VERSION, r"^\d+\.\d+\.\d+(-(beta|nightly)\.\d+)?$")
         self.assertTrue(components.newer("1.0.1", "1.0.0"))
         self.assertTrue(components.newer("1.10.0", "1.9.9"))
         self.assertFalse(components.newer("1.0.0", "1.0.0"))

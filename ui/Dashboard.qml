@@ -211,7 +211,7 @@ Item {
     Shortcut { sequences: [StandardKey.SelectAll]; enabled: !dash.overlayOpen && grid.activeFocus
         onActivated: { dash.selAnchor = 0; dash.selRange(grid.count - 1) } }
 
-    // ---- keyboard and controller (Settings > Controls remaps both): arrows move a focus ring over the cards, Space
+    // ---- keyboard and controller (Settings > Playback > Controls remaps both): arrows move a focus ring over the cards, Space
     // opens View More, Enter plays, Tab / Shift+Tab change tabs, Esc steps back. A controller button arrives here as
     // the key its action is bound to (utils/gamepad.py).
     property bool keyNav: false
@@ -322,7 +322,7 @@ Item {
             property bool swapping: false
             reuseItems: !swapping
             focus: true
-            keyNavigationEnabled: false                 // moves go through the bindings (Settings > Controls)
+            keyNavigationEnabled: false                 // moves go through the bindings (Settings > Playback > Controls)
             currentIndex: -1
             highlightFollowsCurrentItem: true
             Keys.onPressed: (e) => {
@@ -1281,7 +1281,7 @@ Item {
                 Row {
                     spacing: 10
                     Image { width: 32; height: 32; source: "brand/icon-128.png"; sourceSize: Qt.size(64, 64); smooth: true; mipmap: true }
-                    Text { anchors.verticalCenter: parent.verticalCenter; text: "Media Vault"; color: "#FFFFFF"; font.pixelSize: 16; font.weight: Font.ExtraBold; font.letterSpacing: -0.3
+                    Text { anchors.verticalCenter: parent.verticalCenter; textFormat: Text.StyledText; text: dash.width < 1200 ? "MediaVault" : 'MediaVault <font color="' + Theme.muted + '">Collector</font>'; color: "#FFFFFF"; font.pixelSize: 16; font.weight: Font.ExtraBold; font.letterSpacing: -0.3
                         visible: dash.width > 1080 }
                 }
                 Item {
@@ -1402,14 +1402,14 @@ Item {
                 }
                 Row {
                     spacing: 8
-                    GlassButton { id: searchBtn; tip: "Search everything (Ctrl+K)"; small: true; label: "Search"; glyph: "\u2315"; active: dash.searchMode || spotlight.visible
+                    GlassButton { id: searchBtn; tip: "Search everything (Ctrl+K)"; small: true; label: "Search"; iconKind: "search"; active: dash.searchMode || spotlight.visible
                         onClicked: spotlight.open() }
-                    GlassButton { id: addFolderBtn; tip: "Add a folder; it becomes a tab"; small: true; label: "Add folder"; glyph: "+"; onClicked: Backend.pickFolder() }
-                    GlassButton { id: insightsBtn; tip: "Watch time and favourite genres"; small: true; label: "Insights"; glyph: "●"; glyphColor: Theme.blue
+                    GlassButton { id: addFolderBtn; tip: "Add a folder; it becomes a tab"; small: true; label: "Add folder"; iconKind: "plus"; onClicked: Backend.pickFolder() }
+                    GlassButton { id: insightsBtn; tip: "Watch time and favourite genres"; small: true; label: "Insights"; iconKind: "insights"; glyphColor: Theme.blue
                         active: insightsSheet.shown > 0.5; onClicked: insightsSheet.open(insightsBtn) }
-                    GlassButton { tip: Backend.updateCount > 0 ? (Backend.updateCount === 1 ? "1 update is waiting (About & Updates)" : Backend.updateCount + " updates are waiting (About & Updates)")
+                    GlassButton { tip: Backend.updateCount > 0 ? (Backend.updateCount === 1 ? "1 update is waiting (About)" : Backend.updateCount + " updates are waiting (About)")
                                                               : "Themes, playback, folders, help"
-                        id: settingsBtn; small: true; label: "Settings"; glyph: "\u2699"; glyphColor: Theme.green
+                        id: settingsBtn; small: true; label: "Settings"; iconKind: "gear"; glyphColor: Theme.green
                         onClicked: settings.open(settingsBtn)
                         Badge { count: Backend.updateCount; anchors { right: parent.right; top: parent.top; rightMargin: -5; topMargin: -5 } } }
                 }
@@ -1475,7 +1475,7 @@ Item {
     ResumeAsk { id: resumeAsk; anchors.fill: parent }
     Connections { target: Backend; function onFolderPicked(path, name) { folderSheet.open(path, name) } }
 
-    // first-start tour (Settings › Help can show it again)
+    // first-start tour (Settings › About › Help can show it again)
     Tour {
         id: tour; anchors.fill: parent
         onFinished: { Backend.setSetting("tour_pending", ""); grid.contentY = grid.originY; grid.forceActiveFocus()
@@ -1498,8 +1498,8 @@ Item {
             return grid.itemAtIndex(0)
         }
         tour.start([
-            { target: null, title: "Welcome to Media Vault",
-              body: "A quick look around: six stops, about half a minute. Skip it any time with Esc; Settings \u203A Help shows it again." },
+            { target: null, title: "Welcome to MediaVault",
+              body: "A quick look around: six stops, about half a minute. Skip it any time with Esc; Settings \u203A About \u203A Help shows it again." },
             { target: tabStrip, title: "Every folder is a tab",
               body: "All shows everything. Drag a tab to reorder it, double-click to rename it." },
             { target: addFolderBtn, title: "Add more folders",

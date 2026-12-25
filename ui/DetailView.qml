@@ -243,7 +243,7 @@ Item {
         launchBox.restart()
         playRequested(function() { Backend.playFrom(key, again) })
     }
-    // keyboard and controller (Settings > Controls): back closes, left / right turn a box set, up / down scroll,
+    // keyboard and controller (Settings > Playback > Controls): back closes, left / right turn a box set, up / down scroll,
     // Play or View More plays (asking "resume or start over" when it was stopped part-way)
     Keys.onPressed: (e) => {
         var a = Backend.keyAction(e.key, e.modifiers)
@@ -438,7 +438,7 @@ Item {
                             want: root.artEditing; inOrder: index + 1; outOrder: artTools.assets.length + 1 - index
                             label: modelData[1] + (modelData[2] ? " \u2713" : "")
                             onClicked: Backend.pickBoxArt(root.cur.key || root.itemKey, modelData[0])
-                            tip: modelData[0] === "wrap" ? "One scan of the whole sleeve (back, spine and front side by side): Media Vault finds the spine and wraps it round the box" : ""
+                            tip: modelData[0] === "wrap" ? "One scan of the whole sleeve (back, spine and front side by side): MediaVault finds the spine and wraps it round the box" : ""
                         }
                     }
                   }
@@ -876,16 +876,16 @@ Item {
                         visible: japanese || root.info.nfo === "has"          // a film in a box set has its own .nfo too
                         spacing: 8
                         GlassButton { small: true; visible: parent.japanese; label: "Translate to English"
-                            tip: "The title and description, whichever is in Japanese (the Japanese title is kept as the original). DeepL with a key in Settings \u203A Integrations & APIs, else Google Translate"
+                            tip: "The title and description, whichever is in Japanese (the Japanese title is kept as the original). DeepL with a key in Settings \u203A Privacy & Services \u203A Integrations, else Google Translate"
                             onClicked: Backend.translateSynopsis(root.infoKey) }
                         GlassButton { small: true; visible: root.info.nfo === "has"; label: "Read .nfo"
                             tip: "Use the title, description, date, genres, studios, cast and box set from the .nfo beside the video"
                             onClicked: Backend.readNfo(root.infoKey) }
                         GlassButton { small: true; visible: root.info.nfo === "has"; label: "Update .nfo"
-                            tip: "Write the details shown here into the .nfo (what you changed in Media Vault)"
+                            tip: "Write the details shown here into the .nfo (what you changed in MediaVault)"
                             onClicked: Backend.updateNfo(root.infoKey) }
                         GlassButton { small: true; visible: root.info.nfo === "has"; label: "Rewrite .nfo"
-                            tip: "Make the .nfo again with only what Media Vault reads, combining these details with every .nfo beside the video. The old file goes to Media Vault's backups"
+                            tip: "Make the .nfo again with only what MediaVault reads, combining these details with every .nfo beside the video. The old file goes to MediaVault's backups"
                             onClicked: Backend.rewriteNfo(root.infoKey) }
                     }
                 }
@@ -1547,7 +1547,7 @@ Item {
                 }
             }
             Text { visible: castMenu.devices.length === 0; width: 264; wrapMode: Text.Wrap; padding: 8; color: Theme.faint; font.pixelSize: 12
-                text: Backend.castSupport().airplay || Backend.castSupport().chromecast ? "Looking for devices on your network\u2026" : "Install AirPlay and Chromecast support in Settings \u203A Streaming." }
+                text: Backend.castSupport().airplay || Backend.castSupport().chromecast ? "Looking for devices on your network\u2026" : "Install AirPlay and Chromecast support in Settings \u203A Playback \u203A Streaming." }
         }
     }
 

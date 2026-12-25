@@ -1,16 +1,16 @@
-"""Run Media Vault's interface on the high-performance GPU.
+"""Run MediaVault's interface on the high-performance GPU.
 
 On a laptop with two GPUs Windows starts most apps on the integrated one, so the library (blurred backgrounds,
 masked posters, the 3D box) can lag while the NVIDIA / AMD card idles; video playback already picks the fast GPU
 itself (mpv / VLC). Windows' own per-app switch (Settings > System > Display > Graphics > "High performance") is a
 registry value under HKCU: this sets the same value for MediaVault.exe, so it shows there and can be changed there.
-A choice you made yourself in Windows is never overwritten. Takes effect the next time Media Vault starts.
+A choice you made yourself in Windows is never overwritten. Takes effect the next time MediaVault starts.
 """
 import sys
 
 KEY = r"Software\Microsoft\DirectX\UserGpuPreferences"
 OURS = "GpuPreference=2;"          # 2 = high performance (1 = power saving, 0 = let Windows decide)
-MARK = r"Software\MediaVault"      # remembers that the value above was written by Media Vault, not by you
+MARK = r"Software\MediaVault"      # remembers that the value above was written by MediaVault, not by you
 
 
 def _exe() -> str | None:

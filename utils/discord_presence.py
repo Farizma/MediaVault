@@ -4,8 +4,8 @@ app on this PC does the rest. Off by default. Personal clips never show a title.
 Levels: minimal ("Watching a movie"), title (title, year, episode, paused), full (+ elapsed / remaining bar).
 Your own wording for both lines ({title} {year} {episode} {type}), and privacy: adult titles, chosen tags and whole
 folders can show only "Watching a video" or nothing at all, and the status can clear while paused.
-Discord needs an application id: create an app named "Media Vault" at discord.com/developers/applications and
-paste its id in Settings > Integrations (or set DEFAULT_APP_ID for your builds).
+Discord needs an application id: create an app named "MediaVault" at discord.com/developers/applications and
+paste its id in Settings > Privacy & Services > Integrations (or set DEFAULT_APP_ID for your builds).
 """
 import json
 import logging
@@ -98,7 +98,7 @@ DEFAULTS = {
     "discord_state": "{episode}",            # second line
     "discord_paused": "show",                # show: "Paused" on the second line; clear: no status while paused
     "discord_hide_adult": "1",               # adult titles show as "Watching a video"
-    "discord_image_text": "Media Vault",     # the tooltip on the image
+    "discord_image_text": "MediaVault",     # the tooltip on the image
 }
 PLACEHOLDERS = ("title", "year", "episode", "type")
 ADULT_RATINGS = {"18+", "R18+", "R18", "NC-17", "X", "XXX", "AO", "Adults Only"}
@@ -147,7 +147,7 @@ def activity(info: dict | None, level: str, now: float | None = None, opts: dict
         return None
     kind = info.get("kind", "movie")
     noun = {"movie": "a movie", "show": "a show"}.get(kind, "a video")
-    act = {"type": 3, "assets": {"large_image": "logo", "large_text": (o["discord_image_text"] or "Media Vault")[:128]}}
+    act = {"type": 3, "assets": {"large_image": "logo", "large_text": (o["discord_image_text"] or "MediaVault")[:128]}}
     if level == "minimal" or kind == "clip" or info.get("privacy") == "generic":   # personal or private: no name
         act["details"] = f"Watching {noun}" if info.get("privacy") != "generic" or level == "minimal" else "Watching a video"
         if info.get("paused"):

@@ -3,7 +3,7 @@ bin/.previous/<id>/. Rolling back swaps the two (so rolling back again undoes it
 start, before any video engine is loaded: Windows will not replace a DLL that is in use.
 
 Python packages (source installs only) keep just their previous version number; pip puts it back.
-Media Vault itself rolls back by installing the previous release from GitHub (see utils.components).
+MediaVault itself rolls back by installing the previous release from GitHub (see utils.components).
 """
 import json
 import shutil

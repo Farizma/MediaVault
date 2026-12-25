@@ -1,12 +1,12 @@
-"""Settings > Privacy > Lock Media Vault: ask for a password, Windows Hello, a security key (YubiKey) or a phone
+"""Settings > Privacy > Lock MediaVault: ask for a password, Windows Hello, a security key (YubiKey) or a phone
 passkey before the library shows.
 
-A lock screen, not encryption: it stops someone opening Media Vault on this PC. Your video files, and Media Vault's
+A lock screen, not encryption: it stops someone opening MediaVault on this PC. Your video files, and MediaVault's
 own files, stay readable in File Explorer.
 
 - Password: kept only as a salted scrypt hash. Wrong guesses wait longer each time.
 - Windows Hello, security keys and phone passkeys are all WebAuthn (FIDO2) credentials, made and checked through
-  Windows' own sign-in prompt (webauthn.dll, via the python-fido2 library). Media Vault keeps only each
+  Windows' own sign-in prompt (webauthn.dll, via the python-fido2 library). MediaVault keeps only each
   credential's public key; a sign-in is a fresh signature over a random challenge, checked against that key.
 """
 import base64

@@ -3,7 +3,7 @@
 Looked for next to the video: "<video name>.nfo", else "movie.nfo" in its folder. What it says wins for the description
 (its <plot>, or its Japanese <original_plot> translated); for everything else it fills what the online source left
 empty, and when no source knows the title at all it is the title's details. View More can write one for any title
-(prefilled with what Media Vault knows), for you to edit; "Read .nfo" applies it.
+(prefilled with what MediaVault knows), for you to edit; "Read .nfo" applies it.
 """
 import logging
 import re
@@ -15,7 +15,7 @@ from xml.sax.saxutils import escape
 log = logging.getLogger(__name__)
 
 MAX_BYTES = 2 << 20               # an .nfo is a few kB; anything larger is not one
-_written: dict[str, int] = {}     # .nfo path -> its modified time right after Media Vault wrote it
+_written: dict[str, int] = {}     # .nfo path -> its modified time right after MediaVault wrote it
 
 
 def _remember(path: Path) -> None:
@@ -26,7 +26,7 @@ def _remember(path: Path) -> None:
 
 
 def ours(path) -> bool:
-    """The file is as Media Vault last wrote it: the watcher must not read it back as a change of yours."""
+    """The file is as MediaVault last wrote it: the watcher must not read it back as a change of yours."""
     try:
         return _written.get(os.path.normcase(str(path))) == Path(path).stat().st_mtime_ns
     except OSError:
@@ -126,7 +126,7 @@ def overlay(hit: dict | None, n: dict | None) -> dict | None:
 
 
 def details_of(item: dict) -> dict:
-    """What Media Vault knows about a title, for a .nfo."""
+    """What MediaVault knows about a title, for a .nfo."""
     import database as db
     from utils import r18
     tags = db.tags_for(item["uuid"])
@@ -162,7 +162,7 @@ def write_many(items: list[dict]) -> int:
 
 
 HEADER = "Made by Media Vault"
-# the tags Media Vault reads (and writes); anything else in an .nfo is yours and is carried along untouched
+# the tags MediaVault reads (and writes); anything else in an .nfo is yours and is carried along untouched
 KNOWN = {"title", "originaltitle", "original_title", "plot", "outline", "originalplot", "original_plot", "premiered",
          "releasedate", "release_date", "aired", "year", "mpaa", "genre", "studio", "label", "set", "actor"}
 
@@ -175,7 +175,7 @@ _FIELDS = ("title", "original_title", "synopsis", "original_plot", "release_date
 
 def _regenerate(item: dict, path: Path, info: dict | None) -> None:
     """The .nfo at path written again from the template: the details given (when given) win; every field they leave
-    empty keeps what the file says, and tags Media Vault does not read stay, after the template's fields."""
+    empty keeps what the file says, and tags MediaVault does not read stay, after the template's fields."""
     raw = path.read_bytes()
     root = ET.fromstring(raw, parser=ET.XMLParser(target=ET.TreeBuilder(insert_comments=True)))
     had = read_file(path) or {}
@@ -186,16 +186,16 @@ def _regenerate(item: dict, path: Path, info: dict | None) -> None:
     ours = HEADER.encode() in raw
     if not ours:
         _backup(path)                    # from another program: a copy first, as its layout is replaced
-    # kept after the template's fields: tags Media Vault does not read, and the comments of a file from elsewhere
-    # (Media Vault's own notes are written fresh)
+    # kept after the template's fields: tags MediaVault does not read, and the comments of a file from elsewhere
+    # (MediaVault's own notes are written fresh)
     extra = [x for x in root if (isinstance(x.tag, str) and x.tag not in KNOWN) or (x.tag is ET.Comment and not ours)]
     write(item, path, merged, extra=extra)
 
 
 def update(item: dict, info: dict | None = None) -> Path:
-    """The .nfo beside a title brought up to date with its details, in Media Vault's template (title, original title,
+    """The .nfo beside a title brought up to date with its details, in MediaVault's template (title, original title,
     description, date, age rating, genres, studios, box set, actors, each with its note): the details win; what they
-    leave empty keeps the file's value; actors and tags Media Vault does not read stay. A file from another program is
+    leave empty keeps the file's value; actors and tags MediaVault does not read stay. A file from another program is
     backed up first. No .nfo yet: a new one."""
     info = info or details_of(item)
     path = find(item["file_path"])
@@ -208,7 +208,7 @@ def update(item: dict, info: dict | None = None) -> Path:
 
 
 def outdated(path: Path) -> bool:
-    """A .nfo Media Vault made with an older template (a file from another program is not: it is never changed
+    """A .nfo MediaVault made with an older template (a file from another program is not: it is never changed
     unless you ask)."""
     try:
         with open(path, "rb") as f:
@@ -219,7 +219,7 @@ def outdated(path: Path) -> bool:
 
 
 def upgrade_many(items: list[dict]) -> int:
-    """Media Vault's own .nfo files from older versions brought to today's template, keeping everything in them.
+    """MediaVault's own .nfo files from older versions brought to today's template, keeping everything in them.
     Returns how many."""
     n = 0
     for it in items:
@@ -346,7 +346,7 @@ def _width(text: str) -> int:
 
 
 def write(item: dict, dest: Path, info: dict, extra: list | None = None) -> None:
-    """A .nfo in Kodi's format with only what Media Vault reads (title, original title, plot, original plot, release
+    """A .nfo in Kodi's format with only what MediaVault reads (title, original title, plot, original plot, release
     date, age rating, genres, studios, box set, actors), in groups, each field with its note beside it. A field may
     hold several values (a list): every one is written, the first is the one used, so the others are easy to delete.
     extra: other tags (yours, from the file this replaces), kept at the end as they were."""
@@ -365,7 +365,7 @@ def write(item: dict, dest: Path, info: dict, extra: list | None = None) -> None
         for tag, key, note in group:
             field(tag, values(key), note)
         rows.append(("", None))
-    field("genre", info.get("genres"), "one per tag, or several in one split by commas: <genre>Drama, Comedy</genre> becomes two genres on the title's page when Media Vault reads the .nfo")
+    field("genre", info.get("genres"), "one per tag, or several in one split by commas: <genre>Drama, Comedy</genre> becomes two genres on the title's page when MediaVault reads the .nfo")
     field("studio", info.get("studios"), "one studio per tag, e.g. Studio Ghibli")
     rows.append(("", None))
     for i, name in enumerate(values("set") or [""]):
@@ -387,9 +387,9 @@ def write(item: dict, dest: Path, info: dict, extra: list | None = None) -> None
         ET.indent(x, "  ", level=1)
         rows += [("", None)] + [(line, None) for line in ("  " + ET.tostring(x, encoding="unicode").strip()).split("\n")]
     out = ["<?xml version=\"1.0\" encoding=\"utf-8\" standalone=\"yes\"?>\n",
-           f"<!-- {HEADER} ({TEMPLATE}, Kodi format): only the fields Media Vault reads. They fill what the online source left\n"
+           f"<!-- {HEADER} ({TEMPLATE}, Kodi format): only the fields MediaVault reads. They fill what the online source left\n"
            "     empty, and <plot> wins over the scraped description. When a field appears twice, the first is used;\n"
-           "     delete the one you do not want. The notes are examples; Media Vault ignores them. -->\n",
+           "     delete the one you do not want. The notes are examples; MediaVault ignores them. -->\n",
            "<movie>\n"]
     for line, note in rows:
         if note:
@@ -407,8 +407,8 @@ def _norm(v) -> str:
 
 
 def combine(info: dict, files: list[dict]) -> dict:
-    """Media Vault's details and every .nfo beside the video, as one: lists joined (no repeats), and for a single
-    field every different value kept, Media Vault's first, so it is easy to prune the extra rather than lose one."""
+    """MediaVault's details and every .nfo beside the video, as one: lists joined (no repeats), and for a single
+    field every different value kept, MediaVault's first, so it is easy to prune the extra rather than lose one."""
     import database as db
     out = {}
     for _, key, _ in SINGLE + (("", "set", ""),):
@@ -442,7 +442,7 @@ def combine(info: dict, files: list[dict]) -> dict:
 
 
 def _backup(path: Path) -> None:
-    """A copy of a .nfo about to be replaced, in Media Vault's backups (nfo/<date>/<folder> - <file>)."""
+    """A copy of a .nfo about to be replaced, in MediaVault's backups (nfo/<date>/<folder> - <file>)."""
     import shutil
     from datetime import datetime
     import database as db
@@ -457,8 +457,8 @@ def _backup(path: Path) -> None:
 
 
 def rewrite(item: dict, info: dict | None = None) -> Path:
-    """Rewrite a title's .nfo: Media Vault's details combined with every .nfo beside the video (<name>.nfo and
-    movie.nfo) into <name>.nfo, with only the fields Media Vault reads. Replaced files are backed up first; a
+    """Rewrite a title's .nfo: MediaVault's details combined with every .nfo beside the video (<name>.nfo and
+    movie.nfo) into <name>.nfo, with only the fields MediaVault reads. Replaced files are backed up first; a
     movie.nfo is folded in and removed when this is the only video in its folder."""
     video = Path(item["file_path"])
     dest = video.with_suffix(".nfo")

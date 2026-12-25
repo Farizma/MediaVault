@@ -1,6 +1,6 @@
 """Controller support through XInput (built into Windows: Xbox controllers, and most others in their Xbox mode).
 
-Every 16 ms, while Media Vault is the active app, the connected controllers are read. A button press becomes a press of
+Every 16 ms, while MediaVault is the active app, the connected controllers are read. A button press becomes a press of
 the key its action is bound to (utils/controls.py), sent to the window that has focus: so the grid, View More, the
 dialogs and the player all answer the controller exactly as they answer the keyboard. The left stick moves like the
 D-pad. A held direction repeats like a held key.
@@ -67,7 +67,7 @@ def pressed(pad: _Pad) -> set:
 
 class Gamepad(QObject):
     connectedChanged = Signal()
-    buttonPressed = Signal(str)          # every press, by name (Settings > Controls uses it to bind a button)
+    buttonPressed = Signal(str)          # every press, by name (Settings > Playback > Controls uses it to bind a button)
 
     def __init__(self, parent=None, lib=None):
         super().__init__(parent)
@@ -160,7 +160,7 @@ class Gamepad(QObject):
 
 
 def send_key(key: int, mods: int):
-    """A key press and release, to whatever has the keyboard in Media Vault's focused window."""
+    """A key press and release, to whatever has the keyboard in MediaVault's focused window."""
     win = QGuiApplication.focusWindow()
     if win is None:
         return

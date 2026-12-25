@@ -121,6 +121,6 @@ def key_label(k) -> str:
 
 
 def rows() -> list[dict]:
-    """For Settings > Controls."""
+    """For Settings > Playback > Controls."""
     k, p = keys(), pads()
     return [{"id": a, "label": label, "key": key_label(k[a]), "button": p[a] or "None"} for a, label, _, _ in ACTIONS]

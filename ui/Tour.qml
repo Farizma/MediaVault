@@ -1,5 +1,5 @@
 // First-start tour: dims the window, lights up one part at a time and says what it does.
-// Skip any time (Esc); replay from Settings › Help. Steps whose part is hidden are left out.
+// Skip any time (Esc); replay from Settings › About › Help. Steps whose part is hidden are left out.
 import QtQuick
 import QtQuick.Layouts
 

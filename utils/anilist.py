@@ -1,6 +1,6 @@
 """Anime details from AniList (https://docs.anilist.co): a free GraphQL API, no key, always current.
 
-Chosen over the anime-offline-database: that is a 40 MB+ JSON file refreshed weekly that Media Vault would have to
+Chosen over the anime-offline-database: that is a 40 MB+ JSON file refreshed weekly that MediaVault would have to
 download and keep, while AniList answers each lookup directly and adds nothing to the app's size.
 Rate limit: 90 requests a minute; a scan asks once per series (scraper.scrape_many already de-duplicates titles).
 """

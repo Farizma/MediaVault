@@ -1,4 +1,4 @@
-# Media Vault
+# MediaVault Collector
 
 [![Release](https://img.shields.io/github/v/release/Farizma/MediaVault?label=release&color=blue)](https://github.com/Farizma/MediaVault/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/Farizma/MediaVault/total?label=downloads&color=yellowgreen)](https://github.com/Farizma/MediaVault/releases)
@@ -19,14 +19,14 @@ or "Install for all users" asks Windows for permission.
 The setup file is not code-signed yet, so Windows SmartScreen may say it "protected your PC": choose
 *More info* › *Run anyway*. Each release lists the file's SHA-256.
 
-Updates: Settings › About & Updates checks GitHub, shows what's new, and installs new versions inside Media Vault,
+Updates: Settings › About › Updates checks GitHub, shows what's new, and installs new versions inside MediaVault,
 with no wizard. It closes, updates, opens again and shows what changed.
 
 ## First start
 
 A short setup asks for your folders (each becomes a tab) and, optionally, a TMDB key for posters and synopses.
 Then a tour walks you through the library: tabs, search, View More, Insights and Settings. Skip it with Esc,
-or take it again any time from Settings › Help.
+or take it again any time from Settings › About › Help.
 
 ![The first-start tour](docs/images/tour.gif)
 
@@ -68,14 +68,14 @@ or take it again any time from Settings › Help.
   with a translation preview.
 - **Translation:** Japanese titles and synopses into English with DeepL (your key) or Google.
 - **.nfo files (Kodi / Javinizer format):** read on scan, written beside the videos if you tick it, and kept in step
-  both ways: your edits in Media Vault go into the .nfo, and a .nfo you edit is read back in when you save it.
+  both ways: your edits in MediaVault go into the .nfo, and a .nfo you edit is read back in when you save it.
 
 ### Player
 - mpv or VLC, chosen from your hardware. Track, subtitle and audio-delay controls, speed 0.5×–3×, upscaling,
   HDR tone mapping or passthrough, and 3D / VR formats (180°, 360°, fisheye).
 - Skip intro, skip credits into a next-episode countdown, picture in picture, black out other screens,
   snapshot to box art or fanart.
-- **Keyboard and game controller**, remappable in Settings › Controls.
+- **Keyboard and game controller**, remappable in Settings › Playback › Controls.
 
 ### Everywhere else
 - **Remote access** through Tailscale: your phone or another PC opens the library in a browser, with a password,
@@ -87,7 +87,7 @@ or take it again any time from Settings › Help.
 - **Themes:** eight dark themes including a custom one, optional animated colours, Liquid Glass or Classic controls.
 - **Discord status**, optional, with privacy settings.
 - **Backups:** automatic database backups, and portable `.mvault` files with the whole library and its artwork.
-- **About & Updates:** every tool Media Vault uses with its version, updated one at a time or all at once,
+- **About & Updates:** every tool MediaVault uses with its version, updated one at a time or all at once,
   each with a rollback.
 
 ![Settings](docs/images/settings.png)

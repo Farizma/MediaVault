@@ -48,7 +48,7 @@ SHADER_SHA256 = "e800dbc5c1c95185cc82216c597724533ff5f2880179f256eef600f03e8dc2a
 # a fixed release from 7-Zip's own GitHub, checked against this hash before it is started.
 SEVENZR_URL = "https://github.com/ip7z/7zip/releases/download/24.09/7zr.exe"
 SEVENZR_SHA256 = "d2c0045523cf053a6b43f9315e9672fc2535f06aeadd4ffa53c729cd8b2b6dfe"
-MAX_DOWNLOAD = 600 << 20         # nothing Media Vault fetches is near this; a runaway response is cut off
+MAX_DOWNLOAD = 600 << 20         # nothing MediaVault fetches is near this; a runaway response is cut off
 UPDATE_EVERY = 7 * 24 * 3600
 NO_WINDOW = 0x08000000  # CREATE_NO_WINDOW: no black console flashes while pip runs
 
@@ -166,8 +166,8 @@ def _run(cmd: list[str], log) -> list[str]:
 
 def pip_install(specs: list[str], log=print) -> None:
     if getattr(sys, "frozen", False):
-        # sys.executable is MediaVault.exe: "-m pip" would start Media Vault again, exit 0 and install nothing
-        raise RuntimeError("the installed Media Vault has its Python packages built in; they update with the app")
+        # sys.executable is MediaVault.exe: "-m pip" would start MediaVault again, exit 0 and install nothing
+        raise RuntimeError("the installed MediaVault has its Python packages built in; they update with the app")
     base = [_python_exe(), "-m", "pip"]
     try:
         _run(base + ["--version"], lambda _l: None)
@@ -294,7 +294,7 @@ def download_vlc(bin_dir: Path, log=print) -> bool:
     try:                       # never delete a libVLC that is loaded: half of it would go and the rest stay locked
         _aside(bin_dir / "vlc")
     except OSError:
-        log("libVLC is in use: the new version goes in when Media Vault starts again")
+        log("libVLC is in use: the new version goes in when MediaVault starts again")
         return False
     new.rename(bin_dir / "vlc")
     return True
@@ -365,7 +365,7 @@ def download_mpv(bin_dir: Path, log=print) -> None:
         _download(asset["browser_download_url"], archive, log, digest or None)
         dll = _extract_7z(archive, ("libmpv-2.dll", "mpv-2.dll"), Path(tmp) / "out", log)
         for name in ("libmpv-2.dll", "mpv-2.dll"):  # python-mpv looks for either name
-            _place(dll, bin_dir / name)              # the one Media Vault has loaded is moved aside, not overwritten
+            _place(dll, bin_dir / name)              # the one MediaVault has loaded is moved aside, not overwritten
     (bin_dir / "mpv.version").write_text(asset["name"], encoding="utf-8")
 
 
@@ -384,7 +384,7 @@ def _latest_ffmpeg() -> dict:
 
 
 def download_ffmpeg(bin_dir: Path, log=print) -> Path:
-    """ffmpeg for converting video as it streams (Settings > Streaming). Optional, about 130 MB; checked against
+    """ffmpeg for converting video as it streams (Settings > Playback > Streaming). Optional, about 130 MB; checked against
     the SHA-256 GitHub publishes for the file when there is one."""
     asset = _latest_ffmpeg()
     digest = (asset.get("digest") or "").removeprefix("sha256:")
@@ -436,7 +436,7 @@ def install_missing(items: list[Item], log=print, progress=lambda item, state: N
 
     for item in items:
         if item.kind == "system" and not item.ok:
-            item.detail = "Install 64-bit Python 3.10 or newer from python.org, then start Media Vault again."
+            item.detail = "Install 64-bit Python 3.10 or newer from python.org, then start MediaVault again."
             progress(item, "failed")
 
     pending = [i for i in items if i.kind == "python" and not i.ok]
@@ -491,7 +491,7 @@ def _recently_skipped(days: int = 7) -> bool:
 
 def _message(text: str) -> None:
     if sys.platform == "win32":
-        ctypes.windll.user32.MessageBoxW(0, text, "Media Vault", 0x10)
+        ctypes.windll.user32.MessageBoxW(0, text, "MediaVault", 0x10)
     else:
         print(text)
 
@@ -503,7 +503,7 @@ def _failure_text(items) -> str:
 def _setup_silent(items) -> bool:
     install_missing(items, log=lambda _m: None)
     if not can_start(items):
-        _message("Media Vault could not install what it needs:\n\n" + _failure_text(items) +
+        _message("MediaVault could not install what it needs:\n\n" + _failure_text(items) +
                  "\n\nDetails: %LOCALAPPDATA%\\MediaVault\\setup.log")
     return can_start(items)
 
@@ -521,7 +521,7 @@ def _setup_window(items):
     BG, FG, MUTED, GREEN, RED, AMBER = "#1C1C1E", "#F5F5F7", "#8E8E93", "#34C759", "#FF453A", "#FF9F0A"
     width = 600
     height = 250 + 30 * len(items)
-    root.title("Media Vault Setup")
+    root.title("MediaVault Collector Setup")
     root.configure(bg=BG)
     root.resizable(False, False)
     root.geometry(f"{width}x{height}+{(root.winfo_screenwidth() - width) // 2}+{(root.winfo_screenheight() - height) // 3}")
@@ -571,7 +571,7 @@ def _setup_window(items):
         left = [i for i in items if not i.ok]
         if not left:
             head.config(text="Everything is installed")
-            sub.config(text="Starting Media Vault...")
+            sub.config(text="Starting MediaVault...")
             root.after(600, lambda: (state.update(go=True), close()))
             return
         head.config(text="Setup could not finish")
@@ -587,7 +587,7 @@ def _setup_window(items):
         for child in buttons.winfo_children():
             child.destroy()
         tk.Button(buttons, text="Quit", width=10, command=quit_app).pack(side="right")
-        head.config(text="Installing what Media Vault needs")
+        head.config(text="Installing what MediaVault needs")
         sub.config(text="This can take a few minutes the first time. Keep this window open.")
         for item in items:
             item.recheck()
@@ -620,8 +620,20 @@ def _setup_window(items):
     return state["go"]
 
 
+def _looks_complete() -> bool:
+    """Everything is on this PC, by looking for the files only. Loading both video engines to be sure (scan) took up
+    most of a start: main.py loads them in the background once the window is up."""
+    import utils
+    utils.use_bin_dir()
+    b = utils.bin_dir()
+    return ((b / "libmpv-2.dll").is_file() and any(b.rglob("libvlc.dll")) and _python_ok()
+            and all(_package_ok(m, d, v) for m, d, v in PACKAGES))
+
+
 def run_setup() -> bool:
     """Check everything; install what is missing. True when the app may start."""
+    if _looks_complete():
+        return True
     items = scan()
     if all(i.ok for i in items):
         return True
@@ -637,13 +649,13 @@ def run_setup() -> bool:
 def check_updates(log=print) -> dict:
     """{'packages': [names with a newer release], 'mpv': newer libmpv asset name or None}. Changes nothing."""
     found = {"packages": [], "mpv": None, "app": None}
-    try:  # Media Vault itself: the newest release on GitHub
+    try:  # MediaVault itself: the newest release on GitHub
         from utils import components
         rel = components.app_release()
         if components.newer(rel["version"], components.version.VERSION):
             found["app"] = rel["version"]
     except Exception as e:
-        log(f"Media Vault update check skipped: {e}")
+        log(f"MediaVault update check skipped: {e}")
     if not _frozen():
         out = subprocess.run([_python_exe(), "-m", "pip", "list", "--outdated", "--format=json"],
                              capture_output=True, text=True, timeout=180,
@@ -704,7 +716,7 @@ def _open_command() -> str:
 
 
 def register_file_types(extensions=EXTENSIONS) -> None:
-    """Adds Media Vault to 'Open with' for each extension.
+    """Adds MediaVault to 'Open with' for each extension.
 
     Written under HKEY_CURRENT_USER\\Software\\Classes, which Windows merges into HKEY_CLASSES_ROOT.
     This needs no administrator rights. Windows 10/11 let only the PERSON pick the default app
@@ -715,7 +727,7 @@ def register_file_types(extensions=EXTENSIONS) -> None:
     import winreg
     classes = r"Software\Classes"
     with winreg.CreateKey(winreg.HKEY_CURRENT_USER, rf"{classes}\{PROG_ID}") as k:
-        winreg.SetValueEx(k, None, 0, winreg.REG_SZ, "Media Vault video")
+        winreg.SetValueEx(k, None, 0, winreg.REG_SZ, "MediaVault Collector video")
     with winreg.CreateKey(winreg.HKEY_CURRENT_USER, rf"{classes}\{PROG_ID}\shell\open\command") as k:
         winreg.SetValueEx(k, None, 0, winreg.REG_SZ, _open_command())
     for ext in extensions:
@@ -725,7 +737,7 @@ def register_file_types(extensions=EXTENSIONS) -> None:
 
 
 def file_types_command() -> str | None:
-    """The command Windows runs for "Open with › Media Vault", or None when Media Vault is not offered there."""
+    """The command Windows runs for "Open with › MediaVault", or None when MediaVault is not offered there."""
     if sys.platform != "win32":
         return None
     import winreg
@@ -737,7 +749,7 @@ def file_types_command() -> str | None:
 
 
 def refresh_file_types() -> bool:
-    """At start-up: if Media Vault is offered in "Open with" but the entry points at another copy (it was moved or
+    """At start-up: if MediaVault is offered in "Open with" but the entry points at another copy (it was moved or
     reinstalled elsewhere), point it at this one. Returns True when it is offered."""
     cmd = file_types_command()
     if cmd is None:

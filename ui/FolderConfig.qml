@@ -71,7 +71,7 @@ Sheet {
                     checked: root.f.inAll === true; onToggled: { Backend.toggleHidden("all_dirs", String(root.folderId)); root.after() } }
                 Toggle { Layout.fillWidth: true; text: "Count in Insights"; hint: "Watch time and top genres"
                     checked: root.f.inInsights === true; onToggled: { Backend.toggleHidden("insights_dirs", String(root.folderId)); root.after() } }
-                Toggle { Layout.fillWidth: true; text: "Private tab"; hint: "Hidden everywhere until you sign in (needs a sign-in in Settings \u203A Privacy)"
+                Toggle { Layout.fillWidth: true; text: "Private tab"; hint: "Hidden everywhere until you sign in (needs a sign-in in Settings \u203A Privacy & Services \u203A Lock)"
                     checked: root.f.private === true
                     onToggled: { Backend.toggleHidden("private_dirs", String(root.folderId)); root.after(); checked = Qt.binding(function() { return root.f.private === true }) } }
 
@@ -127,9 +127,9 @@ Sheet {
                         }
                     }
                     Note { text: root.f.source === "anilist" ? "AniList needs no key, and understands “[Group] Show - 07” file names."
-                               : root.f.source === "tpdb" ? "Needs a ThePornDB token (Settings › Integrations & APIs). Matches by file name and file hash; the site is the box set."
+                               : root.f.source === "tpdb" ? "Needs a ThePornDB token (Settings › Privacy & Services › Integrations). Matches by file name and file hash; the site is the box set."
                                : root.f.source === "r18" ? "No key needed. Matches by the code in the file name (SONE-763.mp4); the front of the DVD sleeve is the cover."
-                               : "Needs a TMDB key (Settings › Integrations & APIs); OMDb fills in when TMDB has nothing." }
+                               : "Needs a TMDB key (Settings › Privacy & Services › Integrations); OMDb fills in when TMDB has nothing." }
                 }
                 Text { text: "WHAT TO SCRAPE"; color: Theme.faint; font.family: Theme.mono; font.pixelSize: 10; opacity: scrapeOn.checked ? 1 : 0.4 }
                 ScrapeParts { Layout.fillWidth: true; enabled: scrapeOn.checked; selected: root.f.parts || []
@@ -152,7 +152,7 @@ Sheet {
                             property bool asking: false
                             small: true; Layout.alignment: Qt.AlignRight
                             label: asking ? "Rewrite them all?" : "Rewrite .nfo files"
-                            tip: "Make every film's .nfo again with only what Media Vault reads, combined with the .nfo files already there (nothing is lost; the old files go to Media Vault's backups)"
+                            tip: "Make every film's .nfo again with only what MediaVault reads, combined with the .nfo files already there (nothing is lost; the old files go to MediaVault's backups)"
                             onClicked: {
                                 if (!asking) { asking = true; rewriteReset.restart(); return }
                                 asking = false
@@ -175,7 +175,7 @@ Sheet {
                 RowLayout {
                     Layout.fillWidth: true
                     spacing: 6
-                    Note { text: "What Discord may show while you watch something from this folder (when Discord status is on in Settings \u203A Integrations & APIs)." }
+                    Note { text: "What Discord may show while you watch something from this folder (when Discord status is on in Settings \u203A Privacy & Services \u203A Integrations)." }
                     Repeater {
                         model: [["show", "Title"], ["generic", "\u201CWatching a video\u201D"], ["off", "Nothing"]]
                         Pill { label: modelData[1]; accent: Theme.blue; selected: root.discordMode === modelData[0]
@@ -187,8 +187,8 @@ Sheet {
                 RowLayout {
                     Layout.fillWidth: true
                     spacing: 12
-                    Note { text: removeBtn.armed ? "Click again to remove. The files stay on your drive; only the tab and what Media Vault knows about them go."
-                                                 : "Takes the tab out of Media Vault. Your files are never deleted." }
+                    Note { text: removeBtn.armed ? "Click again to remove. The files stay on your drive; only the tab and what MediaVault knows about them go."
+                                                 : "Takes the tab out of MediaVault. Your files are never deleted." }
                     GlassButton {
                         id: removeBtn
                         property bool armed: false

@@ -8,28 +8,30 @@ Window {
     height: 860
     minimumWidth: 960
     minimumHeight: 640
-    title: "Media Vault"
+    title: "MediaVault Collector"
     color: Theme.black
-    // closing the library window ends Media Vault (the player too). Handled here, not by connecting Python to
-    // `closing`: PySide cannot pass the QQuickCloseEvent, so that slot failed and Media Vault stayed running hidden.
-    onClosing: Backend.windowClosing()
+    // The window shows with only the vault in it; main.py builds the rest behind the spinning dial, then sets this.
+    // Backend does not exist before it, so nothing here may touch Backend until then.
+    property bool booted: false
+    // closing the library window ends MediaVault (the player too). Handled here, not by connecting Python to
+    // `closing`: PySide cannot pass the QQuickCloseEvent, so that slot failed and MediaVault stayed running hidden.
+    onClosing: if (win.booted) Backend.windowClosing()
 
     Loader {
         id: screen
         anchors.fill: parent
-        source: Backend.needsSetup ? "Wizard.qml" : "Dashboard.qml"
-        onLoaded: if (!Backend.needsSetup) Backend.reload()
+        source: !win.booted ? "" : Backend.needsSetup ? "Wizard.qml" : "Dashboard.qml"     // Dashboard.start() fills it
         scale: intro.zoom                      // the opening zooms the view in through the vault
         transformOrigin: Item.Center
-        visible: !Backend.locked               // nothing of the library shows (or takes keys) while locked
+        visible: win.booted && !Backend.locked               // nothing of the library shows (or takes keys) while locked
     }
     // Privacy lock: sign in first; the vault opens once you have
-    LockScreen { anchors.fill: parent; z: 2000 }        // above the vault opening too
+    Loader { anchors.fill: parent; z: 2000; active: win.booted; source: "LockScreen.qml" }        // above the vault opening too
     // the opening: the vault spins until the library is loaded, then opens onto the dashboard and zooms in
     VaultIntro {
         id: intro
         anchors.fill: parent
-        ready: Backend.startupReady && screen.status === Loader.Ready && !Backend.locked
+        ready: win.booted && Backend.startupReady && screen.status === Loader.Ready && !Backend.locked
     }
     // the size it goes back to from maximised (saved between sessions by the app)
     property rect normalGeo: Qt.rect(x, y, width, height)
@@ -39,9 +41,9 @@ Window {
     onWidthChanged: keepNormal()
     onHeightChanged: keepNormal()
     property int restoreTo: Window.Windowed       // minimised for picture in picture: come back as it was
-    onVisibilityChanged: if (win.visibility === Window.Minimized) Backend.windowMinimized()     // Settings > Privacy can lock here
+    onVisibilityChanged: if (win.booted && win.visibility === Window.Minimized) Backend.windowMinimized()     // Settings > Privacy & Services > Lock can lock here
     Connections {
-        target: Backend
+        target: win.booted ? Backend : null
         function onRaiseWindow() {
             if (win.visibility === Window.Minimized || win.visibility === Window.Hidden) win.visibility = win.restoreTo
             win.raise(); win.requestActivate()

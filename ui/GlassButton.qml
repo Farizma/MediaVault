@@ -34,14 +34,14 @@ Rectangle {
             anchors.verticalCenter: parent.verticalCenter
             kind: root.iconKind
             color: root.glyphColor
-            width: root.small ? 15 : 18; height: width
+            width: root.small ? 19 : 22; height: width
         }
         Text {
             visible: root.glyph !== "" && root.iconKind === ""
             anchors.verticalCenter: parent.verticalCenter
             text: root.glyph
             color: root.glyphColor
-            font.pixelSize: root.small ? 12 : 13
+            font.pixelSize: root.small ? 16 : 17
         }
         Text {
             visible: root.label !== ""

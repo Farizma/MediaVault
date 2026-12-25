@@ -1,4 +1,4 @@
-// The opening: the Media Vault icon itself (ui/brand/intro-*.png, cut from icon.svg by tools/make_intro_art.py),
+// The opening: the MediaVault icon itself (ui/brand/intro-*.png, cut from icon.svg by tools/make_intro_art.py),
 // with its dial spinning while the library loads (it keeps spinning until everything is in, however long that takes).
 // Then the dial clicks into place, the door swings open on its hinge and the dashboard shows through the opening, and
 // the view flies in through the opening until the dashboard fills the window. Everything outside the opening stays
@@ -13,7 +13,7 @@ Item {
     property real zoom: 0.86                // what the content underneath should scale to (1 when the vault is open)
     readonly property bool done: phase === "done"
     property string phase: "spin"           // spin -> open -> zoom -> done
-    property real dialAngle: 0
+    property alias dialAngle: dial.rotation
     property real doorAngle: 0              // 0 closed .. 105 open
     property real opening: 0                // 0 shut .. 1: the hole behind the door reaches the rim
     property real ringScale: 1              // the whole logo, growing as the view flies in
@@ -27,8 +27,8 @@ Item {
     visible: phase !== "done"
     z: 1000
 
-    // the minimum show: one and a half turns of the dial even when everything is already loaded
-    Timer { id: minSpin; interval: 900; running: true; onTriggered: root.tryOpen() }
+    // the minimum show: half a turn of the dial even when everything is already loaded
+    Timer { id: minSpin; interval: 600; running: true; onTriggered: root.tryOpen() }
     onReadyChanged: tryOpen()
     function tryOpen() {
         if (!ready || minSpin.running || phase !== "spin") return
@@ -61,7 +61,7 @@ Item {
         // swings, the door covers the opening; behind it the page colour fills the hole, then the dashboard does.
         Layer { source: "brand/intro-tile.png" }
         // the dial: ring and eight ticks, turning like a combination lock
-        Layer { source: "brand/intro-dial.png"; rotation: root.dialAngle }
+        Layer { id: dial; source: "brand/intro-dial.png" }
         // the door: the dark disc with the shelf, hinged on its left edge
         Layer {
             source: "brand/intro-door.png"
@@ -73,9 +73,11 @@ Item {
         Layer { source: "brand/intro-rim.png" }
     }
 
-    // while loading: the dial turns steadily, a turn every 1.2 s
-    NumberAnimation on dialAngle {
+    // while loading: the dial turns steadily, a turn every 1.2 s. An Animator: it runs on the render thread, so it
+    // keeps turning while the main thread is busy building the library.
+    RotationAnimator {
         id: spinning
+        target: dial
         running: root.phase === "spin" && Theme.motion > 0
         from: 0; to: 360; duration: 1200; loops: Animation.Infinite
     }

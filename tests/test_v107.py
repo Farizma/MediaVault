@@ -322,7 +322,7 @@ class IntroTests(unittest.TestCase):
         self.assertIn("if (!ready || minSpin.running || phase !== ", qml)
         self.assertIn("loops: Animation.Infinite", qml)                       # spins as long as loading takes
         main = (ROOT / "ui" / "Main.qml").read_text(encoding="utf-8")
-        self.assertIn("ready: Backend.startupReady && screen.status === Loader.Ready", main)
+        self.assertIn("ready: win.booted && Backend.startupReady && screen.status === Loader.Ready", main)
         self.assertIn("scale: intro.zoom", main)
-        self.assertIn("self.mark_ready()", (ROOT / "ui" / "dashboard.py").read_text(encoding="utf-8"))
+        self.assertIn("self.mark_ready)", (ROOT / "ui" / "dashboard.py").read_text(encoding="utf-8"))
         self.assertIn("self.dashboard.mark_ready()", (ROOT / "main.py").read_text(encoding="utf-8"))   # first run too

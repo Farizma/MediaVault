@@ -95,7 +95,7 @@ def restore_backup(path) -> dict:
         raise ValueError("backup file is unexpectedly large")
     data = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(data, dict):
-        raise ValueError("not a Media Vault backup")
+        raise ValueError("not a MediaVault backup")
     return db.import_user_data(data)
 
 
@@ -182,11 +182,11 @@ def import_portable(src) -> dict:
     database to replace the current one at the next start (the current one is kept in backups/)."""
     src = Path(src)
     if src.stat().st_size > MAX_PORTABLE:
-        raise ValueError("file is too large to be a Media Vault backup")
+        raise ValueError("file is too large to be a MediaVault backup")
     with zipfile.ZipFile(src) as z:
         names = set(z.namelist())
         if "manifest.json" not in names or "media_vault.db" not in names:
-            raise ValueError("not a Media Vault portable backup")
+            raise ValueError("not a MediaVault portable backup")
         manifest = json.loads(z.read("manifest.json"))
         if manifest.get("app") != "Media Vault" or int(manifest.get("version", 0)) > PORTABLE_VERSION:
             raise ValueError("backup is from an unknown or newer version")
@@ -197,7 +197,7 @@ def import_portable(src) -> dict:
             try:
                 tables = {r[0] for r in probe.execute("SELECT name FROM sqlite_master WHERE type='table'")}
                 if not {"media_items", "scanned_directories", "settings"} <= tables:
-                    raise ValueError("backup database is not a Media Vault library")
+                    raise ValueError("backup database is not a MediaVault library")
                 roots = [os.path.normcase(os.path.normpath(r[0])) for r in probe.execute("SELECT folder_path FROM scanned_directories")]
             finally:
                 probe.close()

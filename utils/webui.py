@@ -102,7 +102,7 @@ PLAYER_JS = b"""(function () {
   else if (window.Hls && Hls.isSupported()) { var h = new Hls({ enableWorker: false }); h.loadSource(src); h.attachMedia(v); }
   else v.src = src;
   if (resume > 0) v.addEventListener('loadedmetadata', function () { try { v.currentTime = resume; } catch (e) {} }, { once: true });
-  // where you are, every 10 seconds and when you stop: Media Vault's progress and Continue Watching follow
+  // where you are, every 10 seconds and when you stop: MediaVault's progress and Continue Watching follow
   var last = -1, total = +v.getAttribute('data-duration') || 0;
   function send(force) {
     if (!report) return;
@@ -140,7 +140,7 @@ def page(title: str, body: str, header: str = "", bg: str = "", script: bool = F
     return (f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Media Vault">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="MediaVault">
 <meta name="theme-color" content="#000000"><link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/icon.png"><link rel="icon" href="/icon.png">
 <title>{esc(title)}</title><link rel="stylesheet" href="/style.css">"""
@@ -150,11 +150,11 @@ def page(title: str, body: str, header: str = "", bg: str = "", script: bool = F
 
 
 def login(error: str = "") -> bytes:
-    body = ('<form class="login glass" method="post" action="/login"><h1>Media Vault</h1>'
-            '<p class="m" style="text-align:center;margin:0">Enter the password you set in Settings › Streaming.</p>'
+    body = ('<form class="login glass" method="post" action="/login"><h1>MediaVault Collector</h1>'
+            '<p class="m" style="text-align:center;margin:0">Enter the password you set in Settings › Playback › Streaming.</p>'
             '<input type="password" name="password" autocomplete="current-password" placeholder="Password" autofocus required>'
             '<button type="submit">Open library</button>' + (f'<p class="err">{esc(error)}</p>' if error else "") + "</form>")
-    return page("Media Vault", body)
+    return page("MediaVault", body)
 
 
 class Pages:
@@ -175,7 +175,7 @@ class Pages:
         return self.u("poster", uid)
 
     def header(self, back: str = "", q: str = "", tab="") -> str:
-        left = f'<a class="back glass" href="{back}">‹</a>' if back else '<a class="brand" href="' + self.u() + '">Media Vault</a>'
+        left = f'<a class="back glass" href="{back}">‹</a>' if back else '<a class="brand" href="' + self.u() + '">MediaVault</a>'
         hidden_tab = f'<input type="hidden" name="tab" value="{esc(tab)}">' if tab != "" else ""
         return (left + f'<form action="{self.u()}" method="get">{hidden_tab}'
                 f'<input type="search" name="q" value="{esc(q)}" placeholder="Search" enterkeyhint="search" autocomplete="off"></form>')
@@ -243,7 +243,7 @@ class Pages:
             out.append('<div class="grid">' + "".join(self.card(c) for c in cards) + "</div>" if cards else
                        '<p class="empty">Nothing here.</p>')
         back = self.u(tab=tab_id) if folder else ""
-        return page("Media Vault", "".join(out), self.header(back, q, tab_id if tab_id is not None else ""))
+        return page("MediaVault", "".join(out), self.header(back, q, tab_id if tab_id is not None else ""))
 
     def continuing(self, cards: list[dict]) -> list[str]:
         started = [c for c in cards if c.get("parent_directory_id") not in self.quiet and not c["is_completed"]
@@ -351,7 +351,7 @@ class Pages:
         if quality == "orig" and not direct:
             note = ('<p class="m">This file may not play in this browser. '
                     + ("Pick 1080p or 720p to convert it as it plays." if can_convert else
-                       "Install ffmpeg in Media Vault (Settings › Streaming) to convert it as it plays.") + "</p>")
+                       "Install ffmpeg in MediaVault (Settings › Playback › Streaming) to convert it as it plays.") + "</p>")
         report = "" if quiet else self.u("progress", uid)
         back = self.u("series", uid) if item["media_type"] == "show" else (
             self.u("set", item["collection_id"]) if item.get("collection_id") is not None and item["media_type"] == "movie" else self.u())

@@ -1,11 +1,13 @@
 # Builds MediaVault_v<version>_setup.exe on Windows and publishes it as a GitHub release.
 # Runs when main gets a version.py whose release does not exist yet (it creates the tag v<version> itself),
 # when a tag v<version> is pushed (it must match version.py), or by hand from the Actions tab.
+# Every push to beta or nightly publishes a pre-release, v<version>-beta.<run number>: only people who chose that
+# channel in Settings > About > Updates are offered it.
 name: Release
 
 on:
   push:
-    branches: [main]
+    branches: [main, beta, nightly]
     tags: ["v*"]
   workflow_dispatch:
 
@@ -28,7 +30,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $v = (Select-String -Path version.py -Pattern '^VERSION = "(.+)"').Matches[0].Groups[1].Value
+          $channel = if ($env:GITHUB_REF_NAME -in "beta", "nightly") { $env:GITHUB_REF_NAME } else { "" }
+          if ($channel) {
+            $v = "$v-$channel.$env:GITHUB_RUN_NUMBER"
+            (Get-Content version.py -Raw) -replace '(?m)^VERSION = ".+?"', "VERSION = `"$v`"" | Set-Content version.py -NoNewline
+          }
           "version=$v" >> $env:GITHUB_OUTPUT
+          "channel=$channel" >> $env:GITHUB_OUTPUT
           $published = gh release view "v$v" --repo $env:GITHUB_REPOSITORY --json publishedAt --jq .publishedAt 2>$null
           $exists = $LASTEXITCODE -eq 0
           $global:LASTEXITCODE = 0
@@ -67,7 +75,7 @@ jobs:
 
       - name: Tests
         if: steps.plan.outputs.build == 'true'
-        run: python -m unittest tests.test_core tests.test_qml_static tests.test_round8 tests.test_round9 tests.test_round10 tests.test_round11 tests.test_release tests.test_detail tests.test_v102 tests.test_v103 tests.test_v105 tests.test_v106 tests.test_v107 tests.test_v109 tests.test_v111 tests.test_v120 tests.test_v121 tests.test_v122 tests.test_v130 tests.test_v131 tests.test_v132 tests.test_v133 tests.test_v134 tests.test_v135 tests.test_v136 tests.test_v137 tests.test_v138 tests.test_v139 tests.test_v140 tests.test_v141 tests.test_v142 tests.test_v143 tests.test_v144 tests.test_v145 tests.test_v146 tests.test_v147 tests.test_v148 tests.test_v149 tests.test_v150 tests.test_v151 tests.test_v152 tests.test_v153 tests.test_v154 tests.test_v155 tests.test_v156 tests.test_v157 tests.test_v158 tests.test_v159 tests.test_v160 tests.test_v161 tests.test_v162 tests.test_v163 tests.test_v164 tests.test_v165 tests.test_v166 tests.test_v167 tests.test_v168 tests.test_v169 tests.test_v170 tests.test_v171 tests.test_v172 tests.test_qt tests.test_security -v
+        run: python -m unittest tests.test_core tests.test_qml_static tests.test_round8 tests.test_round9 tests.test_round10 tests.test_round11 tests.test_release tests.test_detail tests.test_v102 tests.test_v103 tests.test_v105 tests.test_v106 tests.test_v107 tests.test_v109 tests.test_v111 tests.test_v120 tests.test_v121 tests.test_v122 tests.test_v130 tests.test_v131 tests.test_v132 tests.test_v133 tests.test_v134 tests.test_v135 tests.test_v136 tests.test_v137 tests.test_v138 tests.test_v139 tests.test_v140 tests.test_v141 tests.test_v142 tests.test_v143 tests.test_v144 tests.test_v145 tests.test_v146 tests.test_v147 tests.test_v148 tests.test_v149 tests.test_v150 tests.test_v151 tests.test_v152 tests.test_v153 tests.test_v154 tests.test_v155 tests.test_v156 tests.test_v157 tests.test_v158 tests.test_v159 tests.test_v160 tests.test_v161 tests.test_v162 tests.test_v163 tests.test_v164 tests.test_v165 tests.test_v166 tests.test_v167 tests.test_v168 tests.test_v169 tests.test_v170 tests.test_v171 tests.test_v172 tests.test_v200 tests.test_qt tests.test_security -v
 
       - name: Install Inno Setup
         if: steps.plan.outputs.build == 'true'
@@ -121,5 +129,5 @@ jobs:
             gh release upload $tag $setup --clobber
           } else {
             # creates the tag v<version> on this commit too
-            gh release create $tag $setup --target $env:GITHUB_SHA --title "Media Vault $v" --notes-file release-notes.txt --latest
+            gh release create $tag $setup --target $env:GITHUB_SHA --title "MediaVault Collector $v" --notes-file release-notes.txt $(if ("${{ steps.plan.outputs.channel }}") { "--prerelease" } else { "--latest" })
           }

@@ -27,7 +27,7 @@ Item {
         opacity: root.shown
         scale: 0.96 + 0.04 * root.shown
         Keys.onEscapePressed: root.cancel()
-        // a remapped Back key (Settings > Controls), or a controller's Back button, closes it too
+        // a remapped Back key (Settings > Playback > Controls), or a controller's Back button, closes it too
         Keys.onPressed: (e) => {
             var a = Backend.keyAction(e.key, e.modifiers)
             if (a === "back") root.cancel()
