@@ -1004,10 +1004,6 @@ class PlayerEngine(QObject):
         if not (self.core and s):
             return
         key = db.get_setting("opensubtitles_key", "") or ""
-        if not key:
-            self._say("Add a free OpenSubtitles API key in Settings \u203A Privacy & Services \u203A Integrations")
-            self.stateChanged.emit()
-            return
         lang = (db.get_setting("subtitle_language", "en") or "en").strip().lower()
         item = db.get_media(s.uuid) if s.uuid else None
         if not getattr(self, "_sub_wired", False):
@@ -1022,7 +1018,7 @@ class PlayerEngine(QObject):
                 if not found:
                     self._subReady.emit("", f"No {lang.upper()} subtitles found for this title")
                     return
-                dest = subtitles.download_for(key, found[0]["file_id"], s.path, lang)
+                dest = subtitles.download_for(key, found[0]["id"], s.path, lang)
                 self._subReady.emit(str(dest), "Subtitles added" + (f": {found[0]['release'][:60]}" if found[0]["release"] else ""))
             except Exception as e:
                 self._subReady.emit("", str(e) if isinstance(e, subtitles.SubtitleError) else "Could not get subtitles")

@@ -89,7 +89,7 @@ class GalleryDropTests(unittest.TestCase):
         toasts = []
         self.d.toast.connect(toasts.append)
         self.d.dropGalleryImages(self.uid, [QUrl.fromLocalFile(notes).toString()])
-        self.assertEqual(toasts, ["Only image files can go in the Gallery"])
+        self.assertEqual(toasts, ["Only pictures and subtitle files can be dropped here"])
 
     def test_search_reports_sites_still_answering(self):
         from unittest import mock

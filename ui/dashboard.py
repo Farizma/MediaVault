@@ -1,4 +1,6 @@
 """Library models and the `Backend` controller that Dashboard.qml talks to."""
+import base64
+import io
 import json
 import logging
 import os
@@ -3286,7 +3288,7 @@ class Dashboard(QObject):
             db.set_note(item["uuid"], text)
 
     # -- subtitles (View More > Subtitles)
-    subtitlesFound = Signal(str, "QVariantList", str)          # key, [{file_id, release, downloads}], what went wrong
+    subtitlesFound = Signal(str, "QVariantList", str)          # key, [{id, release, note}], what went wrong
     subtitlesChanged = Signal(str)
 
     @Slot(str, result="QVariantMap")
@@ -3384,31 +3386,28 @@ class Dashboard(QObject):
 
     @Slot(str)
     def findSubtitles(self, key: str):
-        """OpenSubtitles' matches in your language, most downloaded first (subtitlesFound)."""
+        """What OpenSubtitles (with a key) and Subtitle Cat have in your language (subtitlesFound)."""
         from utils import subtitles
         item, api = self._one_file(key), db.get_setting("opensubtitles_key", "") or ""
         if not item:
-            return
-        if not api:
-            self.subtitlesFound.emit(key, [], "Add a free OpenSubtitles API key in Settings \u203A Privacy & Services \u203A Integrations")
             return
         lang = self._subtitle_lang()
 
         def work():
             try:
-                found = subtitles.find_for(api, item, item["file_path"], lang)[:8]
+                found = subtitles.find_for(api, item, item["file_path"], lang)
                 self.subtitlesFound.emit(key, found, "" if found else f"No {subtitles.LANGUAGES.get(subtitles.language(lang), lang)} subtitles found for this title")
             except Exception as e:
                 self.subtitlesFound.emit(key, [], str(e) if isinstance(e, subtitles.SubtitleError) else "Could not get subtitles")
         threading.Thread(target=work, daemon=True, name="subtitles").start()
 
-    @Slot(str, float)
-    def downloadSubtitle(self, key: str, file_id: float):
+    @Slot(str, str)
+    def downloadSubtitle(self, key: str, file_id: str):
         from utils import subtitles
         item, api, lang = self._one_file(key), db.get_setting("opensubtitles_key", "") or "", self._subtitle_lang()
         if item:
             threading.Thread(target=self._subtitle_edit, daemon=True, name="subtitles",
-                             args=(key, lambda v: subtitles.download_for(api, int(file_id), v, lang), "Subtitles added")).start()
+                             args=(key, lambda v: subtitles.download_for(api, file_id, v, lang), "Subtitles added")).start()
 
     # -- thumbnail picker: 4 frames, in RAM only
     @Slot(str)
@@ -3693,28 +3692,54 @@ class Dashboard(QObject):
                 self._add_gallery_files(key, paths)
         QTimer.singleShot(0, run)
 
+    dropped_image = None        # a picture dropped as pixels, with no file or address (see clickaway.DropSource)
+
     @Slot(str, "QVariantList")
-    def dropGalleryImages(self, key: str, urls):
-        """Images dragged onto the Gallery: files from this PC are added; a picture dragged from a web page is
-        imported like a pasted image link."""
-        files, links = [], []
-        for u in urls:
-            u = QUrl(u) if not isinstance(u, QUrl) else u
-            if u.isLocalFile():
-                path = u.toLocalFile()
-                if os.path.isfile(path) and os.path.splitext(path)[1].lower() in GALLERY_DROP_EXTS:
-                    files.append(path)
-            elif u.scheme() in ("http", "https"):
-                links.append(u.toString())
+    @Slot(str, "QVariantList", str, str)
+    def dropGalleryImages(self, key: str, urls, page: str = "", text: str = ""):
+        """Dropped on View More: picture files from this PC, subtitle files, or a picture from a web page. page: the bit of
+        HTML a browser sends along, where the picture itself is: its url is the link's, when the picture is one. text: an
+        address dragged as text. A program that sends neither: the pixels."""
+        import html
+        from utils import subtitles
+        pixels, self.dropped_image = self.dropped_image, None
+        urls = [u if isinstance(u, QUrl) else QUrl(u) for u in urls]
+        local = [p for u in urls if u.isLocalFile() and os.path.isfile(p := u.toLocalFile())]
+        files = [p for p in local if os.path.splitext(p)[1].lower() in GALLERY_DROP_EXTS]
+        subs = [p for p in local if os.path.splitext(p)[1].lower() in subtitles.EXTS]
+        if subs:
+            self._import_subtitles(key, subs)
+        shown = [] if local else [html.unescape(m) for m in re.findall(r"""<img\b[^>]*?\ssrc\s*=\s*["']([^"']+)""", page or "", re.I)
+                                  if m.lower().startswith(("http:", "https:", "data:image/"))][:10]
+        links = [] if shown or (local and page) else [u.toString() for u in urls if u.scheme() in ("http", "https")] or \
+            [t for t in (text or "").split() if not local and t.lower().startswith(("https://", "http://"))]
+        files += shown
+        if not files and not links and not local and pixels is not None:
+            files = [pixels]
         if files:
             self._add_gallery_files(key, files)
         for link in links[:10]:
             self.importGalleryImages(key, link, False)
-        if not files and not links:
-            self.toast.emit("Only image files can go in the Gallery")
+        if not files and not links and not subs:
+            self.toast.emit("Only pictures and subtitle files can be dropped here")
 
-    def _add_gallery_files(self, key: str, paths: list[str]):
-        """Image files into a title's Gallery as your own (c-...), resized and kept as WebP like the rest."""
+    @staticmethod
+    def _picture(source):
+        """A picture from a file, a web address, a data: address or a QImage, as a Pillow image."""
+        if not isinstance(source, str):
+            from PySide6.QtCore import QBuffer, QIODevice
+            buf = QBuffer()
+            buf.open(QIODevice.OpenModeFlag.WriteOnly)
+            source.save(buf, "PNG")
+            return Image.open(io.BytesIO(bytes(buf.data())))
+        if source.lower().startswith("data:"):
+            return Image.open(io.BytesIO(base64.b64decode(source.partition(",")[2])))
+        if source.lower().startswith(("http:", "https:")):
+            return scraper.fetch_image("https:" + source.partition(":")[2])
+        return Image.open(source)
+
+    def _add_gallery_files(self, key: str, paths: list):
+        """Pictures (see _picture) into a title's Gallery as your own (c-...), resized and kept as WebP like the rest."""
         item = self._target(key)
         if not item or key.startswith("set:"):          # a box set's page has no Gallery of its own
             return
@@ -3725,14 +3750,14 @@ class Dashboard(QObject):
             n, stamp = 0, int(time.time() * 1000)
             with progress.task("Adding Gallery images", total=len(paths)) as t:
                 for i, p in enumerate(paths):
-                    t.step(detail=os.path.basename(p))
+                    t.step(detail=os.path.basename(p)[:60] if isinstance(p, str) else "Picture")
                     try:
-                        with Image.open(p) as im:
+                        with self._picture(p) as im:
                             scraper.save_webp(im, d / f"c-{stamp}-{i:02d}.webp", box=scraper.GALLERY_BOX)
                         n += 1
                     except Exception:
-                        log.warning("gallery image %s", p, exc_info=True)
-            self.toast.emit(f"Added {n} image{'s' if n != 1 else ''} to the Gallery" if n else "Those files could not be read as images")
+                        log.warning("gallery image %.200s", p, exc_info=True)
+            self.toast.emit(f"Added {n} image{'s' if n != 1 else ''} to the Gallery" if n else "That picture could not be read")
             self.boxArtChanged.emit(key)
         threading.Thread(target=work, daemon=True, name="gallery-add").start()
 

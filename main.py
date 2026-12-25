@@ -607,9 +607,11 @@ def main() -> int:
         QMessageBox.critical(None, "MediaVault", "The interface failed to load. Details are in media_vault.log.")
         return 1
     qapp.setQuitOnLastWindowClosed(False)     # MediaVault ends when its library window closes (see App._main_closing)
-    from ui.clickaway import ClickAway
+    from ui.clickaway import ClickAway, DropSource
     app.click_away = ClickAway(qapp)                    # a click outside a text box saves it and ends the edit
     engine.rootObjects()[0].installEventFilter(app.click_away)
+    app.drop_source = DropSource(app.dashboard, qapp)
+    engine.rootObjects()[0].installEventFilter(app.drop_source)
     app.attach(engine.rootObjects()[0], engine.rootObjects()[1])
 
     def on_connection():

@@ -31,6 +31,22 @@ def _in_popup(window, scene_pos) -> bool:
     return False
 
 
+class DropSource(QObject):
+    """Something is dropped on the window: keeps a picture that comes as pixels only, which QML's drop event cannot give."""
+    def __init__(self, dashboard, parent=None):
+        super().__init__(parent)
+        self.dashboard = dashboard
+
+    def eventFilter(self, window, event):
+        if event.type() == QEvent.Type.Drop:
+            try:
+                data = event.mimeData()
+                self.dashboard.dropped_image = data.imageData() if data.hasImage() else None
+            except Exception:       # never let it break a drop
+                self.dashboard.dropped_image = None
+        return False
+
+
 class ClickAway(QObject):
     def eventFilter(self, window, event):
         if event.type() == QEvent.Type.MouseButtonPress:

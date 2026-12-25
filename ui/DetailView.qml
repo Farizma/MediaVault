@@ -513,6 +513,30 @@ Item {
                 }
             }
 
+            // drop pictures (files, or one from a web page) or subtitle files anywhere on this side
+            component PictureDrop: DropArea {
+                function takes(d) { return d.hasUrls || d.hasHtml || /^https?:/i.test(d.text) || d.formats.some(function(f) { return /image/i.test(f) }) }
+                signal taken()
+                onEntered: (d) => { d.accepted = takes(d) }
+                onDropped: (d) => { if (!takes(d)) return
+                    Backend.dropGalleryImages(root.infoKey, d.urls, d.hasHtml ? d.html : "", d.hasText ? d.text : ""); d.accept(Qt.CopyAction); taken() }
+            }
+            PictureDrop {
+                id: paneDrop
+                anchors { fill: parent; margins: 8 }
+                z: 5
+                enabled: root.f === 1 && !root.setSlide && !fixMatch.visible
+                Rectangle {
+                    anchors.fill: parent; radius: 12
+                    color: Qt.rgba(Qt.color(Theme.blue).r, Qt.color(Theme.blue).g, Qt.color(Theme.blue).b, 0.14)
+                    border.color: Theme.blue; border.width: 2
+                    opacity: paneDrop.containsDrag ? 1 : 0
+                    Behavior on opacity { NumberAnimation { duration: 140 * Theme.motion } }
+                    Rectangle { anchors.centerIn: parent; width: dropLabel.implicitWidth + 32; height: 36; radius: 18; color: Theme.blue
+                        Text { id: dropLabel; anchors.centerIn: parent; text: "Drop pictures for the Gallery, or subtitles"; color: "#FFFFFF"; font.pixelSize: 13; font.weight: Font.Bold } }
+                }
+            }
+
             Flickable {
                 id: flick
                 SmoothWheel { view: flick; step: 160 }
@@ -1001,7 +1025,7 @@ Item {
                                              : "SRT, ASS, SSA, VTT or SUB files from this PC, copied beside the video"
                             onClicked: Backend.importSubtitles(root.infoKey) }
                         GlassButton { small: true; visible: !subs.series; label: subs.looking ? "Looking\u2026" : "Find online"; enabled: !subs.looking
-                            tip: "Search OpenSubtitles in your language and pick one"
+                            tip: "Search Subtitle Cat, and OpenSubtitles with your free key, in your language. Pick one from the list"
                             onClicked: { subs.looking = true; subs.note = ""; subs.found = []; Backend.findSubtitles(root.infoKey) } }
                         GlassButton { small: true; visible: subs.found.length > 0; label: "Hide results"; onClicked: subs.found = [] }
                     }
@@ -1015,9 +1039,9 @@ Item {
                             Text { anchors { left: parent.left; leftMargin: 12; right: times.left; rightMargin: 10; verticalCenter: parent.verticalCenter }
                                 text: modelData.release || "Unnamed"; color: Theme.text; font.pixelSize: 12; elide: Text.ElideRight }
                             Text { id: times; anchors { right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter }
-                                text: Number(modelData.downloads).toLocaleString(Qt.locale(), "f", 0) + " downloads"; color: Theme.faint; font.pixelSize: 11 }
+                                text: modelData.note; color: Theme.faint; font.pixelSize: 11 }
                             MouseArea { id: hitArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                                onClicked: { Backend.downloadSubtitle(root.infoKey, modelData.file_id); subs.found = [] } }
+                                onClicked: { Backend.downloadSubtitle(root.infoKey, modelData.id); subs.found = [] } }
                         }
                     }
                 }
@@ -1134,23 +1158,6 @@ Item {
                 id: secGallery
               Item {
                 implicitHeight: galleryCol.implicitHeight
-                // drag image files (or a picture from a web page) anywhere onto the Gallery to add them
-                DropArea {
-                    id: galleryDrop
-                    anchors.fill: parent; anchors.margins: -8
-                    z: 5
-                        keys: ["text/uri-list"]
-                        onDropped: (drop) => { if (drop.hasUrls) { Backend.dropGalleryImages(root.infoKey, drop.urls); drop.acceptProposedAction() } }
-                        Rectangle {
-                            anchors.fill: parent; radius: 12
-                            color: Qt.rgba(Qt.color(Theme.blue).r, Qt.color(Theme.blue).g, Qt.color(Theme.blue).b, 0.14)
-                            border.color: Theme.blue; border.width: 2
-                            opacity: galleryDrop.containsDrag ? 1 : 0
-                            Behavior on opacity { NumberAnimation { duration: 140 * Theme.motion } }
-                            Rectangle { anchors.centerIn: parent; width: dropLabel.implicitWidth + 32; height: 36; radius: 18; color: Theme.blue
-                                Text { id: dropLabel; anchors.centerIn: parent; text: "Drop to add to the Gallery"; color: "#FFFFFF"; font.pixelSize: 13; font.weight: Font.Bold } }
-                        }
-                }
                 ColumnLayout {
                     id: galleryCol
                     width: parent.width
@@ -1895,11 +1902,10 @@ Item {
                         color: popDrop.containsDrag ? Theme.text : "#CCFFFFFF"; font.pixelSize: 13; font.weight: Font.DemiBold }
                     Text { anchors.horizontalCenter: parent.horizontalCenter; text: "Files from this PC, or a picture from a web page"; color: Theme.faint; font.pixelSize: 11 }
                 }
-                DropArea {
+                PictureDrop {
                     id: popDrop
                     anchors.fill: parent
-                    keys: ["text/uri-list"]
-                    onDropped: (drop) => { if (drop.hasUrls) { Backend.dropGalleryImages(root.infoKey, drop.urls); drop.acceptProposedAction(); galleryMenu.close() } }
+                    onTaken: galleryMenu.close()
                 }
             }
         }

@@ -95,7 +95,7 @@ or take it again any time from Settings › About › Help.
 - mpv or VLC, chosen from your hardware. Track, subtitle and audio-delay controls, speed 0.5×–3×, upscaling,
   HDR tone mapping or passthrough, and 3D / VR formats (180°, 360°, fisheye).
 - Skip intro, skip credits into a next-episode countdown, picture in picture, black out other screens,
-  snapshot to box art or fanart, and subtitles found online (OpenSubtitles, with a free key).
+  snapshot to box art or fanart, and subtitles found online (Subtitle Cat, and OpenSubtitles with a free key).
 - When a video ends: close, stay on a black screen, or play it again. The volume and window size are remembered.
 - A video opened from Windows (double-click or *Open with*) opens in front, on its own, without the library.
 - **Keyboard and game controller**, remappable in Settings › Playback › Controls.

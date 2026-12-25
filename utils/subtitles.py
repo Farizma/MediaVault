@@ -1,8 +1,10 @@
 """A video's subtitles: what it has (tracks inside the file, files beside it, files downloaded into its hidden
 .vault-assets folder), adding your own, naming their language, and taking them away.
 
-Find subtitles online (View More > Subtitles, and the player's Audio & Subtitles panel): OpenSubtitles' REST API, with your own free API key (Settings > Privacy & Services > Integrations). One request to search, one to get the download link.
+Find subtitles online (View More > Subtitles, and the player's Audio & Subtitles panel): Subtitle Cat's pages (no key;
+many of its files are machine translations, and say so) and OpenSubtitles' REST API, with your own free API key (Settings > Privacy & Services > Integrations). One request to search, one to get the download link.
 The file is saved in the hidden .vault-assets folder next to the video, never over anything of yours."""
+import html
 import json
 import os
 import re
@@ -10,6 +12,7 @@ import shutil
 import urllib.error
 import urllib.parse
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from functools import lru_cache
 from pathlib import Path
 
@@ -17,6 +20,7 @@ import version
 
 API = "https://api.opensubtitles.com/api/v1"
 MAX_SUB = 5 * 1024 * 1024
+CAT = "https://www.subtitlecat.com/"
 
 
 EXTS = (".srt", ".ass", ".ssa", ".vtt", ".sub")        # .sub: with its .idx beside it when it is a picture subtitle
@@ -208,6 +212,55 @@ def _call(path: str, key: str, body: dict | None = None) -> dict:
         raise SubtitleError(f"OpenSubtitles could not be reached ({type(e).__name__})") from None
 
 
+def _cat_page(url: str, limit: int = 2 << 20) -> bytes:
+    """One page or file of subtitlecat.com, and of nowhere else."""
+    url = urllib.parse.quote(url, safe=":/?&=%+")
+    if not url.startswith(CAT):
+        raise SubtitleError("That is not a Subtitle Cat address")
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": f"MediaVault v{version.VERSION}"}), timeout=15) as r:
+            if not r.geturl().startswith(CAT):
+                raise SubtitleError("Subtitle Cat sent the request somewhere else")
+            data = r.read(limit + 1)
+    except urllib.error.HTTPError as e:
+        raise SubtitleError(f"Subtitle Cat answered {e.code}") from None
+    except OSError as e:
+        raise SubtitleError(f"Subtitle Cat could not be reached ({type(e).__name__})") from None
+    if len(data) > limit:
+        raise SubtitleError("Subtitle Cat sent far more than a subtitle file")
+    return data
+
+
+_CAT_ROW = re.compile(r'<a href="/?(subs/\d+/[^"<>]+\.html)">([^<]+)</a>\s*(?:\(translated from ([^<)]+)\))?')
+_CAT_FILE = re.compile(r'<a id="download_([\w-]+)"[^>]*? href="/?(subs/\d+/[^"<>]+\.srt)"')
+
+
+def cat_search(names: list[str], fits, lang: str, limit: int = 6) -> list[dict]:
+    """Subtitle Cat's files in one language: [{id, release, note}]. names: what to search for, tried in order until one
+    finds something; fits(release): whether a result is this title."""
+    want = language(lang) or lang
+    rows = []
+    for name in names:
+        page = _cat_page(CAT + "index.php?" + urllib.parse.urlencode({"search": name})).decode("utf-8", "replace")
+        rows = [m for m in ((a, html.unescape(b).strip(), html.unescape(c or "")) for a, b, c in _CAT_ROW.findall(page)) if fits(m[1])]
+        if rows:
+            break
+
+    def one(row):
+        link, release, source = row
+        try:
+            files = dict(_CAT_FILE.findall(_cat_page(CAT + html.unescape(link)).decode("utf-8", "replace")))
+        except SubtitleError:
+            return None
+        code = next((c for c in files if c.lower() == lang), None) or next((c for c in files if language(c) == want), None)
+        original = language(source) == want
+        return code and {"id": CAT + html.unescape(files[code]), "release": release, "original": original, "source": "Subtitle Cat",
+                         "note": "Subtitle Cat" + ("" if original or not source else f" \u00B7 machine translated from {source}")}
+    with ThreadPoolExecutor(3) as pool:                    # a result says which languages it has on its own page
+        found = [r for r in pool.map(one, rows[:limit]) if r]
+    return sorted(found, key=lambda r: not r["original"])
+
+
 def search(key: str, title: str, language: str = "en", tmdb_id=None, season=None, episode=None, show: bool = False) -> list[dict]:
     """Best first: [{file_id, release, downloads}]. By TMDB id when the title is matched, else by name."""
     q = {"languages": language, "order_by": "download_count", "order_direction": "desc"}
@@ -229,22 +282,55 @@ def search(key: str, title: str, language: str = "en", tmdb_id=None, season=None
 
 
 def find_for(key: str, item: dict | None, path: str, lang: str) -> list[dict]:
-    """search() for a title in the library (or just a file): by its id, then by its name."""
+    """Best first, for a title in the library (or just a file): [{id, release, note}]. OpenSubtitles (with a key) by the
+    title's id, then its name; then Subtitle Cat. Raises only when no source could be asked."""
     import database as db
-    from utils import scraper
+    from utils import r18, scraper
     show = bool(item) and item["media_type"] == "show"
     title = (db.series_title(item["title"]) if show else item["title"]) if item else scraper.clean_name(path).title
     season, episode = (scraper.season_episode(item["title"]) if show else None) or (None, None)
     tmdb = item.get("tmdb_id") if item else None
-    return search(key, title, lang, tmdb, season, episode, show) \
-        or (search(key, title, lang, None, season, episode, show) if tmdb else [])
+    out, failed, asked = [], [], 0
+    try:
+        found = key and (search(key, title, lang, tmdb, season, episode, show)
+                         or (search(key, title, lang, None, season, episode, show) if tmdb else []))
+        asked += bool(key)
+        out += [{"id": str(f["file_id"]), "release": f["release"], "note": f"OpenSubtitles \u00B7 {f['downloads']:,} downloads"} for f in found or []][:8]
+    except SubtitleError as e:
+        failed.append(e)
+    code = r18.code_of(path) if not show else ""
+    year = ((item or {}).get("release_date") or scraper.clean_name(path).year or "")[:4]
+    if code:
+        names, fits = [code], lambda r: re.sub(r"\W", "", code).casefold() in re.sub(r"[\W_]", "", r).casefold()
+    elif episode is not None:
+        names, of = [f"{title} S{season:02d}E{episode:02d}"], f"{title} S{season:02d}E{episode:02d}.mkv"
+        fits = lambda r: _same_title(r + ".srt", of)                                    # noqa: E731
+    else:
+        names, of = ([f"{title} {year}"] if year else []) + [title], f"{title} ({year}).mkv" if year else f"{title}.mkv"
+        fits = lambda r: _same_title(r + ".srt", of)                                    # noqa: E731
+    try:
+        out += cat_search(names, fits, lang)
+        asked += 1
+    except SubtitleError as e:
+        failed.append(e)
+    if not asked:
+        raise failed[-1]
+    return out
 
 
-def download_for(key: str, file_id: int, video: str, lang: str) -> Path:
+def download_for(key: str, file_id: str, video: str, lang: str) -> Path:
     """Into the hidden folder beside the video, never over another one."""
     from utils import scraper
     folder = Path(video).parent / scraper.ASSET_DIR
-    return download(key, file_id, _free(folder, Path(video).stem, lang, ".srt"))
+    dest = _free(folder, Path(video).stem, lang, ".srt")
+    if not str(file_id).startswith("http"):
+        return download(key, int(file_id), dest)
+    data = _cat_page(file_id, MAX_SUB)
+    if b"-->" not in data:
+        raise SubtitleError("Subtitle Cat sent something that is not a subtitle file")
+    folder.mkdir(parents=True, exist_ok=True)
+    dest.write_bytes(data)
+    return dest
 
 
 def download(key: str, file_id: int, dest: Path) -> Path:

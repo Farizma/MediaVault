@@ -1,6 +1,7 @@
 """2.1.0: tags lead to the Search page and come off for good, edits go into the .nfo, subtitles, the player window's shape."""
 import json
 import os
+import re
 import sys
 import tempfile
 import unittest
@@ -123,7 +124,7 @@ class NfoSyncTests(Library):
 
 class ViewMoreTests(Library):
     def setUp(self):
-        super().setUp()
+        Library.setUp(self)
         import types
         from PySide6.QtWidgets import QApplication
         self.qt = QApplication.instance() or QApplication([])
@@ -262,6 +263,80 @@ class SubtitleTests(Library):
         self.assertFalse(core.add_own_subs("/v/Next.mkv", files))                      # still the video before
         self.assertTrue(core.add_own_subs("/v/Heat.mkv", files))
         core.p.command.assert_called_once_with("sub-add", "/v/Heat.en.2.srt", "auto", "Heat.en.2.srt", "en")
+
+
+class SubtitleCatTests(Library):
+    LIST = """<tr><td><a href="subs/1/Paper.Moons.2011.WEB.html">Paper.Moons.2011.WEB</a> (translated from Japanese)</td></tr>
+<tr><td><a href="subs/2/Paper.Moons.2011.BluRay.html">Paper.Moons.2011.BluRay</a> (translated from English)</td></tr>
+<tr><td><a href="subs/3/Paper.Moons.2.2015.html">Paper.Moons.2.2015</a> (translated from English)</td></tr>
+<tr><td><a href="https://evil.example/subs/4/x.html">Paper Moons 2011</a></td></tr>"""
+
+    def page(self, url, limit=0):
+        self.asked.append(url)
+        if "index.php" in url:
+            return self.LIST.encode()
+        n = re.search(r"subs/(\d+)/(.+)\.html", url)
+        return (f'<button id="fr" class="yellow-link">Translate</button><a id="download_en"  onclick="x(1);" href="/subs/9{n[1]}/{n[2]}-en.srt" '
+                'class="green-link">Download</a>').encode()
+
+    def test_only_this_title_originals_first(self):
+        self.asked = []
+        u, p = self.film("Paper Moons (2011)", release_date="2011-05-01")
+        db.update_media(u, title="Paper Moons")
+        with mock.patch.object(subtitles, "_cat_page", self.page):
+            got = subtitles.find_for("", db.get_media(u), str(p), "en")
+            self.assertEqual([(g["release"], g["note"]) for g in got],
+                             [("Paper.Moons.2011.BluRay", "Subtitle Cat"),
+                              ("Paper.Moons.2011.WEB", "Subtitle Cat \u00B7 machine translated from Japanese")])
+            self.assertEqual(got[0]["id"], "https://www.subtitlecat.com/subs/92/Paper.Moons.2011.BluRay-en.srt")
+            self.assertEqual(subtitles.find_for("", db.get_media(u), str(p), "fr"), [])          # nothing made on their server for us
+        self.assertIn("search=Paper+Moons+2011", self.asked[0])
+
+    def test_downloads_only_subtitles_and_only_from_there(self):
+        _, p = self.film()
+        with self.assertRaises(subtitles.SubtitleError):
+            subtitles.download_for("", "https://evil.example/x.srt", str(p), "en")
+        with mock.patch.object(subtitles, "_cat_page", return_value=b"<html>busy</html>"), self.assertRaises(subtitles.SubtitleError):
+            subtitles.download_for("", subtitles.CAT + "subs/1/x-en.srt", str(p), "en")
+        with mock.patch.object(subtitles, "_cat_page", return_value=b"1\n00:00:01,000 --> 00:00:02,000\nHi\n"):
+            dest = subtitles.download_for("", subtitles.CAT + "subs/1/x-en.srt", str(p), "en")
+        self.assertEqual((dest.name, [f["path"] for f in subtitles.files_for(str(p))]), ("Heat.en.srt", [str(dest)]))
+
+    def test_one_source_down_is_not_the_end(self):
+        u, p = self.film()
+        hit = [{"file_id": 7, "release": "Heat", "downloads": 1200}]
+        down = mock.Mock(side_effect=subtitles.SubtitleError("down"))
+        with mock.patch.object(subtitles, "search", return_value=hit), mock.patch.object(subtitles, "cat_search", down):
+            self.assertEqual(subtitles.find_for("k", db.get_media(u), str(p), "en"), [{"id": "7", "release": "Heat", "note": "OpenSubtitles \u00B7 1,200 downloads"}])
+        with mock.patch.object(subtitles, "cat_search", down), self.assertRaises(subtitles.SubtitleError):
+            subtitles.find_for("", db.get_media(u), str(p), "en")
+
+
+class DropTests(Library):
+    setUp = ViewMoreTests.setUp
+
+    def drop(self, urls=(), page="", text="", pixels=None):
+        self.d.dropped_image = pixels
+        with mock.patch.object(self.d, "_add_gallery_files") as files, mock.patch.object(self.d, "importGalleryImages") as links:
+            self.d.dropGalleryImages("k", list(urls), page, text)
+        return (files.call_args[0][1] if files.called else None), [c[0][1] for c in links.call_args_list]
+
+    def test_the_picture_itself_whatever_the_browser_sends(self):
+        page = '<a href="https://x.example/p"><img alt="a" src="https://cdn.example/i?a=1&amp;b=2"></a>'
+        self.assertEqual(self.drop(["https://x.example/p"], page), (["https://cdn.example/i?a=1&b=2"], []))
+        self.assertEqual(self.drop(["https://x.example/a.jpg"]), (None, ["https://x.example/a.jpg"]))
+        self.assertEqual(self.drop(text="https://x.example/a.jpg"), (None, ["https://x.example/a.jpg"]))
+        self.assertEqual(self.drop(pixels="PIXELS"), (["PIXELS"], []))
+        self.assertIsNone(self.d.dropped_image)                                        # not kept for the next drop
+        self.assertEqual(self.drop(["file:///no/such.png"]), (None, []))
+
+    def test_pictures_are_read(self):
+        from PySide6.QtGui import QImage
+        im = QImage(30, 20, QImage.Format.Format_RGB32)
+        im.fill(0x336699)
+        self.assertEqual(self.d._picture(im).size, (30, 20))
+        dot = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"
+        self.assertEqual(self.d._picture(dot).size, (1, 1))
 
 
 class WindowShapeTests(unittest.TestCase):
