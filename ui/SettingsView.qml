@@ -1268,7 +1268,11 @@ Item {
                             text: Backend.setting("subtitle_language"); onActiveFocusChanged: if (!activeFocus) Backend.setSetting("subtitle_language", text) }
                     }
                     Text { Layout.fillWidth: true; wrapMode: Text.Wrap; color: Theme.faint; font.pixelSize: 11
-                        text: "Free at opensubtitles.com (Consumers). Without a key, only Subtitle Cat is searched, where many files are machine translations. In the player: Audio & Subtitles \u203A Find subtitles online takes the most downloaded match in that language." }
+                        text: "Free at opensubtitles.com (Consumers). Subtitles can be found without a key too, on Subtitle Cat, where many files are machine translations. In the player: Audio & Subtitles \u203A Find subtitles online takes the most downloaded match in that language." }
+                    Caption { text: "SUBTITLE NEXUS API KEY (SUBTITLE DOWNLOADS)" }
+                    Field { Layout.fillWidth: true; placeholderText: "Paste your Subtitle Nexus API key"; echoMode: TextInput.Password; text: Backend.setting("subtitlenexus_key"); onActiveFocusChanged: if (!activeFocus) Backend.setSetting("subtitlenexus_key", text) }
+                    Text { Layout.fillWidth: true; wrapMode: Text.Wrap; color: Theme.faint; font.pixelSize: 11
+                        text: "From your account page at subtitlenexus.com. Finds AI-made subtitles that already exist for your exact file, by its fingerprint; the file and its name are never sent. MediaVault only uses the free downloads: it never spends tokens." }
                     Caption { text: "FANART.TV API KEY (DISC ART FOR FILMS)" }
                     Field { Layout.fillWidth: true; placeholderText: "Paste your fanart.tv key"; echoMode: TextInput.Password; text: Backend.setting("fanart_key"); onActiveFocusChanged: if (!activeFocus) Backend.setSetting("fanart_key", text) }
                     Text { Layout.fillWidth: true; wrapMode: Text.Wrap; color: Theme.faint; font.pixelSize: 11

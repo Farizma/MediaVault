@@ -337,6 +337,31 @@ class SubtitleCatTests(Library):
         self.assertEqual(steps, [-1.0])                                                 # no size given
         self.assertEqual(len(subtitles._read(Reply(b"x" * 999), 100)), 101)            # never more than asked for
 
+    def test_subtitle_nexus(self):
+        u, p = self.film()
+        p.write_bytes(bytes(range(256)) * 1024)                                         # big enough to have a fingerprint
+        asked = []
+
+        def nexus(path, key):
+            asked.append((path, key))
+            return {"subtitle_ids": ["aa-11"]} if "search" in path else {"download_link": "https://files.example/x.srt"}
+        db.set_setting("subtitlenexus_key", "secret")
+        self.addCleanup(db.set_setting, "subtitlenexus_key", "")
+        reply = type("Reply", (io.BytesIO,), {"headers": {}})
+        with mock.patch.object(subtitles, "_nexus", nexus), mock.patch.object(subtitles, "cat_search", return_value=[]):
+            got = subtitles.find_for("", db.get_media(u), str(p), "en")
+            self.assertEqual([(g["id"], g["source"], g["about"]) for g in got], [("nexus:aa-11", "Subtitle Nexus", ["AI generated"])])
+            self.assertNotIn("Heat", asked[0][0])                                       # the fingerprint, never the name
+            with mock.patch("urllib.request.urlopen", return_value=reply(b"1\n00:00:01,000 --> 00:00:02,000\nHi\n")):
+                self.assertEqual(subtitles.download_for("", got[0]["id"], str(p), "en").name, "Heat.en.srt")
+        self.assertFalse([a for a in asked if "purchase" in a[0] or "subtitle-request" in a[0]])      # nothing that costs tokens
+        self.assertIn("subtitlenexus_key", db.SECRET_SETTINGS)
+        problems = []
+        with mock.patch.object(subtitles, "_nexus", side_effect=subtitles.SubtitleError("rejected")), \
+                mock.patch.object(subtitles, "cat_search", return_value=[]):
+            self.assertEqual(subtitles.find_for("", db.get_media(u), str(p), "en", problems), [])
+        self.assertEqual(problems, ["rejected"])
+
     def test_one_source_down_is_not_the_end(self):
         u, p = self.film()
         hit = [{"file_id": 7, "release": "Heat", "downloads": 1200, "rating": 8.5, "votes": 12, "about": []}]

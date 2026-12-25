@@ -29,7 +29,7 @@ SETTINGS = {"tour_pending", "update_channel", "developer_mode", "components_open
             "custom_muted", "custom_amber", "custom_red", "auto_credits", "start_fullscreen", "player_window_size", "at_end", "auto_tags", "detail_tags", "file_tags",
             "fanart_key", "animated_theme", "hover_preview", "detail_order", "title_language", "group_collections", "discord", "discord_detail", "discord_app_id",
             "discord_details", "discord_state", "discord_paused", "discord_hide_adult", "discord_image_text",
-            "discord_folders", "discord_hide_tags", "image_quality", "gpu_high_performance", "continue_watching", "lock_scope", "opensubtitles_key", "subtitle_language",
+            "discord_folders", "discord_hide_tags", "image_quality", "gpu_high_performance", "continue_watching", "lock_scope", "opensubtitles_key", "subtitlenexus_key", "subtitle_language",
             "recently_added", "resume_prompt", "auto_lock_minutes", "lock_on_minimize", "show_missing_episodes", "pip_keep_library",
             "synopsis_box_height"}
 
@@ -3391,7 +3391,7 @@ class Dashboard(QObject):
 
     @Slot(str)
     def findSubtitles(self, key: str):
-        """What OpenSubtitles (with a key) and Subtitle Cat have in your language (subtitlesFound)."""
+        """What OpenSubtitles and Subtitle Nexus (each with a key) and Subtitle Cat have in your language (subtitlesFound)."""
         from utils import subtitles
         item, api = self._one_file(key), db.get_setting("opensubtitles_key", "") or ""
         if not item:
@@ -3400,8 +3400,10 @@ class Dashboard(QObject):
 
         def work():
             try:
-                found = subtitles.find_for(api, item, item["file_path"], lang)
-                self.subtitlesFound.emit(key, found, "" if found else f"No {subtitles.LANGUAGES.get(subtitles.language(lang), lang)} subtitles found for this title")
+                problems = []
+                found = subtitles.find_for(api, item, item["file_path"], lang, problems)
+                none = [] if found else [f"No {subtitles.LANGUAGES.get(subtitles.language(lang), lang)} subtitles found for this title"]
+                self.subtitlesFound.emit(key, found, " \u00B7 ".join(none + problems))
             except Exception as e:
                 self.subtitlesFound.emit(key, [], str(e) if isinstance(e, subtitles.SubtitleError) else "Could not get subtitles")
         threading.Thread(target=work, daemon=True, name="subtitles").start()

@@ -7,6 +7,8 @@ or download `MediaVault_v2.1.0_setup.exe` below.
 - **Fixed: *Import subtitles* did nothing** when clicked.
 - **Finding subtitles tells you more.** Each result shows where it is from, how often it was downloaded and how it is rated,
   and whether it is machine translated. OpenSubtitles also says when the uploader is trusted.
+- **Subtitle Nexus is searched too**, with your own API key (Settings › Privacy & Services › Integrations). It finds AI-made
+  subtitles that already exist for your exact file. MediaVault only uses its free downloads and never spends tokens.
 - **A progress bar while a subtitle downloads.** The list stays open with a tick on the ones you added, and a failed download
   says why and can be tried again.
 - **Screengrabs zoom sooner:** after half a second on a frame instead of a second and a half, and they grow faster.

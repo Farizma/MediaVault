@@ -1029,7 +1029,7 @@ Item {
                                              : "SRT, ASS, SSA, VTT or SUB files from this PC, copied beside the video"
                             onClicked: Backend.importSubtitles(root.infoKey) }
                         GlassButton { small: true; visible: !subs.series; label: subs.looking ? "Looking\u2026" : "Find online"; enabled: !subs.looking
-                            tip: "Search Subtitle Cat, and OpenSubtitles with your free key, in your language. Pick one from the list"
+                            tip: "Search Subtitle Cat, and OpenSubtitles and Subtitle Nexus with your own keys, in your language. Pick one from the list"
                             onClicked: { subs.looking = true; subs.note = ""; subs.found = []; Backend.findSubtitles(root.infoKey) } }
                         GlassButton { small: true; visible: subs.found.length > 0; label: "Hide results"; onClicked: subs.found = [] }
                     }
@@ -1056,16 +1056,16 @@ Item {
                                     spacing: 10
                                     Rectangle {                     // where it is from
                                         width: fromText.implicitWidth + 14; height: 18; radius: 9
-                                        color: Qt.alpha(modelData.source === "OpenSubtitles" ? Theme.blue : Theme.amber, 0.22)
+                                        color: Qt.alpha(fromText.color, 0.22)
                                         Text { id: fromText; anchors.centerIn: parent; text: modelData.source; font.pixelSize: 10; font.weight: Font.Bold
-                                            color: modelData.source === "OpenSubtitles" ? Theme.blue : Theme.amber }
+                                            color: modelData.source === "OpenSubtitles" ? Theme.blue : modelData.source === "Subtitle Nexus" ? Theme.green : Theme.amber }
                                     }
                                     component Fact: Text { height: 18; verticalAlignment: Text.AlignVCenter; color: Theme.faint; font.pixelSize: 11 }
-                                    Fact { text: "\u2193 " + Number(modelData.downloads).toLocaleString(Qt.locale("en_US"), "f", 0) + (modelData.downloads === 1 ? " download" : " downloads") }
+                                    Fact { visible: modelData.downloads >= 0; text: "\u2193 " + Number(modelData.downloads).toLocaleString(Qt.locale("en_US"), "f", 0) + (modelData.downloads === 1 ? " download" : " downloads") }
                                     Fact { visible: modelData.votes > 0; color: Theme.amber
                                         text: "\u2605 " + Number(modelData.rating).toFixed(1) + " / 10 (" + modelData.votes + (modelData.votes === 1 ? " vote)" : " votes)") }
                                     Fact { visible: modelData.liked; text: "\u2665 Liked"; color: Theme.green }
-                                    Fact { visible: !(modelData.votes > 0) && !modelData.liked; text: "No ratings yet" }
+                                    Fact { visible: modelData.downloads >= 0 && !(modelData.votes > 0) && !modelData.liked; text: "No ratings yet" }
                                     Repeater { model: modelData.about; Fact { text: modelData } }
                                 }
                                 Text { visible: !!hit.state_.error; width: parent.width; text: hit.state_.error || ""; color: Theme.red; font.pixelSize: 11; wrapMode: Text.Wrap }

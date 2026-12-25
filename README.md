@@ -103,7 +103,8 @@ or take it again any time from Settings › About › Help.
 - **Fine scrubbing:** drag along the playback line and move the mouse up to slow down.
 - The window keeps the video's shape as you resize it; wheel-click, double-click or F for full screen and back.
 - Skip intro, skip credits into a next-episode countdown, picture in picture, black out other screens,
-  snapshot to box art or fanart, and subtitles found online (Subtitle Cat, and OpenSubtitles with a free key).
+  snapshot to box art or fanart, and subtitles found online (Subtitle Cat, and OpenSubtitles and Subtitle Nexus
+  with your own keys).
 - When a video ends: close, stay on a black screen, or play it again. The volume and window size are remembered.
 - A video opened from Windows (double-click or *Open with*) opens in front, on its own, without the library.
 - **Keyboard and game controller**, remappable in Settings › Playback › Controls.

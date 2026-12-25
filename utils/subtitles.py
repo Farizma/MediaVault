@@ -2,7 +2,7 @@
 .vault-assets folder), adding your own, naming their language, and taking them away.
 
 Find subtitles online (View More > Subtitles, and the player's Audio & Subtitles panel): Subtitle Cat's pages (no key;
-many of its files are machine translations, and say so) and OpenSubtitles' REST API, with your own free API key (Settings > Privacy & Services > Integrations). One request to search, one to get the download link.
+many of its files are machine translations, and say so), Subtitle Nexus (your key; made for the exact file) and OpenSubtitles' REST API, with your own free API key (Settings > Privacy & Services > Integrations). One request to search, one to get the download link.
 The file is saved in the hidden .vault-assets folder next to the video, never over anything of yours."""
 import html
 import json
@@ -21,6 +21,8 @@ import version
 API = "https://api.opensubtitles.com/api/v1"
 MAX_SUB = 5 * 1024 * 1024
 CAT = "https://www.subtitlecat.com/"
+NEXUS = "https://api.subtitlenexus.com/v1/"
+NEXUS_MODEL = "lulu-2605"             # what Subtitle Nexus' own add-ons ask for
 
 
 EXTS = (".srt", ".ass", ".ssa", ".vtt", ".sub")        # .sub: with its .idx beside it when it is a picture subtitle
@@ -279,6 +281,38 @@ def cat_search(names: list[str], fits, lang: str, limit: int = 6) -> list[dict]:
     return sorted(found, key=lambda r: not r["original"])
 
 
+def _nexus(path: str, key: str):
+    """Subtitle Nexus' API, the way its own add-ons use it (github.com/subtitlenexus). Only what is free is asked for:
+    MediaVault never buys a subtitle or has one made."""
+    req = urllib.request.Request(NEXUS + path, headers={"X-API-Key": key, "Accept": "application/json", "User-Agent": f"MediaVault v{version.VERSION}"})
+    try:
+        with urllib.request.urlopen(req, timeout=15) as r:
+            return json.loads(r.read(2 << 20) or b"null")
+    except urllib.error.HTTPError as e:
+        why = {401: "Subtitle Nexus rejected the API key", 403: "Subtitle Nexus rejected the API key",
+               402: "Subtitle Nexus' free downloads for today are used up", 429: "Subtitle Nexus is busy: try again in a moment"}
+        raise SubtitleError(why.get(e.code, f"Subtitle Nexus answered {e.code}")) from None
+    except (OSError, ValueError) as e:
+        raise SubtitleError(f"Subtitle Nexus could not be reached ({type(e).__name__})") from None
+
+
+def nexus_search(key: str, video: str, lang: str) -> list[dict]:
+    """Subtitles already made for this very file, found by its fingerprint (its name is not sent)."""
+    from utils import tpdb
+    mark = tpdb.oshash(video)
+    if not mark:                    # a file too small, or on a drive that is not there
+        return []
+    q = {"file_hash": mark, "version": NEXUS_MODEL, "language": lang, "scope": "all"}
+    ids = (_nexus("subtitle/search/?" + urllib.parse.urlencode(q), key) or {}).get("subtitle_ids") or []
+    return [{"id": f"nexus:{i}", "release": "Made for this exact file" + (f" ({n})" if len(ids) > 1 else ""), "source": "Subtitle Nexus",
+             "downloads": -1, "rating": 0.0, "votes": 0, "liked": False, "about": ["AI generated"]} for n, i in enumerate(ids[:6], 1)]
+
+
+def nexus_download(key: str, ident: str, dest: Path, step=None) -> Path:
+    link = (_nexus("subtitle/download/?" + urllib.parse.urlencode({"subtitle_id": ident, "expiration_s": 600}), key) or {}).get("download_link") or ""
+    return _save(link, "Subtitle Nexus", dest, step)
+
+
 def search(key: str, title: str, language: str = "en", tmdb_id=None, season=None, episode=None, show: bool = False) -> list[dict]:
     """Best first: [{file_id, release, downloads, rating (of 10), votes, about}]. By TMDB id when the title is matched, else by name."""
     q = {"languages": language, "order_by": "download_count", "order_direction": "desc"}
@@ -302,10 +336,11 @@ def search(key: str, title: str, language: str = "en", tmdb_id=None, season=None
     return out
 
 
-def find_for(key: str, item: dict | None, path: str, lang: str) -> list[dict]:
+def find_for(key: str, item: dict | None, path: str, lang: str, problems: list | None = None) -> list[dict]:
     """Best first, for a title in the library (or just a file): [{id, release, source, downloads, rating (of 10),
     votes, liked, about: [notes]}]. OpenSubtitles (with a key) by the
-    title's id, then its name; then Subtitle Cat. Raises only when no source could be asked."""
+    title's id, then its name; Subtitle Nexus (with a key) by the file; then Subtitle Cat. Raises only when no source
+    could be asked; problems: what went wrong with the others is added to it."""
     import database as db
     from utils import r18, scraper
     show = bool(item) and item["media_type"] == "show"
@@ -318,6 +353,12 @@ def find_for(key: str, item: dict | None, path: str, lang: str) -> list[dict]:
                          or (search(key, title, lang, None, season, episode, show) if tmdb else []))
         asked += bool(key)
         out += [{"liked": False, **f, "id": str(f["file_id"]), "source": "OpenSubtitles"} for f in found or []][:8]
+    except SubtitleError as e:
+        failed.append(e)
+    nexus = db.get_setting("subtitlenexus_key", "") or ""
+    try:
+        out += nexus_search(nexus, path, language(lang) or lang) if nexus else []
+        asked += bool(nexus)
     except SubtitleError as e:
         failed.append(e)
     code = r18.code_of(path) if not show else ""
@@ -337,6 +378,8 @@ def find_for(key: str, item: dict | None, path: str, lang: str) -> list[dict]:
         failed.append(e)
     if not asked:
         raise failed[-1]
+    if problems is not None:
+        problems += [str(e) for e in failed]
     return out
 
 
@@ -345,6 +388,9 @@ def download_for(key: str, file_id: str, video: str, lang: str, step=None) -> Pa
     from utils import scraper
     folder = Path(video).parent / scraper.ASSET_DIR
     dest = _free(folder, Path(video).stem, lang, ".srt")
+    if str(file_id).startswith("nexus:"):
+        import database as db
+        return nexus_download(db.get_setting("subtitlenexus_key", "") or "", file_id[6:], dest, step)
     if not str(file_id).startswith("http"):
         return download(key, int(file_id), dest, step)
     data = _cat_page(file_id, MAX_SUB, step)
@@ -356,14 +402,19 @@ def download_for(key: str, file_id: str, video: str, lang: str, step=None) -> Pa
 
 
 def download(key: str, file_id: int, dest: Path, step=None) -> Path:
-    link = _call("download", key, {"file_id": int(file_id)}).get("link") or ""
+    return _save(_call("download", key, {"file_id": int(file_id)}).get("link") or "", "OpenSubtitles", dest, step)
+
+
+def _save(link: str, source: str, dest: Path, step=None) -> Path:
     if not link.startswith("https://"):
-        raise SubtitleError("OpenSubtitles gave no download link")
+        raise SubtitleError(f"{source} gave no download link")
     req = urllib.request.Request(link, headers={"User-Agent": f"MediaVault v{version.VERSION}"})
     with urllib.request.urlopen(req, timeout=20) as r:
         data = _read(r, MAX_SUB, step)
     if len(data) > MAX_SUB:
         raise SubtitleError("that subtitle file is far too large")
+    if b"-->" not in data:
+        raise SubtitleError(f"{source} sent something that is not a subtitle file")
     dest.parent.mkdir(parents=True, exist_ok=True)
     dest.write_bytes(data)
     return dest
