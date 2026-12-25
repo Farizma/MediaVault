@@ -199,7 +199,7 @@ class SubtitleTests(unittest.TestCase):
             return {"link": "https://dl.opensubtitles.org/x.srt"}
         with mock.patch.object(subtitles, "_call", side_effect=fake_call):
             found = subtitles.search("k", "Show", "en", 5, 1, 2, show=True)
-            self.assertEqual(found, [{"file_id": 77, "release": "Heat.1995.1080p", "downloads": 9}])
+            self.assertEqual(found, [{"file_id": 77, "release": "Heat.1995.1080p", "downloads": 9, "rating": 0.0, "votes": 0, "about": []}])
             self.assertIn("parent_tmdb_id=5", calls[0][0])
             self.assertIn("episode_number=2", calls[0][0])
             dest = Path(tempfile.mkdtemp()) / "a" / "x.en.srt"

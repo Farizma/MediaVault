@@ -3288,7 +3288,9 @@ class Dashboard(QObject):
             db.set_note(item["uuid"], text)
 
     # -- subtitles (View More > Subtitles)
-    subtitlesFound = Signal(str, "QVariantList", str)          # key, [{id, release, note}], what went wrong
+    subtitlesFound = Signal(str, "QVariantList", str)          # key, [see subtitles.find_for], what went wrong
+    subtitleProgress = Signal(str, str, float)                  # key, id, 0 to 1 (-1: size not known)
+    subtitleDone = Signal(str, str, str)                        # key, id, what went wrong ("" = added)
     subtitlesChanged = Signal(str)
 
     @Slot(str, result="QVariantMap")
@@ -3405,9 +3407,21 @@ class Dashboard(QObject):
     def downloadSubtitle(self, key: str, file_id: str):
         from utils import subtitles
         item, api, lang = self._one_file(key), db.get_setting("opensubtitles_key", "") or "", self._subtitle_lang()
-        if item:
-            threading.Thread(target=self._subtitle_edit, daemon=True, name="subtitles",
-                             args=(key, lambda v: subtitles.download_for(api, file_id, v, lang), "Subtitles added")).start()
+        if not item:
+            return
+
+        def work():
+            self.subtitleProgress.emit(key, file_id, -1.0)              # asked for: the size is not known yet
+            try:
+                subtitles.download_for(api, file_id, item["file_path"], lang, lambda f: self.subtitleProgress.emit(key, file_id, f))
+            except Exception as e:
+                if not isinstance(e, subtitles.SubtitleError):
+                    log.warning("subtitle download", exc_info=True)
+                self.subtitleDone.emit(key, file_id, str(e) if isinstance(e, subtitles.SubtitleError) else "Could not download this one")
+                return
+            self.subtitleDone.emit(key, file_id, "")
+            self.subtitlesChanged.emit(key)
+        threading.Thread(target=work, daemon=True, name="subtitles").start()
 
     # -- thumbnail picker: 4 frames, in RAM only
     @Slot(str)

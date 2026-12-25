@@ -971,16 +971,20 @@ Item {
                     readonly property var rows: got.rows || []
                     readonly property bool series: (got.episodes || 0) > 0
                     property var found: []
+                    property var fetching: ({})                 // id -> {f: 0 to 1 (-1: size not known), done, error}
+                    function mark(id, what) { var m = Object.assign({}, fetching); m[id] = what; fetching = m }
                     property string note: ""
                     property bool looking: false
                     readonly property string forKey: root.infoKey
-                    onForKeyChanged: { found = []; note = ""; looking = false }
+                    onForKeyChanged: { found = []; fetching = ({}); note = ""; looking = false }
                     Connections {
                         target: Backend
                         function onSubtitlesChanged(key) { if (key === root.infoKey) subs.again++ }
+                        function onSubtitleProgress(key, id, f) { if (key === root.infoKey) subs.mark(id, { f: f }) }
+                        function onSubtitleDone(key, id, error) { if (key === root.infoKey) subs.mark(id, error ? { error: error } : { done: true }) }
                         function onSubtitlesFound(key, list, message) {
                             if (key !== root.infoKey) return
-                            subs.looking = false; subs.found = list; subs.note = message }
+                            subs.looking = false; subs.fetching = ({}); subs.found = list; subs.note = message }
                     }
                     Caption { text: "SUBTITLES" }
                     RowLayout {
@@ -1033,15 +1037,69 @@ Item {
                     Repeater {
                         model: subs.found
                         Rectangle {
+                            id: hit
+                            readonly property var state_: subs.fetching[modelData.id] || ({})
+                            readonly property bool busy: state_.f !== undefined && !state_.done && !state_.error
+                            readonly property bool unknown: busy && state_.f < 0
                             Layout.fillWidth: true
-                            implicitHeight: 34; radius: 8
-                            color: hitArea.containsMouse ? Qt.rgba(1, 1, 1, 0.12) : Theme.fill
-                            Text { anchors { left: parent.left; leftMargin: 12; right: times.left; rightMargin: 10; verticalCenter: parent.verticalCenter }
-                                text: modelData.release || "Unnamed"; color: Theme.text; font.pixelSize: 12; elide: Text.ElideRight }
-                            Text { id: times; anchors { right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter }
-                                text: modelData.note; color: Theme.faint; font.pixelSize: 11 }
-                            MouseArea { id: hitArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                                onClicked: { Backend.downloadSubtitle(root.infoKey, modelData.id); subs.found = [] } }
+                            implicitHeight: hitCol.implicitHeight + 18; radius: 10
+                            clip: true
+                            color: hitArea.containsMouse && !busy ? Qt.rgba(1, 1, 1, 0.12) : Theme.fill
+                            border.color: state_.done ? Theme.green : Theme.line
+                            Column {
+                                id: hitCol
+                                anchors { left: parent.left; right: hitState.left; leftMargin: 12; rightMargin: 10; verticalCenter: parent.verticalCenter }
+                                spacing: 5
+                                Text { width: parent.width; text: modelData.release || "Unnamed"; color: Theme.text; font.pixelSize: 12; font.weight: Font.DemiBold; elide: Text.ElideRight }
+                                Flow {
+                                    width: parent.width
+                                    spacing: 10
+                                    Rectangle {                     // where it is from
+                                        width: fromText.implicitWidth + 14; height: 18; radius: 9
+                                        color: Qt.alpha(modelData.source === "OpenSubtitles" ? Theme.blue : Theme.amber, 0.22)
+                                        Text { id: fromText; anchors.centerIn: parent; text: modelData.source; font.pixelSize: 10; font.weight: Font.Bold
+                                            color: modelData.source === "OpenSubtitles" ? Theme.blue : Theme.amber }
+                                    }
+                                    component Fact: Text { height: 18; verticalAlignment: Text.AlignVCenter; color: Theme.faint; font.pixelSize: 11 }
+                                    Fact { text: "\u2193 " + Number(modelData.downloads).toLocaleString(Qt.locale("en_US"), "f", 0) + (modelData.downloads === 1 ? " download" : " downloads") }
+                                    Fact { visible: modelData.votes > 0; color: Theme.amber
+                                        text: "\u2605 " + Number(modelData.rating).toFixed(1) + " / 10 (" + modelData.votes + (modelData.votes === 1 ? " vote)" : " votes)") }
+                                    Fact { visible: modelData.liked; text: "\u2665 Liked"; color: Theme.green }
+                                    Fact { visible: !(modelData.votes > 0) && !modelData.liked; text: "No ratings yet" }
+                                    Repeater { model: modelData.about; Fact { text: modelData } }
+                                }
+                                Text { visible: !!hit.state_.error; width: parent.width; text: hit.state_.error || ""; color: Theme.red; font.pixelSize: 11; wrapMode: Text.Wrap }
+                            }
+                            Text {
+                                id: hitState
+                                anchors { right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter }
+                                font.pixelSize: 11; font.weight: Font.DemiBold
+                                color: hit.state_.done ? Theme.green : hit.state_.error ? Theme.red : Theme.muted
+                                text: hit.state_.done ? "\u2713 Added" : hit.state_.error ? "Try again" : hit.unknown ? "Downloading\u2026"
+                                      : hit.busy ? Math.round(hit.state_.f * 100) + "%" : hitArea.containsMouse ? "Download" : ""
+                            }
+                            Rectangle {                             // the download, along the bottom edge
+                                anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: 1 }
+                                height: 4; radius: 2; color: Theme.edge
+                                opacity: hit.busy ? 1 : 0
+                                Behavior on opacity { NumberAnimation { duration: 260 * Theme.motion } }
+                                Rectangle {
+                                    height: parent.height; radius: 2; color: Theme.blue
+                                    width: hit.unknown ? parent.width * 0.3 : parent.width * Math.max(0, Math.min(1, hit.state_.f || 0))
+                                    x: hit.unknown ? parent.width * 0.7 * slide.p : 0
+                                    Behavior on width { enabled: hit.busy; NumberAnimation { duration: 180 * Theme.motion; easing.type: Easing.OutCubic } }
+                                }
+                                SequentialAnimation {               // no size given: it moves to and fro
+                                    id: slide
+                                    property real p: 0
+                                    running: hit.unknown && Theme.motion > 0; loops: Animation.Infinite
+                                    NumberAnimation { target: slide; property: "p"; from: 0; to: 1; duration: 700; easing.type: Easing.InOutQuad }
+                                    NumberAnimation { target: slide; property: "p"; from: 1; to: 0; duration: 700; easing.type: Easing.InOutQuad }
+                                }
+                            }
+                            MouseArea { id: hitArea; anchors.fill: parent; hoverEnabled: true; enabled: !hit.busy && !hit.state_.done
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: { subs.mark(modelData.id, { f: -1 }); Backend.downloadSubtitle(root.infoKey, modelData.id) } }
                         }
                     }
                 }

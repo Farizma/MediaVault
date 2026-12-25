@@ -1,7 +1,15 @@
-## MediaVault Collector 2.0.0
+## MediaVault Collector 2.1.0
 
 **Install or update:** Settings › About › Updates › Download & install (it installs inside the app and reopens),
-or download `MediaVault_v2.0.0_setup.exe` below.
+or download `MediaVault_v2.1.0_setup.exe` below.
+
+### 2.1.0
+- **Finding subtitles tells you more.** Each result shows where it is from, how often it was downloaded and how it is rated,
+  and whether it is machine translated. OpenSubtitles also says when the uploader is trusted.
+- **A progress bar while a subtitle downloads.** The list stays open with a tick on the ones you added, and a failed download
+  says why and can be tried again.
+- **Popular Subtitle Cat files are no longer missed** when the site lists them further down.
+- **Links point at the new GitHub address**, MediaVaultCollector.
 
 ### 2.0.0
 🎄 **Merry Christmas and happy holidays!** Thank you for using MediaVault this year. This is its biggest update

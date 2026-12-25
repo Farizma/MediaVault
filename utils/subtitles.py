@@ -212,7 +212,18 @@ def _call(path: str, key: str, body: dict | None = None) -> dict:
         raise SubtitleError(f"OpenSubtitles could not be reached ({type(e).__name__})") from None
 
 
-def _cat_page(url: str, limit: int = 2 << 20) -> bytes:
+def _read(r, limit: int, step=None) -> bytes:
+    """A download in pieces, at most limit + 1 bytes. step(done): 0 to 1, or -1 when the server gives no size."""
+    total, parts, done = int(r.headers.get("Content-Length") or 0), [], 0
+    while done <= limit and (piece := r.read(min(1 << 14, limit + 1 - done))):
+        parts.append(piece)
+        done += len(piece)
+        if step:
+            step(min(1.0, done / total) if total else -1.0)
+    return b"".join(parts)
+
+
+def _cat_page(url: str, limit: int = 2 << 20, step=None) -> bytes:
     """One page or file of subtitlecat.com, and of nowhere else."""
     url = urllib.parse.quote(url, safe=":/?&=%+")
     if not url.startswith(CAT):
@@ -221,7 +232,7 @@ def _cat_page(url: str, limit: int = 2 << 20) -> bytes:
         with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": f"MediaVault v{version.VERSION}"}), timeout=15) as r:
             if not r.geturl().startswith(CAT):
                 raise SubtitleError("Subtitle Cat sent the request somewhere else")
-            data = r.read(limit + 1)
+            data = _read(r, limit, step)
     except urllib.error.HTTPError as e:
         raise SubtitleError(f"Subtitle Cat answered {e.code}") from None
     except OSError as e:
@@ -232,22 +243,28 @@ def _cat_page(url: str, limit: int = 2 << 20) -> bytes:
 
 
 _CAT_ROW = re.compile(r'<a href="/?(subs/\d+/[^"<>]+\.html)">([^<]+)</a>\s*(?:\(translated from ([^<)]+)\))?')
+_CAT_COUNT = re.compile(r"<td>\s*([\d,]+) downloads")
 _CAT_FILE = re.compile(r'<a id="download_([\w-]+)"[^>]*? href="/?(subs/\d+/[^"<>]+\.srt)"')
 
 
 def cat_search(names: list[str], fits, lang: str, limit: int = 6) -> list[dict]:
-    """Subtitle Cat's files in one language: [{id, release, note}]. names: what to search for, tried in order until one
+    """Subtitle Cat's files in one language: [found (see find_for)]. names: what to search for, tried in order until one
     finds something; fits(release): whether a result is this title."""
     want = language(lang) or lang
     rows = []
     for name in names:
         page = _cat_page(CAT + "index.php?" + urllib.parse.urlencode({"search": name})).decode("utf-8", "replace")
-        rows = [m for m in ((a, html.unescape(b).strip(), html.unescape(c or "")) for a, b, c in _CAT_ROW.findall(page)) if fits(m[1])]
+        rows = []
+        for tr in page.split("<tr")[1:]:
+            if (m := _CAT_ROW.search(tr)) and fits(release := html.unescape(m[2]).strip()):
+                n = _CAT_COUNT.search(tr)
+                rows.append((m[1], release, html.unescape(m[3] or ""), int(n[1].replace(",", "")) if n else 0, "fa-thumbs-up" in tr))
+        rows.sort(key=lambda r: -r[3])                      # the site's own order can put the popular ones far down
         if rows:
             break
 
     def one(row):
-        link, release, source = row
+        link, release, source, downloads, liked = row
         try:
             files = dict(_CAT_FILE.findall(_cat_page(CAT + html.unescape(link)).decode("utf-8", "replace")))
         except SubtitleError:
@@ -255,14 +272,15 @@ def cat_search(names: list[str], fits, lang: str, limit: int = 6) -> list[dict]:
         code = next((c for c in files if c.lower() == lang), None) or next((c for c in files if language(c) == want), None)
         original = language(source) == want
         return code and {"id": CAT + html.unescape(files[code]), "release": release, "original": original, "source": "Subtitle Cat",
-                         "note": "Subtitle Cat" + ("" if original or not source else f" \u00B7 machine translated from {source}")}
+                         "downloads": downloads, "rating": 0.0, "votes": 0, "liked": liked,
+                         "about": [] if original or not source else [f"Machine translated from {source}"]}
     with ThreadPoolExecutor(3) as pool:                    # a result says which languages it has on its own page
         found = [r for r in pool.map(one, rows[:limit]) if r]
     return sorted(found, key=lambda r: not r["original"])
 
 
 def search(key: str, title: str, language: str = "en", tmdb_id=None, season=None, episode=None, show: bool = False) -> list[dict]:
-    """Best first: [{file_id, release, downloads}]. By TMDB id when the title is matched, else by name."""
+    """Best first: [{file_id, release, downloads, rating (of 10), votes, about}]. By TMDB id when the title is matched, else by name."""
     q = {"languages": language, "order_by": "download_count", "order_direction": "desc"}
     if tmdb_id:
         q["parent_tmdb_id" if show else "tmdb_id"] = int(tmdb_id)
@@ -277,12 +295,16 @@ def search(key: str, title: str, language: str = "en", tmdb_id=None, season=None
         files = at.get("files") or []
         if files and files[0].get("file_id"):
             out.append({"file_id": files[0]["file_id"], "release": at.get("release") or files[0].get("file_name") or "",
-                        "downloads": at.get("download_count") or 0})
+                        "downloads": at.get("download_count") or 0, "rating": float(at.get("ratings") or 0), "votes": int(at.get("votes") or 0),
+                        "about": [text for name, text in (("from_trusted", "Trusted uploader"), ("ai_translated", "AI translated"),
+                                                          ("machine_translated", "Machine translated"),
+                                                          ("hearing_impaired", "For the hard of hearing")) if at.get(name)]})
     return out
 
 
 def find_for(key: str, item: dict | None, path: str, lang: str) -> list[dict]:
-    """Best first, for a title in the library (or just a file): [{id, release, note}]. OpenSubtitles (with a key) by the
+    """Best first, for a title in the library (or just a file): [{id, release, source, downloads, rating (of 10),
+    votes, liked, about: [notes]}]. OpenSubtitles (with a key) by the
     title's id, then its name; then Subtitle Cat. Raises only when no source could be asked."""
     import database as db
     from utils import r18, scraper
@@ -295,7 +317,7 @@ def find_for(key: str, item: dict | None, path: str, lang: str) -> list[dict]:
         found = key and (search(key, title, lang, tmdb, season, episode, show)
                          or (search(key, title, lang, None, season, episode, show) if tmdb else []))
         asked += bool(key)
-        out += [{"id": str(f["file_id"]), "release": f["release"], "note": f"OpenSubtitles \u00B7 {f['downloads']:,} downloads"} for f in found or []][:8]
+        out += [{"liked": False, **f, "id": str(f["file_id"]), "source": "OpenSubtitles"} for f in found or []][:8]
     except SubtitleError as e:
         failed.append(e)
     code = r18.code_of(path) if not show else ""
@@ -318,14 +340,14 @@ def find_for(key: str, item: dict | None, path: str, lang: str) -> list[dict]:
     return out
 
 
-def download_for(key: str, file_id: str, video: str, lang: str) -> Path:
+def download_for(key: str, file_id: str, video: str, lang: str, step=None) -> Path:
     """Into the hidden folder beside the video, never over another one."""
     from utils import scraper
     folder = Path(video).parent / scraper.ASSET_DIR
     dest = _free(folder, Path(video).stem, lang, ".srt")
     if not str(file_id).startswith("http"):
-        return download(key, int(file_id), dest)
-    data = _cat_page(file_id, MAX_SUB)
+        return download(key, int(file_id), dest, step)
+    data = _cat_page(file_id, MAX_SUB, step)
     if b"-->" not in data:
         raise SubtitleError("Subtitle Cat sent something that is not a subtitle file")
     folder.mkdir(parents=True, exist_ok=True)
@@ -333,13 +355,13 @@ def download_for(key: str, file_id: str, video: str, lang: str) -> Path:
     return dest
 
 
-def download(key: str, file_id: int, dest: Path) -> Path:
+def download(key: str, file_id: int, dest: Path, step=None) -> Path:
     link = _call("download", key, {"file_id": int(file_id)}).get("link") or ""
     if not link.startswith("https://"):
         raise SubtitleError("OpenSubtitles gave no download link")
     req = urllib.request.Request(link, headers={"User-Agent": f"MediaVault v{version.VERSION}"})
     with urllib.request.urlopen(req, timeout=20) as r:
-        data = r.read(MAX_SUB + 1)
+        data = _read(r, MAX_SUB, step)
     if len(data) > MAX_SUB:
         raise SubtitleError("that subtitle file is far too large")
     dest.parent.mkdir(parents=True, exist_ok=True)

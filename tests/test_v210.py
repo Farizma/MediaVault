@@ -1,5 +1,6 @@
 """2.0.0, second half: tags lead to the Search page and come off for good, edits go into the .nfo, subtitles, the player window's shape."""
 import json
+import io
 import os
 import re
 import sys
@@ -266,12 +267,12 @@ class SubtitleTests(Library):
 
 
 class SubtitleCatTests(Library):
-    LIST = """<tr><td><a href="subs/1/Paper.Moons.2011.WEB.html">Paper.Moons.2011.WEB</a> (translated from Japanese)</td></tr>
-<tr><td><a href="subs/2/Paper.Moons.2011.BluRay.html">Paper.Moons.2011.BluRay</a> (translated from English)</td></tr>
+    LIST = """<tr><td><a href="subs/1/Paper.Moons.2011.WEB.html">Paper.Moons.2011.WEB</a> (translated from Japanese)</td><td>1,884 downloads</td><td>109 languages</td></tr>
+<tr><td><a href="subs/2/Paper.Moons.2011.BluRay.html">Paper.Moons.2011.BluRay</a> (translated from English)</td><td><i class="fas fa-thumbs-up"></i></td><td>12 downloads</td></tr>
 <tr><td><a href="subs/3/Paper.Moons.2.2015.html">Paper.Moons.2.2015</a> (translated from English)</td></tr>
 <tr><td><a href="https://evil.example/subs/4/x.html">Paper Moons 2011</a></td></tr>"""
 
-    def page(self, url, limit=0):
+    def page(self, url, limit=0, step=None):
         self.asked.append(url)
         if "index.php" in url:
             return self.LIST.encode()
@@ -285,9 +286,9 @@ class SubtitleCatTests(Library):
         db.update_media(u, title="Paper Moons")
         with mock.patch.object(subtitles, "_cat_page", self.page):
             got = subtitles.find_for("", db.get_media(u), str(p), "en")
-            self.assertEqual([(g["release"], g["note"]) for g in got],
-                             [("Paper.Moons.2011.BluRay", "Subtitle Cat"),
-                              ("Paper.Moons.2011.WEB", "Subtitle Cat \u00B7 machine translated from Japanese")])
+            self.assertEqual([(g["release"], g["source"], g["downloads"], g["liked"], g["about"]) for g in got],
+                             [("Paper.Moons.2011.BluRay", "Subtitle Cat", 12, True, []),
+                              ("Paper.Moons.2011.WEB", "Subtitle Cat", 1884, False, ["Machine translated from Japanese"])])
             self.assertEqual(got[0]["id"], "https://www.subtitlecat.com/subs/92/Paper.Moons.2011.BluRay-en.srt")
             self.assertEqual(subtitles.find_for("", db.get_media(u), str(p), "fr"), [])          # nothing made on their server for us
         self.assertIn("search=Paper+Moons+2011", self.asked[0])
@@ -302,12 +303,36 @@ class SubtitleCatTests(Library):
             dest = subtitles.download_for("", subtitles.CAT + "subs/1/x-en.srt", str(p), "en")
         self.assertEqual((dest.name, [f["path"] for f in subtitles.files_for(str(p))]), ("Heat.en.srt", [str(dest)]))
 
+    def test_the_popular_ones_are_looked_at_first(self):
+        rows = "".join(f'<tr><td><a href="subs/{i}/Heat.r{i}.html">Heat</a></td><td>{n:,} downloads</td></tr>' for i, n in enumerate((3, 1, 2, 5, 4, 6, 12345)))
+        asked = []
+
+        def page(url, limit=0, step=None):
+            asked.append(url)
+            return rows.encode() if "index.php" in url else b""
+        with mock.patch.object(subtitles, "_cat_page", page):
+            subtitles.cat_search(["Heat"], lambda r: True, "en", limit=2)
+        self.assertEqual(sorted(re.findall(r"r(\d)", " ".join(asked[1:]))), ["5", "6"])
+
+    def test_progress(self):
+        class Reply(io.BytesIO):
+            headers = {"Content-Length": "40000"}
+        steps = []
+        self.assertEqual(len(subtitles._read(Reply(b"x" * 40000), 1 << 20, steps.append)), 40000)
+        self.assertEqual((steps[-1], steps == sorted(steps), len(steps)), (1.0, True, 3))
+        Reply.headers = {}
+        steps.clear()
+        subtitles._read(Reply(b"x" * 10), 1 << 20, steps.append)
+        self.assertEqual(steps, [-1.0])                                                 # no size given
+        self.assertEqual(len(subtitles._read(Reply(b"x" * 999), 100)), 101)            # never more than asked for
+
     def test_one_source_down_is_not_the_end(self):
         u, p = self.film()
-        hit = [{"file_id": 7, "release": "Heat", "downloads": 1200}]
+        hit = [{"file_id": 7, "release": "Heat", "downloads": 1200, "rating": 8.5, "votes": 12, "about": []}]
         down = mock.Mock(side_effect=subtitles.SubtitleError("down"))
         with mock.patch.object(subtitles, "search", return_value=hit), mock.patch.object(subtitles, "cat_search", down):
-            self.assertEqual(subtitles.find_for("k", db.get_media(u), str(p), "en"), [{"id": "7", "release": "Heat", "note": "OpenSubtitles \u00B7 1,200 downloads"}])
+            got = subtitles.find_for("k", db.get_media(u), str(p), "en")
+        self.assertEqual([(g["id"], g["source"], g["downloads"], g["rating"], g["votes"]) for g in got], [("7", "OpenSubtitles", 1200, 8.5, 12)])
         with mock.patch.object(subtitles, "cat_search", down), self.assertRaises(subtitles.SubtitleError):
             subtitles.find_for("", db.get_media(u), str(p), "en")
 

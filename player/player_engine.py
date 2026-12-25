@@ -1019,7 +1019,7 @@ class PlayerEngine(QObject):
                     self._subReady.emit("", f"No {lang.upper()} subtitles found for this title")
                     return
                 dest = subtitles.download_for(key, found[0]["id"], s.path, lang)
-                self._subReady.emit(str(dest), "Subtitles added" + (f": {found[0]['release'][:60]}" if found[0]["release"] else ""))
+                self._subReady.emit(str(dest), f"Subtitles added from {found[0]['source']}" + (f": {found[0]['release'][:60]}" if found[0]["release"] else ""))
             except Exception as e:
                 self._subReady.emit("", str(e) if isinstance(e, subtitles.SubtitleError) else "Could not get subtitles")
         threading.Thread(target=work, daemon=True, name="subtitles").start()

@@ -1,6 +1,6 @@
 """MediaVault Collector's own version, and where its releases live. The release workflow builds from this file; on the
 beta and nightly branches it adds the build number: 2.1.0-beta.7."""
-VERSION = "2.0.0"
+VERSION = "2.1.0"
 REPO = "Farizma/MediaVaultCollector"
 # installers are accepted from either address, so the repository can be renamed without breaking updates
 REPOS = (REPO, "Farizma/MediaVault")
