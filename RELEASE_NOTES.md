@@ -7,6 +7,10 @@ or download `MediaVault_v2.1.0_setup.exe` below.
 - **Subtitles in View More.** See whether a title has subtitles, in which language, and whether they are inside the video
   or in a file. Import your own (SRT, ASS, SSA, VTT, SUB), pick one from OpenSubtitles, set a missing language, or
   remove a file. On a series, import several at once and each goes to its episode.
+- **A CC button in the player** turns subtitles on and off (or press S). In a video without any, it opens the panel where you
+  can find some online.
+- **Subtitle files beside a video are picked up by themselves**, whatever they are called: *English.srt* or a *Subs* folder
+  beside a film, or another release's name for the same film or episode. Your files are not moved or renamed.
 - **Find titles with or without subtitles:** two new buttons on the Search page. Videos already in your library are read
   once, in the background, to see what is inside them.
 - **Fixed: subtitles found online were gone the next time you played the video.** The player now loads every subtitle file

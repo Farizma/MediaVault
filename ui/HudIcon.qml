@@ -102,6 +102,10 @@ Canvas {
             ctx.closePath(); ctx.stroke()
             ctx.beginPath(); ctx.arc(6.6, 10.8, 1.9, 0, Math.PI * 2); ctx.fill()
             ctx.beginPath(); ctx.arc(15.4, 10.8, 1.9, 0, Math.PI * 2); ctx.fill()
+        } else if (kind === "cc") {                     // a rounded screen with two Cs
+            rrect(ctx, 1.5, 3.5, 19, 15, 3.5); ctx.stroke()
+            ctx.beginPath(); ctx.arc(7.6, 11, 2.6, Math.PI * 0.3, Math.PI * 1.7); ctx.stroke()
+            ctx.beginPath(); ctx.arc(14.6, 11, 2.6, Math.PI * 0.3, Math.PI * 1.7); ctx.stroke()
         } else if (kind === "panel") {                  // three sliders
             for (const [y, k] of [[5, 14], [11, 7], [17, 12]]) {
                 ctx.beginPath(); ctx.moveTo(3, y); ctx.lineTo(19, y); ctx.stroke()

@@ -1659,7 +1659,7 @@ Item {
                     ShortcutCard {
                         title: "In the player"
                         rows: [[["Space"], "Play / pause"], [["\u2190", "\u2192"], "Back / forward 10 seconds"],
-                               [["\u2191", "\u2193"], "Volume up / down (or scroll)"], [["M"], "Mute"],
+                               [["\u2191", "\u2193"], "Volume up / down (or scroll)"], [["M"], "Mute"], [["S"], "Subtitles on / off (the CC button)"],
                                [["[", "]"], "Slower / faster (\\ resets)"], [["Z", "X"], "Subtitles earlier / later"],
                                [["\u2212", "="], "Audio earlier / later (lip sync)"],
                                [["Tab"], "Skip intro, or skip credits"], [["Enter"], "Next episode now"],

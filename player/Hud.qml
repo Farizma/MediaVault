@@ -126,6 +126,7 @@ Window {
             case Qt.Key_I: Player.markIntro(); break
             case Qt.Key_V: Player.cycleVrView(); break
             case Qt.Key_F: Player.toggleFullscreen(); break
+            case Qt.Key_S: Player.toggleSubs(); break
             case Qt.Key_Escape: if (root.popup !== "") root.popup = ""; else if (root.pip) Player.togglePip(); else if (win.st.fullscreen) Player.toggleFullscreen(); else Player.stop(); break
             }
             e.accepted = true
@@ -326,6 +327,7 @@ Window {
                                 }
                                 Slider {
                                     id: barVol
+                                    visible: win.width >= 960     // a narrow window: the buttons need its room (scroll or the arrows still work)
                                     width: win.width < 1100 ? 90 : 130
                                     height: 60                    // the whole height of the box, like the playback line
                                     anchors.verticalCenter: parent.verticalCenter
@@ -370,6 +372,12 @@ Window {
                             RevealButton { tip: "Shortcut  P"; id: pipBtn; label: "Picture in picture"; iconKind: "pip"; onClicked: { root.popup = ""; Player.togglePip() } }
                             RevealButton { tip: "Use this frame as box art or fanart (C)"; id: snapBtn; label: "Snapshot"; iconKind: "snapshot"; iconColor: Theme.blue
                                 active: root.popup === "camera"; onClicked: root.togglePopup("camera", snapBtn) }
+                            RevealButton {          // subtitles on / off; a video without any opens the panel, where they can be found online
+                                readonly property bool any: win.subs.some(function(t) { return t.id > 0 })
+                                tip: any ? "Shortcut  S. Which ones: Audio & Video" : "This video has no subtitles. Click to find some online"
+                                iconKind: "cc"; label: any ? "Subtitles" : "No subtitles"; opacity: any ? 1 : 0.45
+                                toggled: win.subs.some(function(t) { return t.id > 0 && t.on })
+                                onClicked: if (any) Player.toggleSubs(); else root.togglePopup("panel", panelBtn) }
                             RevealButton { tip: "Tracks, subtitles, speed, upscaling"; id: panelBtn; label: "Audio & Video"; iconKind: "panel"; iconColor: Theme.green
                                 active: root.popup === "panel"; onClicked: root.togglePopup("panel", panelBtn) }
                         }

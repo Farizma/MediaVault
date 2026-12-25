@@ -396,21 +396,10 @@ TEXT_CODECS = ("subrip", "srt", "ass", "ssa", "webvtt", "mov_text", "text")
 def subtitles(item: dict) -> list[dict]:
     """Subtitles a browser can show: .srt / .vtt files beside the video (or downloaded into its art folder), then the
     file's own text subtitles (read out by ffmpeg). [{n, lang, label, kind: file|stream, path|index}]"""
-    from utils import scraper
+    from utils.subtitles import files_for
     video = item["file_path"]
-    stem = os.path.splitext(os.path.basename(video))[0].lower()
-    out = []
-    for folder in (os.path.dirname(video), os.path.join(os.path.dirname(video), scraper.ASSET_DIR)):
-        try:
-            names = sorted(os.listdir(folder))
-        except OSError:
-            continue
-        for name in names:
-            low = name.lower()
-            if low.endswith(SUB_EXTS) and low.startswith(stem):
-                lang = low[len(stem):].strip(". _-").rsplit(".", 1)[0] or "und"
-                out.append({"lang": lang[:8], "label": lang.upper() if lang != "und" else "Subtitles",
-                            "kind": "file", "path": os.path.join(folder, name)})
+    out = [{"lang": f["lang"] or "und", "label": f["lang"].upper() or "Subtitles", "kind": "file", "path": f["path"]}
+           for f in files_for(video) if f["path"].lower().endswith(SUB_EXTS)]
     for s in embedded_subtitles(video):
         out.append({"lang": s["lang"], "label": s["label"], "kind": "stream", "index": s["index"]})
     for i, s in enumerate(out):

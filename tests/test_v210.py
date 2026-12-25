@@ -184,10 +184,45 @@ class SubtitleTests(Library):
 
     def test_names_and_languages(self):
         _, p = self.film("Dr.No")
+        self.film("Ronin")                                                              # two films: only its own files
         for name in ("Dr.No.srt", "Dr.No.eng.srt", "Dr.No.pt-BR.forced.ass", "Dr.No 2.srt", "Dr.Nope.srt", "Dr.No.txt"):
             (self.dir / name).write_text("x")
         self.assertEqual([(f["name"], f["lang"], f["forced"]) for f in subtitles.files_for(str(p))],
                          [("Dr.No.eng.srt", "en", False), ("Dr.No.pt-BR.forced.ass", "pt", True), ("Dr.No.srt", "", False)])
+
+    def test_files_beside_a_video_are_found_whatever_their_name(self):
+        names = lambda p: [(f["name"], f["lang"]) for f in subtitles.files_for(str(p))]          # noqa: E731
+        _, p = self.film("Paper Moons (2011) 1080p")
+        (self.dir / "Subs").mkdir()
+        for n in ("English.srt", "Paper.Moons.2011.WEB.fr.srt", "Subs/2_Spanish.srt"):
+            (self.dir / n).write_text("x")
+        self.assertEqual(names(p), [("English.srt", "en"), ("Paper.Moons.2011.WEB.fr.srt", "fr"), ("2_Spanish.srt", "es")])      # the only video here
+        self.film("Ronin (1998)")
+        self.assertEqual(names(p), [("Paper.Moons.2011.WEB.fr.srt", "fr")])                      # two: only the same title
+        self.assertEqual(names(self.dir / "Ronin (1998).mkv"), [])
+        _, e1 = self.film("Harbour S01E01")
+        _, e2 = self.film("Harbour S01E02")
+        (self.dir / "harbour.s01e02.web.en.srt").write_text("x")
+        (self.dir / "Subs" / "Harbour S01E01").mkdir()
+        (self.dir / "Subs" / "Harbour S01E01" / "2_English.srt").write_text("x")
+        self.assertEqual((names(e1), names(e2)), ([("2_English.srt", "en")], [("harbour.s01e02.web.en.srt", "en")]))
+
+    def test_the_cc_button(self):
+        from player.player_engine import PlayerEngine
+        e = PlayerEngine(lambda p: None, None)
+        now = [2]
+        tracks = lambda kind: [{"id": 0, "title": "Off", "on": now[0] == 0}] + [                 # noqa: E731
+            {"id": i, "title": t, "lang": t, "on": now[0] == i} for i, t in ((1, "fre"), (2, "ger"), (3, "eng"))]
+        e.core = mock.Mock(tracks=tracks, set_sub=lambda i: now.__setitem__(0, i))
+        seen = []
+        for _ in range(3):
+            e.toggleSubs()
+            seen.append(now[0])
+        self.assertEqual(seen, [0, 2, 0])                                                        # the ones you had
+        e._sub_last = 0
+        e.toggleSubs()
+        self.assertEqual(now[0], 3)                                                              # else your language
+        e.core = None
 
     def test_import_rename_remove(self):
         _, p = self.film()
@@ -223,10 +258,10 @@ class SubtitleTests(Library):
         from player.player_engine import MpvCore
         core = MpvCore.__new__(MpvCore)
         core.p = mock.Mock(path="/v/Heat.mkv", track_list=[{"type": "sub", "external-filename": "/v/Heat.en.srt"}])
-        files = [{"name": n, "path": f"/v/{n}"} for n in ("Heat.en.srt", "Heat.en.2.srt")]
+        files = [{"name": n, "path": f"/v/{n}", "lang": "en"} for n in ("Heat.en.srt", "Heat.en.2.srt")]
         self.assertFalse(core.add_own_subs("/v/Next.mkv", files))                      # still the video before
         self.assertTrue(core.add_own_subs("/v/Heat.mkv", files))
-        core.p.command.assert_called_once_with("sub-add", "/v/Heat.en.2.srt", "auto")
+        core.p.command.assert_called_once_with("sub-add", "/v/Heat.en.2.srt", "auto", "Heat.en.2.srt", "en")
 
 
 class WindowShapeTests(unittest.TestCase):

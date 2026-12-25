@@ -241,7 +241,7 @@ class MpvCore:
 
     def tracks(self, kind):
         found = [t for t in (self.p.track_list or []) if t.get("type") == kind]
-        out = [{"id": t["id"], "title": t.get("title") or t.get("lang") or f"Track {t['id']}",
+        out = [{"id": t["id"], "title": t.get("title") or t.get("lang") or f"Track {t['id']}", "lang": t.get("lang") or "",
                 "on": bool(t.get("selected"))} for t in found]
         if kind == "sub":
             out.insert(0, {"id": 0, "title": "Off", "on": not any(t["on"] for t in out)})
@@ -259,10 +259,11 @@ class MpvCore:
         if self.p.path != str(video):
             return False
         found = [t for t in self.p.track_list or [] if t.get("type") == "sub"]
-        have = {Path(t["external-filename"]).name.casefold() for t in found if t.get("external-filename")}
+        same = lambda p: os.path.normcase(os.path.normpath(p))                  # noqa: E731
+        have = {same(t["external-filename"]) for t in found if t.get("external-filename")}
         for f in files:
-            if f["name"].casefold() not in have:
-                self.p.command("sub-add", f["path"], "auto" if found else "select")
+            if same(f["path"]) not in have:
+                self.p.command("sub-add", f["path"], "auto" if found else "select", f["name"], f["lang"])
                 found.append(f)
         return True
 
@@ -475,7 +476,7 @@ class VlcCore:
     def add_own_subs(self, video, files) -> bool:
         import vlc
         for f in files:
-            if f["downloaded"]:                 # VLC finds the ones beside the video itself
+            if f["where"] or not f["named"]:    # VLC finds the ones beside the video, named after it, itself
                 self.mp.add_slave(vlc.MediaSlaveType.subtitle, Path(f["path"]).as_uri(), False)
         return True
 
@@ -629,6 +630,7 @@ class PlayerEngine(QObject):
         self._ended = False
         self._go_next = False
         self._subs_for = None
+        self._sub_last = 0          # the subtitles the CC button switches back on
         self._mark_start = None
         self._chapters_checked = False
         self._loaded_at = time.monotonic()
@@ -1042,6 +1044,26 @@ class PlayerEngine(QObject):
         if self.core:
             self.core.set_sub(track_id)
             self._tracks_at = 0
+
+    @Slot()
+    def toggleSubs(self):
+        """The CC button (S): subtitles off, or on again: the ones you had, else your language's, else the first."""
+        if not self.core:
+            return
+        from utils.subtitles import language
+        import database as db
+        tracks = [t for t in self.core.tracks("sub") if t["id"] > 0]
+        on = next((t["id"] for t in tracks if t["on"]), 0)
+        if on:
+            self._sub_last = on
+            self.setSub(0)
+        elif tracks:
+            mine = language(db.get_setting("subtitle_language", "en") or "en")
+            ids = [t["id"] for t in tracks]
+            self.setSub(self._sub_last if self._sub_last in ids
+                        else next((t["id"] for t in tracks if mine and language(t.get("lang") or t["title"]) == mine), ids[0]))
+        self._say("No subtitles for this video" if not tracks else "Subtitles: " + ("OFF" if on else "ON"))
+        self.stateChanged.emit()
 
     @Slot(int)
     def setAudio(self, track_id: int):

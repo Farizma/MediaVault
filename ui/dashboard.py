@@ -3309,7 +3309,7 @@ class Dashboard(QObject):
             threading.Thread(target=self._read_subtitles, args=(key, item), daemon=True, name="read-subtitles").start()
         name = lambda lang: subtitles.LANGUAGES.get(lang, "Unknown language")           # noqa: E731
         rows = [{"label": name(f["lang"]) + (" (forced)" if f["forced"] else ""), "path": f["path"], "lang": f["lang"],
-                 "detail": ("Downloaded" if f["downloaded"] else "Beside the video") + " \u00B7 " + os.path.splitext(f["name"])[1][1:].upper()}
+                 "detail": ("Downloaded" if f["where"] == scraper.ASSET_DIR else f"In {f['where']}" if f["where"] else "Beside the video") + " \u00B7 " + os.path.splitext(f["name"])[1][1:].upper()}
                 for f in subtitles.files_for(item["file_path"])]
         rows += [{"label": name(t["lang"]) + (" (forced)" if t.get("forced") else ""), "path": "", "lang": t["lang"],
                   "detail": "In the video" + (f" \u00B7 {t['title']}" if t.get("title") else "")} for t in tracks or []]

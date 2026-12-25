@@ -10,6 +10,7 @@ import shutil
 import urllib.error
 import urllib.parse
 import urllib.request
+from functools import lru_cache
 from pathlib import Path
 
 import version
@@ -58,16 +59,62 @@ def _belongs(name: str, stem: str) -> bool:
     return os.path.splitext(name)[1].lower() in EXTS and name[:len(stem)].casefold() == stem.casefold() and name[len(stem):len(stem) + 1] == "."
 
 
-def files_for(video: str, listing=_listing) -> list[dict]:
-    """The subtitle files of a video: [{path, name, lang, forced, downloaded}]."""
+SUB_FOLDERS = ("subs", "subtitles", "sub")
+
+
+@lru_cache(4096)
+def _title_key(name: str) -> tuple:
+    """What a file name says it is of: (title, year, season, episode)."""
     from utils import scraper
+    p = scraper.clean_name(name)
+    return re.sub(r"[\W_]+", "", p.title.casefold()), p.year, p.season, p.episode
+
+
+def _same_title(name: str, video: str) -> bool:
+    """Another release's name for the same thing: "Paper.Moons.2011.WEB.en.srt" for "Paper Moons (2011).mkv"."""
+    (t, y, s, e), (vt, vy, vs, ve) = _title_key(name), _title_key(video)
+    if (e is None) != (ve is None) or (t and t != vt) or (y and vy and y != vy):
+        return False
+    return (s or 1, e) == (vs or 1, ve) if e is not None else bool(t)
+
+
+def _name_language(stem: str) -> str:
+    """The language a file's own name ends with: "Movie.2019.en.forced", "2_English". "Dr.No" is not Norwegian: a code is
+    written en or EN."""
+    words = re.split(r"[ ._()\[\]-]+", stem.strip(" )]"))[-2:]
+    return next((x for w in reversed(words) if (w.casefold() in _NAMES or w.islower() or w.isupper()) and (x := language(w))), "")
+
+
+def files_for(video: str, listing=_listing) -> list[dict]:
+    """The subtitle files of a video: [{path, name, lang, forced, where, named}]. Beside it or in a Subs folder there: named
+    after it (named), of the same title or episode, or any at all when it is the folder's only video."""
+    from utils import scraper
+    from watcher import VIDEO_EXTS
     v, out = Path(video), []
-    for folder in (v.parent, v.parent / scraper.ASSET_DIR):
-        for name in listing(folder):
-            if _belongs(name, v.stem):
-                words = name[len(v.stem):].lower().strip(".").split(".")[:-1]
-                out.append({"path": str(folder / name), "name": name, "lang": next((x for w in words if (x := language(w))), ""),
-                            "forced": "forced" in words, "downloaded": folder != v.parent})
+    beside = listing(v.parent)
+    videos = [n for n in beside if os.path.splitext(n)[1].lower() in VIDEO_EXTS]
+    others = [os.path.splitext(n)[0] for n in videos if n.casefold() != v.name.casefold()]
+    places = [(v.parent, "", beside)]
+    for name in beside:
+        if name.casefold() in SUB_FOLDERS:
+            inside = listing(v.parent / name)
+            places.append((v.parent / name, name, inside))
+            places += [(v.parent / name / n, name, None) for n in inside if n.casefold() == v.stem.casefold()]    # Subs/<video>/2_English.srt
+    places.append((v.parent / scraper.ASSET_DIR, scraper.ASSET_DIR, None))
+    for folder, where, names in places:
+        own = names is None and where != scraper.ASSET_DIR                    # a folder of this video's alone
+        for name in listing(folder) if names is None else names:
+            stem, ext = os.path.splitext(name)
+            if ext.lower() not in EXTS:
+                continue
+            named = _belongs(name, v.stem)
+            if not named and (where == scraper.ASSET_DIR or any(_belongs(name, o) for o in others)
+                              or not (own or not others or _same_title(name, v.name))):
+                continue
+            words = name[len(v.stem):].lower().strip(".").split(".")[:-1] if named else []
+            lang = next((x for w in words if (x := language(w))), "") if named else _name_language(stem)
+            out.append({"path": str(folder / name), "name": name, "lang": lang, "forced": "forced" in re.split(r"[\W_]+", stem.lower()),
+                        "where": where, "named": named})
     return out
 
 
@@ -105,10 +152,7 @@ def add(video: str, source: str) -> Path:
         raise SubtitleError(f"{src.name} is far too large for a subtitle file")
     if any(os.path.normcase(f["path"]) == os.path.normcase(str(src)) for f in files_for(video)):
         raise SubtitleError(f"{src.name} is already this video's")
-    # the last words of the name: "Movie.2019.en.forced.srt", "Movie (English).srt". "Dr.No.srt" is not Norwegian: a
-    # code is written en or EN
-    words = re.split(r"[ ._()\[\]]+", src.stem.strip(" )]"))[-2:]
-    lang = next((x for w in reversed(words) if (w.casefold() in _NAMES or w.islower() or w.isupper()) and (x := language(w))), "")
+    lang = _name_language(src.stem)
     kind = ".".join(filter(None, (lang, "forced" if "forced" in src.stem.lower().split(".") else "")))
     dest = _free(v.parent, v.stem, kind, src.suffix.lower())
     shutil.copyfile(src, dest)
