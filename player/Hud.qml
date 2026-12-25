@@ -58,7 +58,7 @@ Window {
         anchors.fill: parent
         focus: true
         property bool controlsOn: true
-        property string popup: ""          // "", "panel" (Audio & Video), "camera" (snapshot), "cast"
+        property string popup: ""          // "", "panel" (Audio & Video), "cc" (subtitles), "camera" (snapshot), "cast"
         property var castList: []
         Connections { target: Backend; function onDevicesFound(list) { root.castList = list } }
         readonly property bool cropping: (win.st.snapshot || "") !== ""
@@ -422,13 +422,13 @@ Window {
                             RevealButton { tip: "Shortcut  P"; id: pipBtn; label: "Picture in picture"; iconKind: "pip"; onClicked: { root.popup = ""; Player.togglePip() } }
                             RevealButton { tip: "Use this frame as box art or fanart (C)"; id: snapBtn; label: "Snapshot"; iconKind: "snapshot"; iconColor: Theme.blue
                                 active: root.popup === "camera"; onClicked: root.togglePopup("camera", snapBtn) }
-                            RevealButton {          // subtitles on / off; a video without any opens the panel, where they can be found online
+                            RevealButton {          // the Subtitles panel; lit while subtitles are on
                                 readonly property bool any: win.subs.some(function(t) { return t.id > 0 })
-                                tip: any ? "Shortcut  S. Which ones: Audio & Video" : "This video has no subtitles. Click to find some online"
+                                tip: any ? "Which subtitles, timing and size. S turns them on and off" : "This video has no subtitles. Click to find some online"
                                 iconKind: "cc"; label: any ? "Subtitles" : "No subtitles"; opacity: any ? 1 : 0.45
                                 toggled: win.subs.some(function(t) { return t.id > 0 && t.on })
-                                onClicked: if (any) Player.toggleSubs(); else root.togglePopup("panel", panelBtn) }
-                            RevealButton { tip: "Tracks, subtitles, speed, upscaling"; id: panelBtn; label: "Audio & Video"; iconKind: "panel"; iconColor: Theme.green
+                                id: ccBtn; active: root.popup === "cc"; onClicked: root.togglePopup("cc", ccBtn) }
+                            RevealButton { tip: "Audio and video tracks, speed, upscaling"; id: panelBtn; label: "Audio & Video"; iconKind: "panel"; iconColor: Theme.green
                                 active: root.popup === "panel"; onClicked: root.togglePopup("panel", panelBtn) }
                         }
                     }
@@ -587,7 +587,7 @@ Window {
             transform: Scale { origin.x: root.originX - panel.x; origin.y: root.originY - panel.y; xScale: 0.08 + 0.92 * panel.shown; yScale: xScale }
             MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons; onWheel: (w) => w.accepted = true }   // scrolling here never changes the volume
             Behavior on height { NumberAnimation { duration: 220 * Theme.motion; easing.type: Easing.OutCubic } }
-            onVisibleChanged: if (!visible) { audioDrop.popup.close(); videoDrop.popup.close(); subDrop.popup.close() }
+            onVisibleChanged: if (!visible) { audioDrop.popup.close(); videoDrop.popup.close() }
 
             Flickable {
                 id: panelFlick
@@ -645,48 +645,6 @@ Window {
                         GlassButton { small: true; label: "+"; implicitWidth: 34; onClicked: Player.setAudioDelay((win.st.audioDelay || 0) + 0.05) }
                         GlassButton { small: true; label: "Reset"; visible: (win.st.audioDelay || 0) !== 0; onClicked: Player.setAudioDelay(0) }
                     }
-                    Head { text: "SUBTITLES" }
-                    Drop { id: subDrop; tracks: win.subs; onPickedId: (id) => Player.setSub(id) }
-                    GlassButton { small: true; label: "Find subtitles online"; Layout.topMargin: 4
-                        tip: "Search Subtitle Cat, and OpenSubtitles and Subtitle Nexus with your own keys, for this video, and switch the best match on"; onClicked: Player.findSubtitles() }
-                    // timing: nudge in 0.1 s steps (Z / X on the keyboard)
-                    RowLayout {
-                        Layout.fillWidth: true
-                        Layout.topMargin: 4
-                        spacing: 6
-                        Text { text: "Timing"; color: Theme.soft; font.pixelSize: 12; Layout.fillWidth: true }
-                        GlassButton { small: true; label: "\u2212"; implicitWidth: 34; onClicked: Player.setSubDelay((win.st.subDelay || 0) - 0.1) }
-                        Text { text: ((win.st.subDelay || 0) >= 0 ? "+" : "") + (win.st.subDelay || 0).toFixed(1) + " s"; color: Theme.text
-                            font.family: Theme.mono; font.pixelSize: 12; Layout.preferredWidth: 58; horizontalAlignment: Text.AlignHCenter }
-                        GlassButton { small: true; label: "+"; implicitWidth: 34; onClicked: Player.setSubDelay((win.st.subDelay || 0) + 0.1) }
-                        GlassButton { small: true; label: "Reset"; visible: (win.st.subDelay || 0) !== 0; onClicked: Player.setSubDelay(0) }
-                    }
-                    // style (MPV): size, height on screen, box behind the text
-                    ColumnLayout {
-                        Layout.fillWidth: true
-                        spacing: 4
-                        enabled: win.st.subStyleOk === true
-                        opacity: enabled ? 1 : 0.45
-                        RowLayout {
-                            Layout.fillWidth: true
-                            Text { text: "Size"; color: Theme.soft; font.pixelSize: 12; Layout.preferredWidth: 58 }
-                            Slim { id: subSize; Layout.fillWidth: true; from: 0.5; to: 2.5; stepSize: 0.05; value: win.st.subScale || 1
-                                onMoved: Player.setSubStyle(value, win.st.subPos || 100, win.st.subBox === true) }
-                            Text { text: Math.round((win.st.subScale || 1) * 100) + "%"; color: Theme.text; font.family: Theme.mono; font.pixelSize: 11; Layout.preferredWidth: 40; horizontalAlignment: Text.AlignRight }
-                        }
-                        RowLayout {
-                            Layout.fillWidth: true
-                            Text { text: "Height"; color: Theme.soft; font.pixelSize: 12; Layout.preferredWidth: 58 }
-                            // 100 = bottom edge; lower values lift the text up the picture
-                            Slim { Layout.fillWidth: true; from: 100; to: 50; stepSize: 1; value: win.st.subPos || 100
-                                onMoved: Player.setSubStyle(win.st.subScale || 1, value, win.st.subBox === true) }
-                            Text { text: (100 - (win.st.subPos || 100)) + "%"; color: Theme.text; font.family: Theme.mono; font.pixelSize: 11; Layout.preferredWidth: 40; horizontalAlignment: Text.AlignRight }
-                        }
-                        Toggle { Layout.fillWidth: true; text: "Dark box behind subtitles"; checked: win.st.subBox === true
-                            onToggled: Player.setSubStyle(win.st.subScale || 1, win.st.subPos || 100, checked) }
-                    }
-                    Text { visible: win.st.subStyleOk !== true; Layout.fillWidth: true; wrapMode: Text.Wrap; color: Theme.muted; font.pixelSize: 11
-                        text: "Subtitle size and position need the MPV engine; timing works on both." }
                     Toggle { Layout.fillWidth: true; Layout.topMargin: 8; text: "Reduce loud sounds"; hint: "Evens out explosions and whispers"
                         checked: win.st.night === true; onToggled: Player.toggleNight() }
                 }
@@ -772,6 +730,89 @@ Window {
                         checked: Backend.setting("auto_credits") !== "0"; onToggled: Backend.setSetting("auto_credits", checked ? "1" : "0") }
                 }
             }
+            }
+        }
+
+        // ---------------------------------------------------------------- Subtitles panel
+        // Grows out of the CC button: on / off, which ones, finding some online, timing and looks
+        Rectangle {
+            id: ccMenu
+            property real shown: root.popup === "cc" && bar.visible ? 1 : 0
+            Behavior on shown { NumberAnimation { duration: (ccMenu.shown < 0.5 ? 280 : 190) * Theme.motion; easing.type: Easing.OutCubic } }
+            visible: shown > 0.01
+            width: 320
+            height: Math.min(ccCol.implicitHeight + 28, bar.y - 90)
+            x: Math.max(16, Math.min(root.anchorRight - width, parent.width - width - 16))
+            y: bar.y - height - 12
+            radius: 16
+            color: Theme.panel
+            border.color: Theme.edge
+            opacity: Math.min(1, shown * 1.6)
+            transform: Scale { origin.x: root.originX - ccMenu.x; origin.y: root.originY - ccMenu.y; xScale: 0.08 + 0.92 * ccMenu.shown; yScale: xScale }
+            readonly property var list: win.subs.filter(function(t) { return t.id > 0 })
+            readonly property bool on: list.some(function(t) { return t.on })
+            MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons; onWheel: (w) => w.accepted = true }   // scrolling here never changes the volume
+            Behavior on height { enabled: ccMenu.shown === 1; NumberAnimation { duration: 220 * Theme.motion; easing.type: Easing.OutCubic } }
+            Flickable {
+                id: ccFlick
+                anchors { fill: parent; margins: 14 }
+                contentHeight: ccCol.implicitHeight
+                clip: true
+                boundsBehavior: Flickable.StopAtBounds
+                SmoothWheel { view: ccFlick; step: 140 }
+                ScrollBar.vertical: ScrollBar {}
+                ColumnLayout {
+                    id: ccCol
+                    width: ccFlick.width - 8
+                    spacing: 6
+                    Toggle { Layout.fillWidth: true; text: "Subtitles"; hint: ccMenu.list.length ? "S turns them on and off" : "This video has none yet"
+                        enabled: ccMenu.list.length > 0; opacity: enabled ? 1 : 0.6
+                        checked: ccMenu.on; onToggled: Player.toggleSubs() }
+                    Repeater {
+                        model: ccMenu.list
+                        Row2 { label: modelData.title; on: modelData.on; onPicked: if (!modelData.on) Player.setSub(modelData.id) }
+                    }
+                    GlassButton { small: true; label: "Find subtitles online"; Layout.topMargin: 4
+                        tip: "Search Subtitle Cat, and OpenSubtitles and Subtitle Nexus with your own keys, for this video, and switch the best match on"; onClicked: Player.findSubtitles() }
+                    // timing: nudge in 0.1 s steps (Z / X on the keyboard)
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Layout.topMargin: 4
+                        spacing: 6
+                        Text { text: "Timing"; color: Theme.soft; font.pixelSize: 12; Layout.fillWidth: true }
+                        GlassButton { small: true; label: "\u2212"; implicitWidth: 34; onClicked: Player.setSubDelay((win.st.subDelay || 0) - 0.1) }
+                        Text { text: ((win.st.subDelay || 0) >= 0 ? "+" : "") + (win.st.subDelay || 0).toFixed(1) + " s"; color: Theme.text
+                            font.family: Theme.mono; font.pixelSize: 12; Layout.preferredWidth: 58; horizontalAlignment: Text.AlignHCenter }
+                        GlassButton { small: true; label: "+"; implicitWidth: 34; onClicked: Player.setSubDelay((win.st.subDelay || 0) + 0.1) }
+                        GlassButton { small: true; label: "Reset"; visible: (win.st.subDelay || 0) !== 0; onClicked: Player.setSubDelay(0) }
+                    }
+                    // style (MPV): size, height on screen, box behind the text
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 4
+                        enabled: win.st.subStyleOk === true
+                        opacity: enabled ? 1 : 0.45
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Text { text: "Size"; color: Theme.soft; font.pixelSize: 12; Layout.preferredWidth: 58 }
+                            Slim { id: subSize; Layout.fillWidth: true; from: 0.5; to: 2.5; stepSize: 0.05; value: win.st.subScale || 1
+                                onMoved: Player.setSubStyle(value, win.st.subPos || 100, win.st.subBox === true) }
+                            Text { text: Math.round((win.st.subScale || 1) * 100) + "%"; color: Theme.text; font.family: Theme.mono; font.pixelSize: 11; Layout.preferredWidth: 40; horizontalAlignment: Text.AlignRight }
+                        }
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Text { text: "Height"; color: Theme.soft; font.pixelSize: 12; Layout.preferredWidth: 58 }
+                            // 100 = bottom edge; lower values lift the text up the picture
+                            Slim { Layout.fillWidth: true; from: 100; to: 50; stepSize: 1; value: win.st.subPos || 100
+                                onMoved: Player.setSubStyle(win.st.subScale || 1, value, win.st.subBox === true) }
+                            Text { text: (100 - (win.st.subPos || 100)) + "%"; color: Theme.text; font.family: Theme.mono; font.pixelSize: 11; Layout.preferredWidth: 40; horizontalAlignment: Text.AlignRight }
+                        }
+                        Toggle { Layout.fillWidth: true; text: "Dark box behind subtitles"; checked: win.st.subBox === true
+                            onToggled: Player.setSubStyle(win.st.subScale || 1, win.st.subPos || 100, checked) }
+                    }
+                    Text { visible: win.st.subStyleOk !== true; Layout.fillWidth: true; wrapMode: Text.Wrap; color: Theme.muted; font.pixelSize: 11
+                        text: "Subtitle size and position need the MPV engine; timing works on both." }
+                }
             }
         }
 

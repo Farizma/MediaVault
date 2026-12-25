@@ -4,6 +4,8 @@
 or download `MediaVault_v2.1.0_setup.exe` below.
 
 ### 2.1.0
+- **The CC button opens its own Subtitles panel**, growing out of the button: on or off, which subtitles, finding some
+  online, timing, size and position. They moved out of *Audio & Video*. S still turns subtitles on and off.
 - **Fixed: *Import subtitles* did nothing** when clicked.
 - **Finding subtitles tells you more.** Each result shows where it is from, how often it was downloaded and how it is rated,
   and whether it is machine translated. OpenSubtitles also says when the uploader is trusted.

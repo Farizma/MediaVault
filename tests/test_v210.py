@@ -237,6 +237,18 @@ class SubtitleTests(Library):
         self.assertEqual(now[0], 3)                                                              # else your language
         e.core = None
 
+    def test_the_cc_panel(self):
+        from player.player_engine import MpvCore
+        core = MpvCore.__new__(MpvCore)
+        core.p = mock.Mock(track_list=[{"type": "sub", "id": i, "lang": lang, "title": title, "selected": i == 1}
+                                       for i, (lang, title) in enumerate((("eng", "English.srt"), ("fre", None), ("en", "Heat.sdh.srt"), (None, "Signs")), 1)])
+        self.assertEqual([t["title"] for t in core.tracks("sub")], ["Off", "English", "French", "English \u00B7 Heat.sdh", "Signs"])
+        hud = (ROOT / "player/Hud.qml").read_text(encoding="utf-8")
+        av, cc = hud[hud.index("id: panel\n"):hud.index("id: ccMenu\n")], hud[hud.index("id: ccMenu\n"):hud.index("id: vrMenu\n")]
+        for moved in ("Player.setSub(", "Player.findSubtitles()", "Player.setSubDelay(", "Player.setSubStyle("):
+            self.assertIn(moved, cc)
+            self.assertNotIn(moved, av)
+
     def test_import_rename_remove(self):
         _, p = self.film()
         add = lambda n: subtitles.add(str(p), self.given(n)).name                       # noqa: E731

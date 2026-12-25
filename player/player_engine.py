@@ -244,6 +244,13 @@ class MpvCore:
         out = [{"id": t["id"], "title": t.get("title") or t.get("lang") or f"Track {t['id']}", "lang": t.get("lang") or "",
                 "on": bool(t.get("selected"))} for t in found]
         if kind == "sub":
+            from utils.subtitles import EXTS, LANGUAGES, language
+            for t in out:                       # "eng" -> "English", and what the track or file is called
+                name = LANGUAGES.get(language(t["lang"]))
+                if t["title"].lower().endswith(EXTS):
+                    t["title"] = t["title"].rpartition(".")[0]
+                if name:
+                    t["title"] = name if language(t["title"]) == language(t["lang"]) else f"{name} \u00B7 {t['title']}"
             out.insert(0, {"id": 0, "title": "Off", "on": not any(t["on"] for t in out)})
         return out
 
@@ -1043,7 +1050,7 @@ class PlayerEngine(QObject):
 
     @Slot()
     def toggleSubs(self):
-        """The CC button (S): subtitles off, or on again: the ones you had, else your language's, else the first."""
+        """The Subtitles panel's switch, and S: subtitles off, or on again: the ones you had, else your language's, else the first."""
         if not self.core:
             return
         from utils.subtitles import language

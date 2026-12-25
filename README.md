@@ -99,7 +99,7 @@ or take it again any time from Settings › About › Help.
 ### Player
 - mpv or VLC, chosen from your hardware. Track, subtitle and audio-delay controls, speed 0.5×–3×, upscaling,
   HDR tone mapping or passthrough, and 3D / VR formats (180°, 360°, fisheye).
-- **Subtitles** on and off with the CC button (or S).
+- **Subtitles** in their own CC panel: pick a track, find some online, adjust timing and size. S turns them on and off.
 - **Fine scrubbing:** drag along the playback line and move the mouse up to slow down.
 - The window keeps the video's shape as you resize it; wheel-click, double-click or F for full screen and back.
 - Skip intro, skip credits into a next-episode countdown, picture in picture, black out other screens,

@@ -1268,7 +1268,7 @@ Item {
                             text: Backend.setting("subtitle_language"); onActiveFocusChanged: if (!activeFocus) Backend.setSetting("subtitle_language", text) }
                     }
                     Text { Layout.fillWidth: true; wrapMode: Text.Wrap; color: Theme.faint; font.pixelSize: 11
-                        text: "Free at opensubtitles.com (Consumers). Subtitles can be found without a key too, on Subtitle Cat, where many files are machine translations. In the player: Audio & Subtitles \u203A Find subtitles online takes the most downloaded match in that language." }
+                        text: "Free at opensubtitles.com (Consumers). Subtitles can be found without a key too, on Subtitle Cat, where many files are machine translations. In the player: CC \u203A Find subtitles online takes the most downloaded match in that language." }
                     Caption { text: "SUBTITLE NEXUS API KEY (SUBTITLE DOWNLOADS)" }
                     Field { Layout.fillWidth: true; placeholderText: "Paste your Subtitle Nexus API key"; echoMode: TextInput.Password; text: Backend.setting("subtitlenexus_key"); onActiveFocusChanged: if (!activeFocus) Backend.setSetting("subtitlenexus_key", text) }
                     Text { Layout.fillWidth: true; wrapMode: Text.Wrap; color: Theme.faint; font.pixelSize: 11
@@ -1663,7 +1663,7 @@ Item {
                     ShortcutCard {
                         title: "In the player"
                         rows: [[["Space"], "Play / pause"], [["\u2190", "\u2192"], "Back / forward 10 seconds"],
-                               [["\u2191", "\u2193"], "Volume up / down (or scroll)"], [["Drag the line"], "Scrub; move up while dragging to slow down"], [["M"], "Mute"], [["S"], "Subtitles on / off (the CC button)"],
+                               [["\u2191", "\u2193"], "Volume up / down (or scroll)"], [["Drag the line"], "Scrub; move up while dragging to slow down"], [["M"], "Mute"], [["S"], "Subtitles on / off"],
                                [["[", "]"], "Slower / faster (\\ resets)"], [["Z", "X"], "Subtitles earlier / later"],
                                [["\u2212", "="], "Audio earlier / later (lip sync)"],
                                [["Tab"], "Skip intro, or skip credits"], [["Enter"], "Next episode now"],

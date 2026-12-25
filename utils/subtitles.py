@@ -1,7 +1,7 @@
 """A video's subtitles: what it has (tracks inside the file, files beside it, files downloaded into its hidden
 .vault-assets folder), adding your own, naming their language, and taking them away.
 
-Find subtitles online (View More > Subtitles, and the player's Audio & Subtitles panel): Subtitle Cat's pages (no key;
+Find subtitles online (View More > Subtitles, and the player's CC panel): Subtitle Cat's pages (no key;
 many of its files are machine translations, and say so), Subtitle Nexus (your key; made for the exact file) and OpenSubtitles' REST API, with your own free API key (Settings > Privacy & Services > Integrations). One request to search, one to get the download link.
 The file is saved in the hidden .vault-assets folder next to the video, never over anything of yours."""
 import html
