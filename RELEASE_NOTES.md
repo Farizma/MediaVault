@@ -9,6 +9,8 @@ or download `MediaVault_v2.1.0_setup.exe` below.
   remove a file. On a series, import several at once and each goes to its episode.
 - **A CC button in the player** turns subtitles on and off (or press S). In a video without any, it opens the panel where you
   can find some online.
+- **Fine scrubbing.** While dragging along the playback line, move the mouse up to slow down: half speed, a quarter, then
+  fine. Move back down to return to full speed.
 - **Subtitle files beside a video are picked up by themselves**, whatever they are called: *English.srt* or a *Subs* folder
   beside a film, or another release's name for the same film or episode. Your files are not moved or renamed.
 - **Find titles with or without subtitles:** two new buttons on the Search page. Videos already in your library are read

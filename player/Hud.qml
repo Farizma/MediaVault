@@ -271,7 +271,7 @@ Window {
                     RowLayout {
                         anchors { fill: parent; leftMargin: 18; rightMargin: 18 }
                         spacing: 0
-                        Text { text: win.fmt(win.st.position); color: Theme.text; font.family: Theme.mono; font.pixelSize: 12; Layout.preferredWidth: 64 }
+                        Text { text: win.fmt(seek.value); color: Theme.text; font.family: Theme.mono; font.pixelSize: 12; Layout.preferredWidth: 64 }
                         Slider {
                             id: seek
                             // as tall as its box, and a little past both ends of the line: a near miss still skips or scrubs
@@ -279,11 +279,61 @@ Window {
                             Layout.fillHeight: true
                             leftPadding: 18; rightPadding: 18
                             from: 0; to: Math.max(1, win.st.duration || 1)
-                            value: win.st.position || 0
-                            onMoved: Player.seekTo(value)
+                            value: scrub.holding ? scrub.at : win.st.position || 0
+                            // drag along the line to scrub; the further up the pointer is, the slower it goes. Coming back down, the
+                            // time glides back under the pointer over the last stretch, so nothing jumps
+                            MouseArea {
+                                id: scrub
+                                anchors.fill: parent
+                                preventStealing: true
+                                property real at: 0                  // the time under your hand
+                                property real sent: 0
+                                property real rate: 1
+                                property bool holding: pressed || settle.running
+                                property point last
+                                readonly property real near: 40      // this close above the box is still full speed
+                                readonly property real perPx: seek.to / Math.max(1, seek.availableWidth - 16)
+                                function under(x) { return Math.max(0, Math.min(seek.to, (x - seek.leftPadding - 8) * perPx)) }
+                                function rateAt(up) { return up < near ? 1 : up < 110 ? 0.5 : up < 190 ? 0.25 : 0.08 }
+                                function go(t) { at = Math.max(0, Math.min(seek.to, t)); if (Math.abs(at - sent) >= 0.03) { sent = at; Player.seekTo(at) } }
+                                onPressed: (m) => { root.poke(); rate = 1; last = Qt.point(m.x, m.y); sent = -1; go(under(m.x)) }
+                                onPositionChanged: (m) => {
+                                    if (!pressed) return
+                                    root.poke()
+                                    var up = Math.max(0, -m.y), was = Math.min(near, Math.max(0, -last.y))
+                                    rate = rateAt(up)
+                                    var t = at + (m.x - last.x) * perPx * rate
+                                    if (up === 0) t = under(m.x)
+                                    else if (up < was) t += (under(m.x) - t) * (was - up) / was
+                                    last = Qt.point(m.x, m.y)
+                                    go(t)
+                                }
+                                onReleased: settle.restart()
+                                Timer { id: settle; interval: 350 }                                     // until the player reports the new time
+                                Timer { running: scrub.pressed; interval: 800; repeat: true; onTriggered: root.poke() }      // held still: the controls stay
+                            }
+                            Rectangle {                                // the time and the speed, over the handle
+                                parent: seek
+                                z: 5
+                                visible: opacity > 0.01
+                                opacity: scrub.pressed ? 1 : 0
+                                Behavior on opacity { NumberAnimation { duration: 120 * Theme.motion } }
+                                width: tipRow.implicitWidth + 24; height: 32; radius: 16
+                                x: Math.max(-60, Math.min(seek.width + 60 - width, seek.leftPadding + 8 + seek.visualPosition * (seek.availableWidth - 16) - width / 2))
+                                y: -height - 8
+                                color: Theme.panel; border.color: scrub.rate < 1 ? Theme.green : Theme.lineStrong
+                                Row {
+                                    id: tipRow
+                                    anchors.centerIn: parent
+                                    spacing: 8
+                                    Text { text: win.fmt(seek.value) + (scrub.rate <= 0.25 ? "." + Math.floor(seek.value * 10) % 10 : ""); color: Theme.text; font.family: Theme.mono; font.pixelSize: 13; font.weight: Font.Bold }
+                                    Text { text: scrub.rate === 1 ? "Drag up for finer" : scrub.rate === 0.5 ? "Half speed" : scrub.rate === 0.25 ? "Quarter speed" : "Fine"
+                                        color: scrub.rate < 1 ? Theme.green : Theme.faint; font.pixelSize: 12 }
+                                }
+                            }
                             background: Rectangle {
                                 x: seek.leftPadding; y: seek.topPadding + seek.availableHeight / 2 - height / 2
-                                width: seek.availableWidth; height: seek.hovered || seek.pressed ? 8 : 5; radius: height / 2; color: Theme.edge
+                                width: seek.availableWidth; height: seek.hovered || scrub.pressed ? 8 : 5; radius: height / 2; color: Theme.edge
                                 Behavior on height { NumberAnimation { duration: 120 * Theme.motion } }
                                 Rectangle { width: seek.visualPosition * parent.width; height: parent.height; radius: parent.radius; color: Theme.green }
                             }
@@ -291,11 +341,11 @@ Window {
                                 x: seek.leftPadding + seek.visualPosition * (seek.availableWidth - width)
                                 y: seek.topPadding + seek.availableHeight / 2 - height / 2
                                 width: 16; height: 16; radius: 8; color: Theme.text
-                                scale: seek.pressed ? 1.25 : 1
+                                scale: scrub.pressed ? 1.25 : 1
                                 Behavior on scale { NumberAnimation { duration: 120 * Theme.motion } }
                             }
                         }
-                        Text { text: "-" + win.fmt((win.st.duration || 0) - (win.st.position || 0)); color: Theme.faint; font.family: Theme.mono; font.pixelSize: 12; Layout.preferredWidth: 64; horizontalAlignment: Text.AlignRight }
+                        Text { text: "-" + win.fmt(Math.max(0, (win.st.duration || 0) - seek.value)); color: Theme.faint; font.family: Theme.mono; font.pixelSize: 12; Layout.preferredWidth: 64; horizontalAlignment: Text.AlignRight }
                     }
                 }
                 // play / skip on the left, then volume; snapshot and the Audio & Video panel on the right

@@ -135,7 +135,7 @@ class PlayerBoxTests(unittest.TestCase):
         hud = (ROOT / "player/Hud.qml").read_text(encoding="utf-8")
         glass = hud[hud.index("component Glass: Rectangle"):hud.index("component Head: Text")]
         self.assertIn('MouseArea { anchors.fill: parent; onClicked: root.popup = "" }', glass)
-        seek = hud[hud.index("id: seek\n"):hud.index("onMoved: Player.seekTo(value)")]
+        seek = hud[hud.index("id: seek\n"):hud.index("id: scrub\n")]
         self.assertIn("Layout.fillHeight: true", seek)
 
 
