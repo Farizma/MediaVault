@@ -6,6 +6,11 @@ or download `MediaVault_v1.5.15_setup.exe` below.
 ### 1.5.15
 - **Folder cards are 16:9.** Folder pictures, the generated ones and your own, are landscape now, and so is the frame
   in *Choose a picture*. Cards are wider to start with (the size slider goes further too).
+- **Mouse side buttons.** Back closes the window you are in, else goes to where you were (tab, folder, Search page,
+  open title); Forward goes back again.
+- **A scroll bar in *Generate a picture*** when there are more thumbnails than fit, and holding the wheel button now
+  also scrolls the Spotlight and actor lists.
+- **Fixed: needless picture errors in the log for video files** (from 1.5.14).
 - Pictures made before this are square and show cropped at the top and bottom: remove them and make them again.
 
 ### 1.5.14

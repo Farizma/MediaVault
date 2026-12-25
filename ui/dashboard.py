@@ -11,7 +11,8 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-from PySide6.QtCore import Property, QAbstractListModel, QModelIndex, QObject, Qt, QTimer, QUrl, Signal, Slot
+from PySide6.QtCore import Property, QAbstractListModel, QEvent, QModelIndex, QObject, Qt, QTimer, QUrl, Signal, Slot
+from PySide6.QtGui import QGuiApplication, QKeyEvent
 
 import database as db
 from utils import alttitles, backup_manager, cardcache, nfo, r18, translate, health, hw_accelerator, media_probe, scraper, streaming
@@ -1576,6 +1577,14 @@ class Dashboard(QObject):
             self.recentChanged.emit()
 
     # -- keyboard and controller: one list of actions, each remappable in Settings > Controls (utils/controls.py)
+    @Slot()
+    def pressEscape(self):
+        """The mouse's Back button over a window inside the app: it closes it, as Esc does."""
+        win = QGuiApplication.focusWindow()
+        if win:
+            for kind in (QEvent.Type.KeyPress, QEvent.Type.KeyRelease):
+                QGuiApplication.sendEvent(win, QKeyEvent(kind, Qt.Key.Key_Escape, Qt.KeyboardModifier.NoModifier))
+
     @Slot(int, int, result=str)
     def keyAction(self, key: int, modifiers: int) -> str:
         """The action a key press means ("" = none): the grid, the tab bar and View More ask this."""

@@ -234,6 +234,7 @@ Sheet {
                 color: Theme.faint; font.pixelSize: 12 }
             ListView {                                      // 5½ rows at most; the half row says "more below"
                 id: foundList
+                SmoothWheel { view: foundList; step: 160 }
                 Layout.fillWidth: true
                 Layout.preferredHeight: Math.min(contentHeight, 5 * 72 + 32)
                 visible: count > 0

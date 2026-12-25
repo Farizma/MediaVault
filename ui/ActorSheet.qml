@@ -113,6 +113,7 @@ Sheet {
         }
         ListView {
             id: suggestions
+            SmoothWheel { view: suggestions; step: 160 }
             Layout.fillWidth: true
             Layout.fillHeight: true
             clip: true

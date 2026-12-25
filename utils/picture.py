@@ -12,6 +12,7 @@ from PySide6.QtGui import QImageReader
 import database as db
 
 log = logging.getLogger(__name__)
+PICTURE_EXTS = {".jpg", ".jpeg", ".jfif", ".png", ".webp", ".avif", ".bmp", ".tif", ".tiff", ".gif"}
 
 _lock = threading.Lock()
 _qt_ok: dict = {}                 # (path, mtime, size) -> bool: Qt reads it, checked once
@@ -32,7 +33,8 @@ def qt_copy(path) -> Path:
     """The file itself when Qt can show it; else a WebP copy of it (made now if needed). A file that Pillow cannot
     read either is returned as it is: Qt shows nothing for it, as before."""
     p = Path(path)
-    if not p.is_file() or qt_reads(p):
+    # pictures only: every image URL comes through here, and so do the video previews
+    if p.suffix.lower() not in PICTURE_EXTS or not p.is_file() or qt_reads(p):
         return p
     st = p.stat()
     tag = hashlib.sha1(f"{os.path.normcase(os.fspath(p))}|{st.st_mtime_ns}|{st.st_size}".encode("utf-8")).hexdigest()[:24]

@@ -95,6 +95,7 @@ Item {
 
         ListView {
             id: list
+            SmoothWheel { view: list; step: 160 }
             anchors { top: bar.bottom; left: parent.left; right: parent.right; bottom: parent.bottom; topMargin: 7; bottomMargin: 5 }
             clip: true
             model: root.rows

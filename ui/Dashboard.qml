@@ -262,7 +262,7 @@ Item {
     Shortcut { sequences: ["Ctrl+K", "Ctrl+Space"]; enabled: !dash.overlayOpen; onActivated: spotlight.open() }
     Shortcut { sequences: ["Esc"]; enabled: dash.searchMode && !dash.overlayOpen && !spotlight.visible && dash.selCount === 0; onActivated: dash.exitSearch() }
     Shortcut { sequences: [StandardKey.Find]; onActivated: if (dash.searchField) { grid.contentY = grid.originY; dash.searchField.forceActiveFocus() } }
-    Component.onCompleted: { opts = Backend.viewOptions(); if (Backend.setting("tour_pending") === "1") tourDelay.start() }
+    Component.onCompleted: { opts = Backend.viewOptions(); if (Backend.setting("tour_pending") === "1") tourDelay.start(); Qt.callLater(notePlace) }
     Connections { target: Library; function onModelReset() { dash.opts = Backend.viewOptions() } }
 
     // ---- tab change: the new cards fade up in a quick cascade (30 ms apart, first 14 only)
@@ -1721,6 +1721,43 @@ Item {
         visible: opacity > 0
         MouseArea { anchors.fill: parent; hoverEnabled: true; acceptedButtons: Qt.AllButtons }     // nothing underneath reacts while it is dark
     }
+
+    // ---- the mouse's side buttons: back and forward. Over a window or menu, Back closes it (as Esc does). Otherwise
+    // they walk the places you have been: tabs, folders, the Search page and open titles.
+    property var trail: []
+    property int trailAt: -1
+    readonly property string place: JSON.stringify({ t: currentTab, s: Backend.subtab, q: searchMode, d: detail.visible && !detail.closing ? detail.itemKey : "" })
+    onPlaceChanged: Qt.callLater(notePlace)          // several changes at once (a tab and its folder) count once
+    function notePlace() {
+        if (trailAt >= 0 && trail[trailAt] === place) return
+        if (trailAt > 0 && trail[trailAt - 1] === place) trailAt--                  // went back some other way (Esc)
+        else if (trail[trailAt + 1] === place) trailAt++
+        else { trail = trail.slice(Math.max(0, trailAt - 99), trailAt + 1).concat([place]); trailAt = trail.length - 1 }
+    }
+    function mouseNav(forward) {
+        var menus = [cardMenu, folderMenu].filter(function(m) { return m.opened })
+        if (menus.length) { if (!forward) menus.forEach(function(m) { m.close() }); return }
+        var over = [filterSheet.isOpen, picker.visible, settings.visible, insightsSheet.visible, folderSheet.visible, folderConfig.isOpen,
+                    tagManager.isOpen, folderCrop.visible, folderArt.visible, actorPage.visible, actorPhoto.visible, actorSheet.visible,
+                    resumeAsk.visible, renameSheet.visible, whatsNew.visible, spotlight.visible].indexOf(true) >= 0
+        if (over) { if (!forward) Backend.pressEscape(); return }
+        var to = trailAt + (forward ? 1 : -1)
+        if (to >= 0 && to < trail.length) goPlace(JSON.parse(trail[to]))
+    }
+    function goPlace(p) {
+        if (!p.d && detail.visible) detail.close()
+        if (!p.q && searchMode) exitSearch()
+        if (p.t !== currentTab) {
+            var tab = Backend.tabOrder().filter(function(t) { return t.id === p.t })[0]
+            if (!tab || tab.locked) return
+            openTab(tab.id, tab.name, false)
+        }
+        if (p.s !== Backend.subtab) openFolder(p.s)
+        if (p.q && !searchMode) openSearch(searchSpec)
+        if (p.d && (!detail.visible || detail.closing)) detail.open(p.d, null, false)
+    }
+    MouseArea { anchors.fill: parent; z: 101; acceptedButtons: Qt.BackButton | Qt.ForwardButton
+        onPressed: (m) => dash.mouseNav(m.button === Qt.ForwardButton) }
 
     Connections {
         target: Backend

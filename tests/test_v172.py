@@ -39,6 +39,12 @@ class AvifReadTests(unittest.TestCase):
         Image.new("RGB", (8, 8), (1, 2, 3)).save(src)
         self.assertEqual(picture.qt_copy(src), src)
 
+    def test_videos_are_never_converted(self):
+        video = self.dir / "clip.mp4"
+        video.write_bytes(b"not a picture")
+        with self.assertNoLogs("utils.picture"):
+            self.assertEqual(picture.qt_copy(video), video)
+
     def test_avif_is_a_picture_the_scraper_looks_for(self):
         self.assertIn(".avif", scraper.IMAGE_EXTS)
 

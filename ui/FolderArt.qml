@@ -132,11 +132,18 @@ Sheet {
         GridView {
             id: grid
             width: parent.width; height: 2 * cellHeight
-            cellWidth: Math.floor(width / 5); cellHeight: Math.round(cellWidth * 0.62)
+            cellWidth: Math.floor((width - 14) / 5); cellHeight: Math.round(cellWidth * 0.62)
             clip: true
             boundsBehavior: Flickable.StopAtBounds
             model: art.thumbs
-            ScrollBar.vertical: ScrollBar {}
+            // always there when there is more below, so it shows that the grid scrolls
+            ScrollBar.vertical: ScrollBar {
+                id: bar
+                policy: grid.contentHeight > grid.height + 1 ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
+                padding: 2
+                contentItem: Rectangle { implicitWidth: 6; radius: 3; color: bar.pressed ? "#FFFFFF" : "#99FFFFFF" }
+                background: Rectangle { implicitWidth: 10; radius: 5; color: "#22FFFFFF" }
+            }
             SmoothWheel { view: grid; step: grid.cellHeight }
             delegate: Item {
                 id: cell
