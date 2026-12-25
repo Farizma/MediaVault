@@ -1,7 +1,13 @@
-## Media Vault 1.5.14
+## Media Vault 1.5.15
 
 **Install or update:** Settings › About & Updates › Download & install (it installs inside Media Vault and reopens),
-or download `MediaVault_v1.5.14_setup.exe` below.
+or download `MediaVault_v1.5.15_setup.exe` below.
+
+### 1.5.15
+- **Media Vault is getting a new name: MediaVault Collector.** Once version 2.0.0 is out, a banner at
+  the top of the window links to it on GitHub. Your library and settings stay as they are.
+- **Updating inside the app keeps working** when the GitHub page moves to the new name. Versions before this one
+  have to download it from the GitHub page once.
 
 ### 1.5.14
 - **A video opened from Windows comes to the front.** It could open behind your other windows; the player now opens

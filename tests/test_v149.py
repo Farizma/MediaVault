@@ -175,7 +175,7 @@ class PoliteTests(unittest.TestCase):
                 raise urllib.error.HTTPError(req.full_url, 429, "Too Many Requests", {"Retry-After": "7"} if len(calls) == 2 else {}, None)
             return Ok(b'{"content_id": "abc00123"}')
         with mock.patch("urllib.request.urlopen", urlopen), mock.patch.object(r18.time, "sleep", slept.append), \
-                mock.patch.object(r18, "PACE", 0):
+                mock.patch.object(r18, "_wait_turn", lambda: None):      # pacing has its own waits
             self.assertEqual(r18._get("combined=abc00123"), {"content_id": "abc00123"})
         self.assertEqual(len(calls), 3)
         self.assertEqual(slept, [5, 7])                                   # 5 s, then what Retry-After said

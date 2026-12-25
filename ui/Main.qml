@@ -16,12 +16,44 @@ Window {
 
     Loader {
         id: screen
-        anchors.fill: parent
+        anchors { fill: parent; topMargin: moved.height }
         source: Backend.needsSetup ? "Wizard.qml" : "Dashboard.qml"
         onLoaded: if (!Backend.needsSetup) Backend.reload()
         scale: intro.zoom                      // the opening zooms the view in through the vault
         transformOrigin: Item.Center
         visible: !Backend.locked               // nothing of the library shows (or takes keys) while locked
+    }
+    // the app has a new name (2.0.0 and later): said once per start, until closed, when that version is out (the update
+    // check runs a minute after the start). GitHub sends the old address on.
+    Rectangle {
+        id: moved
+        property bool closed: false
+        property bool out: false
+        Connections { target: Backend; function onComponentsChecked(rows) { moved.out = rows.length > 0 && rows[0].id === "app" && rows[0].status === "update" } }
+        width: parent.width
+        height: visible ? 52 : 0
+        visible: out && !closed && !Backend.needsSetup && !Backend.locked
+        color: Theme.blue
+        Column {
+            anchors { left: parent.left; leftMargin: 24; right: getIt.left; rightMargin: 16; verticalCenter: parent.verticalCenter }
+            spacing: 1
+            Text { width: parent.width; elide: Text.ElideRight; color: Theme.onBlue; font.pixelSize: 14; font.weight: Font.Bold
+                text: "Media Vault is now called MediaVault Collector" }
+            Text { width: parent.width; elide: Text.ElideRight; color: Theme.onBlue; opacity: 0.85; font.pixelSize: 12
+                text: "Get the latest version from GitHub to keep receiving updates. Your library and settings stay as they are." }
+        }
+        GlassButton {
+            id: getIt
+            anchors { right: closeIt.left; rightMargin: 8; verticalCenter: parent.verticalCenter }
+            small: true; primary: true; label: "Download from GitHub"
+            onClicked: Backend.openLink(Backend.appInfo().page + "/latest")
+        }
+        GlassButton {
+            id: closeIt
+            anchors { right: parent.right; rightMargin: 16; verticalCenter: parent.verticalCenter }
+            small: true; label: "\u2715"; tip: "Hide until the next start"
+            onClicked: moved.closed = true
+        }
     }
     // Privacy lock: sign in first; the vault opens once you have
     LockScreen { anchors.fill: parent; z: 2000 }        // above the vault opening too

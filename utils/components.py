@@ -373,7 +373,7 @@ def download_setup(url: str, name: str, progress=lambda done, total: None, sha25
     and check it against the SHA-256 GitHub publishes for it. Setup is run silently right after, so a file that
     does not match is deleted, never started."""
     import hashlib
-    if not url.lower().startswith(f"https://github.com/{version.REPO}/releases/download/".lower()) \
+    if not url.lower().startswith(tuple(f"https://github.com/{r}/releases/download/".lower() for r in version.REPOS)) \
             or not re.fullmatch(r"[A-Za-z0-9_.\-]{1,120}\.exe", name) or ".." in name:
         raise ValueError("refusing to download an installer from an unexpected address")
     want = asset_digest(url) if sha256 is None else sha256.lower()
