@@ -151,7 +151,7 @@ Sheet {
                             id: rewriteBtn
                             property bool asking: false
                             small: true; Layout.alignment: Qt.AlignRight
-                            label: asking ? "Rewrite them all?" : "Rewrite .nfo files"
+                            label: asking ? "Reset them all?" : "Reset .nfo files"
                             tip: "Make every film's .nfo again with only what MediaVault reads, combined with the .nfo files already there (nothing is lost; the old files go to MediaVault's backups)"
                             onClicked: {
                                 if (!asking) { asking = true; rewriteReset.restart(); return }

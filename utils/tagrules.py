@@ -180,5 +180,6 @@ def retag_all(directories=None) -> int:
             pairs += [(it["uuid"], autotag.PREFIX + t) for t in computed_tags(it, index.get(it["uuid"], {}), d["folder_path"], rules, **on)]
     with db._tx() as c:
         c.executemany("DELETE FROM tags WHERE media_uuid=? AND tag_name LIKE 'auto:%'", [(u,) for u in uids])
-        c.executemany("INSERT INTO tags (media_uuid, tag_name) VALUES (?,?)", pairs)
+        c.executemany("INSERT INTO tags (media_uuid, tag_name) SELECT ?,? WHERE NOT EXISTS "
+                      "(SELECT 1 FROM removed_tags WHERE media_uuid=? AND tag_name=?)", [p * 2 for p in pairs])
     return len({u for u, _ in pairs})

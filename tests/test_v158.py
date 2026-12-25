@@ -105,7 +105,7 @@ class NfoFullTemplateTests(unittest.TestCase):
                           "actors": [{"name": "Ryunosuke Kamiki", "role": "Kenji"}, {"name": "Nanami Sakuraba", "role": ""}]})
         root = ET.fromstring(d.read_bytes())                   # valid XML
         self.assertEqual({c.tag for c in root}, {"title", "originaltitle", "plot", "originalplot", "premiered", "mpaa",
-                                                 "genre", "studio", "set", "actor"})       # what Media Vault reads, nothing else
+                                                 "genre", "studio", "tag", "set", "actor"})       # what Media Vault reads, nothing else
         r = nfo.read(d)
         self.assertEqual([a["name"] for a in r["actors"]], ["Ryunosuke Kamiki", "Nanami Sakuraba"])
         self.assertEqual(r["actors"][0]["role"], "Kenji")

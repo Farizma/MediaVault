@@ -1,0 +1,273 @@
+"""2.1.0: tags lead to the Search page and come off for good, edits go into the .nfo, subtitles, the player window's shape."""
+import json
+import os
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+os.environ.setdefault("LOCALAPPDATA", tempfile.mkdtemp())
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+import database as db  # noqa: E402
+from utils import cleanup, nfo, search, subtitles, tagrules  # noqa: E402
+
+
+class Library(unittest.TestCase):
+    def setUp(self):
+        db.init_db()
+        self.dir = Path(tempfile.mkdtemp())
+        self.did = db.add_directory(str(self.dir), "T", False)
+        self.addCleanup(db.remove_directory, self.did)
+
+    def film(self, name="Heat", **cols):
+        p = self.dir / f"{name}.mkv"
+        p.write_bytes(b"")
+        row = {"uuid": db.file_id(db.norm(str(p))), "file_path": db.norm(str(p)), "parent_directory_id": self.did, "title": name,
+               "media_type": "movie", **cols}
+        db.add_items([row])
+        return row["uuid"], p
+
+
+class RemovedTagTests(Library):
+    def test_a_removed_tag_stays_off_until_you_add_it(self):
+        u, p = self.film("Heat 1080p")
+        tagrules.retag_all([db.get_directory(self.did)])
+        self.assertIn("auto:1080p", db.tags_for(u))
+        db.remove_tag_many([u], "auto:1080p")
+        db.set_tag_group([u], "genre:", ["Drama", "Crime"])
+        db.remove_tag_many([u], "genre:Crime")
+        tagrules.retag_all([db.get_directory(self.did)])                 # a rescan, a rule, a scrape
+        db.set_tag_group([u], "genre:", ["Drama", "Crime"])
+        db.add_items([], [(u, "genre:Crime")])
+        self.assertEqual(db.tags_for(u), ["genre:Drama"])
+        db.add_tag(u, "genre:Crime")                                     # by hand
+        db.set_tag_group([u], "genre:", ["Drama", "Crime"])
+        self.assertIn("genre:Crime", db.tags_for(u))
+        db.remove_tag_many([u], "genre:Drama")
+        db.set_tag_group([u], "genre:", ["Drama"], asked=True)           # chosen in Fix Scraped Data
+        self.assertIn("genre:Drama", db.tags_for(u))
+
+    def test_kept_when_the_file_moves_and_in_a_backup(self):
+        u, p = self.film()
+        db.add_tag(u, "Loud")
+        db.remove_tag_many([u], "Loud")
+        self.assertIn({"media_uuid": u, "tag_name": "Loud"}, db.export_user_data()["removed_tags"])
+        self.assertEqual(db.removed_tags(db.move_item(u, str(self.dir / "Heat 2.mkv"))), {"loud"})
+
+    def test_search_takes_an_automatic_tag_by_its_name(self):
+        u, _ = self.film()
+        v, _ = self.film("Ronin")
+        self.film("Dune")
+        db.add_items([], [(u, "auto:Loud one"), (v, "Loud one")])
+        self.assertEqual({c["uuid"] for c in search.run({"tags": ["Loud one"]})}, {u, v})
+        self.assertIn({"value": "Loud one", "label": "Loud one", "count": 2}, search.facets()["tags"])
+
+
+class NfoSyncTests(Library):
+    def sync(self, u, **edit):
+        item = db.get_media(u)
+        nfo.update(item, nfo.details_of(item), **edit)
+        return nfo.read(item["file_path"])
+
+    def test_tags_go_in_and_come_out(self):
+        u, p = self.film()
+        db.add_tag(u, "Rainy day")
+        db.add_items([], [(u, "auto:4K")])
+        db.set_tag_group([u], "genre:", ["Crime"])
+        got = self.sync(u)
+        self.assertEqual((got["tags"], got["genres"]), (["Rainy day"], ["Crime"]))
+        db.remove_tag_many([u], "Rainy day")
+        db.remove_tag_many([u], "genre:Crime")                           # the last one: the file must not keep it
+        got = self.sync(u)
+        self.assertEqual((got["tags"], got["genres"]), ([], []))
+
+    def test_another_programs_tags_stay_and_import(self):
+        u, p = self.film()
+        p.with_suffix(".nfo").write_text("<movie><title>Heat</title><tag>heist</tag><tag>la</tag><runtime>170</runtime></movie>", encoding="utf-8")
+        db.add_tag(u, "Mine")
+        self.assertEqual(self.sync(u)["tags"], ["Mine", "heist", "la"])
+        self.assertIn("<runtime>170</runtime>", p.with_suffix(".nfo").read_text(encoding="utf-8"))
+        nfo.apply([u], nfo.read(str(p)), move_set=True)
+        self.assertEqual({t for t in db.tags_for(u)}, {"Mine", "heist", "la"})
+
+    def test_cleared_fields_and_cast(self):
+        u, p = self.film()
+        db.set_synopsis_many([u], "Words")
+        db.add_to_set([u], *db.set_named("My set"))
+        got = self.sync(u)
+        self.assertEqual((got["plot"], got["set"]), ("Words", "My set"))
+        db.set_synopsis_many([u], "")
+        db.remove_from_set([u])
+        got = self.sync(u, clear=("synopsis", "set"))
+        self.assertEqual((got["plot"], got["set"]), ("", ""))
+        db.add_cast_member(u, db.give_person_id("Kai Moreno"), "Kai Moreno", "Lead")
+        self.assertEqual([a["name"] for a in self.sync(u, cast=True)["actors"]], ["Kai Moreno"])
+        db.remove_cast_member(u, "Kai Moreno")
+        self.assertEqual(self.sync(u, cast=True, drop_actor="Kai Moreno")["actors"], [])
+
+    def test_a_movie_nfo_of_several_videos_is_not_written(self):
+        u, p = self.film()
+        shared = self.dir / "movie.nfo"
+        shared.write_text("<movie><title>Shared</title></movie>", encoding="utf-8")
+        self.assertEqual(nfo.own(str(p)), shared)
+        self.film("Ronin")
+        self.assertIsNone(nfo.own(str(p)))
+        self.sync(u)
+        self.assertEqual(shared.read_text(encoding="utf-8"), "<movie><title>Shared</title></movie>")
+        self.assertTrue(p.with_suffix(".nfo").is_file())
+
+
+class ViewMoreTests(Library):
+    def setUp(self):
+        super().setUp()
+        import types
+        from PySide6.QtWidgets import QApplication
+        self.qt = QApplication.instance() or QApplication([])
+        from ui.dashboard import Dashboard, LibraryModel, TabsModel
+        from ui.dvd_box import FrameProvider
+        self.d = Dashboard(types.SimpleNamespace(engine=types.SimpleNamespace(hw=None), presence=None, play=lambda *a: None),
+                           LibraryModel(), TabsModel(), FrameProvider())
+
+    def test_every_edit_goes_into_a_nfo_that_is_there(self):
+        u, p = self.film()
+        read = lambda: nfo.read(str(p))                                                # noqa: E731
+        self.d.addTag(u, "Early")
+        self.assertIsNone(read())                                                      # none is made on its own
+        nfo.write_for(db.get_media(u))
+        self.d.addTag(u, "Rainy day")
+        self.assertEqual(read()["tags"], ["Early", "Rainy day"])
+        self.d.removeTag(u, "Early")
+        self.d.setSynopsis(u, "Words")
+        self.assertEqual((read()["tags"], read()["plot"]), (["Rainy day"], "Words"))
+        self.d.setSynopsis(u, "")
+        self.d.addToSet(u, 0, "Night films")
+        self.assertEqual((read()["plot"], read()["set"]), ("", "Night films"))
+        self.d.removeFromSet(u)
+        self.d.addActor([u], "Kai Moreno", "", "")
+        self.assertEqual((read()["set"], [a["name"] for a in read()["actors"]]), ("", ["Kai Moreno"]))
+        self.d.renameTag("Rainy day", "Storm")
+        self.assertEqual(read()["tags"], ["Storm"])
+
+    def test_subtitles_of_a_series_go_to_their_episodes(self):
+        folder = self.dir / "Harbour"
+        folder.mkdir()
+        rows = []
+        for n in (1, 2):
+            f = folder / f"Harbour S01E0{n}.mkv"
+            f.write_bytes(b"")
+            rows.append({"uuid": db.file_id(db.norm(str(f))), "file_path": db.norm(str(f)), "parent_directory_id": self.did,
+                         "title": f"Harbour S01E0{n}", "media_type": "show", "file_tags": '{"subs": []}'})
+        db.add_items(rows)
+        key = "show:" + os.path.dirname(rows[0]["file_path"])
+        self.assertEqual(len(db.episodes_in(key[5:])), 2)
+        give = Path(tempfile.mkdtemp())
+        for name in ("Harbour.S01E02.en.srt", "Harbour.S01E09.en.srt"):
+            (give / name).write_text("x")
+        said = []
+        self.d.toast.connect(said.append)
+        self.d._import_subtitles(key, [str(f) for f in sorted(give.iterdir())])
+        self.assertEqual(sorted(x.name for x in folder.glob("*.srt")), ["Harbour S01E02.en.srt"])
+        self.assertIn("matches no episode", said[0])
+        got = self.d.subtitles(key)
+        self.assertEqual((got["have"], got["episodes"], got["known"]), (1, 2, True))
+
+
+class SubtitleTests(Library):
+    def given(self, name, text="1\n00:00:01,000 --> 00:00:02,000\nHi\n"):
+        p = Path(tempfile.mkdtemp()) / name
+        p.write_text(text, encoding="utf-8")
+        return str(p)
+
+    def test_names_and_languages(self):
+        _, p = self.film("Dr.No")
+        for name in ("Dr.No.srt", "Dr.No.eng.srt", "Dr.No.pt-BR.forced.ass", "Dr.No 2.srt", "Dr.Nope.srt", "Dr.No.txt"):
+            (self.dir / name).write_text("x")
+        self.assertEqual([(f["name"], f["lang"], f["forced"]) for f in subtitles.files_for(str(p))],
+                         [("Dr.No.eng.srt", "en", False), ("Dr.No.pt-BR.forced.ass", "pt", True), ("Dr.No.srt", "", False)])
+
+    def test_import_rename_remove(self):
+        _, p = self.film()
+        add = lambda n: subtitles.add(str(p), self.given(n)).name                       # noqa: E731
+        self.assertEqual([add("Movie.2019.en.srt"), add("Other (English).srt"), add("x.EN.forced.srt"), add("Dr.No.srt"), add("notes.srt")],
+                         ["Heat.en.srt", "Heat.en.2.srt", "Heat.en.forced.srt", "Heat.srt", "Heat.2.srt"])     # nothing replaced
+        with self.assertRaises(subtitles.SubtitleError):
+            add("virus.exe")
+        with self.assertRaises(subtitles.SubtitleError):
+            subtitles.remove(str(p), self.given("someone-elses.srt"))
+        self.assertEqual(subtitles.set_language(str(p), str(p.with_name("Heat.srt")), "fr").name, "Heat.fr.srt")
+        with self.assertRaises(subtitles.SubtitleError):
+            subtitles.set_language(str(p), str(p.with_name("Heat.fr.srt")), "../../x")
+        subtitles.remove(str(p), str(p.with_name("Heat.fr.srt")))
+        self.assertFalse(p.with_name("Heat.fr.srt").exists())
+
+    def test_known_or_not_and_the_search_filter(self):
+        sub = lambda s: json.dumps({"hdr": "", "tags": [], "subs": s})                 # noqa: E731
+        a, _ = self.film("A", file_tags=sub([{"lang": "jpn", "title": "", "forced": False}]))
+        b, _ = self.film("B", file_tags=sub([]))
+        c, p = self.film("C", file_tags=sub([]))
+        n, _ = self.film("D")                                                          # not read yet: in neither
+        p.with_name("C.en.srt").write_text("x")
+        self.assertEqual({x["uuid"] for x in search.run({"subtitles": "with", "tabs": [self.did]})}, {a, c})
+        self.assertEqual({x["uuid"] for x in search.run({"subtitles": "without", "tabs": [self.did]})}, {b})
+        self.assertIn(n, [r["uuid"] for r in db.unread_files()])
+        self.assertNotIn(b, [r["uuid"] for r in db.unread_files()])
+
+    def test_clean_up_knows_a_second_download(self):
+        self.assertIn("Heat (1995)", {o for o, _ in cleanup._owners("Heat (1995).en.2.srt")})
+
+    def test_the_player_adds_what_mpv_did_not(self):
+        from player.player_engine import MpvCore
+        core = MpvCore.__new__(MpvCore)
+        core.p = mock.Mock(path="/v/Heat.mkv", track_list=[{"type": "sub", "external-filename": "/v/Heat.en.srt"}])
+        files = [{"name": n, "path": f"/v/{n}"} for n in ("Heat.en.srt", "Heat.en.2.srt")]
+        self.assertFalse(core.add_own_subs("/v/Next.mkv", files))                      # still the video before
+        self.assertTrue(core.add_own_subs("/v/Heat.mkv", files))
+        core.p.command.assert_called_once_with("sub-add", "/v/Heat.en.2.srt", "auto")
+
+
+class WindowShapeTests(unittest.TestCase):
+    def test_every_edge_keeps_the_shape(self):
+        from player.player_engine import locked_rect
+        for ratio in (16 / 9, 2.39, 4 / 3, 9 / 16):
+            for edge in range(1, 9):
+                l, t, r, b = locked_rect(edge, (100, 100, 1000, 700), (16, 39), ratio, (480, 270), 1000)
+                self.assertAlmostEqual((r - l - 16) / (b - t - 39), ratio, delta=0.01)
+                self.assertEqual(r if edge in (1, 4, 7) else l, 1000 if edge in (1, 4, 7) else 100)      # the other side stays put
+                self.assertEqual(b if edge in (3, 4, 5) else t, 700 if edge in (3, 4, 5) else 100)
+        l, t, r, b = locked_rect(8, (0, 0, 50, 50), (0, 0), 16 / 9, (480, 270), 1000)
+        self.assertEqual((r, b), (480, 270))                                            # no smaller than the controls need
+        self.assertLessEqual(locked_rect(2, (0, 0, 5000, 700), (0, 0), 9 / 16, (360, 270), 1000)[3], 1000)
+
+    def test_full_screen_never_becomes_the_size_to_go_back_to(self):
+        """Windows reports the bigger window while showFullScreen is still running."""
+        from PySide6.QtCore import QRect
+        from PySide6.QtWidgets import QApplication
+        from player.player_engine import BlackWindow, PlayerEngine
+        app = QApplication.instance() or QApplication([])
+        e = PlayerEngine(lambda p: None, None)
+        class Window(BlackWindow):
+            def showFullScreen(self):
+                super().showFullScreen()
+                self.setGeometry(self.screen().geometry())
+                e._sync_geometry()
+        e.win = Window()
+        self.addCleanup(e.win.destroy)
+        e.win.on_geometry = e._sync_geometry
+        e.win.setGeometry(60, 70, 500, 300)
+        e.win.show()
+        for _ in range(3):
+            e.toggleFullscreen()
+            self.assertEqual(e.win.geometry(), e.win.screen().geometry())
+            e.toggleFullscreen()
+            app.processEvents()
+            self.assertEqual(e.win.geometry(), QRect(60, 70, 500, 300))
+        e.player_geo = QRect(e.win.screen().geometry())                                 # saved by 2.0.1
+        self.assertNotEqual(e._window_geometry(e.win.screen()), e.win.screen().geometry())
+
+
+if __name__ == "__main__":
+    unittest.main()

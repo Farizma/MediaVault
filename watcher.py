@@ -189,6 +189,7 @@ def _scrape_into(rows, tags, opts=None, source: str = "tmdb", task=None, tab: st
                 scraper.save_collection_poster(row["collection_id"], hit["poster_url"], images)
             if "genres" in opts:
                 tags.extend((row["uuid"], f"genre:{g}") for g in hit["genres"])
+            tags.extend((row["uuid"], t) for t in hit.get("_nfo_tags") or [])
             tags.extend((row["uuid"], f"studio:{st}") for st in hit.get("studios") or [])   # AniList: who made it
             if "cast" in opts and hit.get("cast"):
                 owner = db.cast_owner(row)
@@ -290,7 +291,7 @@ def retitle_dated() -> int:
 
 
 def read_file_tags(wait=lambda: None, stopped=lambda: False) -> int:
-    """Titles added before 2.0.0: read the HDR kind and the tags saved inside each file, once. In the background, newest
+    """Titles added before 2.1.0: read the HDR kind, the tags and the subtitle tracks saved inside each file, once. In the background, newest
     first; wait() holds it while something plays. Files on a drive that is not there are read another time."""
     todo = [r for r in db.unread_files() if os.path.isfile(r["file_path"])]
     hp = _headless() if todo else None
@@ -304,7 +305,7 @@ def read_file_tags(wait=lambda: None, stopped=lambda: False) -> int:
                 if stopped():
                     break
                 t.step(detail=Path(r["file_path"]).name)
-                done.append((media_probe.probe(r["file_path"], hp)["file_tags"] or "{}", r["uuid"]))   # {}: unreadable, not asked again
+                done.append((media_probe.probe(r["file_path"], hp)["file_tags"] or '{"subs": null}', r["uuid"]))   # null: unreadable, not asked again
                 if len(done) % 25 == 0:
                     db.set_file_tags(done[-25:])
     finally:

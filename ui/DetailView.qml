@@ -32,6 +32,7 @@ Item {
         case "title": return true
         case "rating": return !setSlide
         case "meta": return (info.facts || []).length > 0
+        case "subtitles": return !setSlide
         case "synopsis": return true                  // a box set's page has its own synopsis
         case "tags": case "notes": return !setSlide
         case "cast": return !setSlide          // empty too: its + adds the first actor
@@ -84,6 +85,7 @@ Item {
     readonly property real sheetIn: Math.max(0, Math.min(1, (f - 0.35) / 0.65))   // the sheet arrives in the second half
     signal chooseThumbnail(string key, var source)
     signal addActor(var keys, var source)       // the dashboard's Add an actor window
+    signal searchAsked(string kind, string value)      // a tag clicked: the Search page with it
     signal actorAsked(real id, string name, var source)  // real: person ids go past a 32-bit int   // a face in Cast: the actor's page
     signal resumeAsked(string key, string at)    // stopped part-way: the dashboard asks "resume or start over", then calls play()
     signal playRequested(var start)          // start() begins playback; the dashboard runs the fade to black first
@@ -554,9 +556,6 @@ Item {
                         GlassButton { small: true; visible: (root.info.filePath || "") !== ""; label: "Show in folder"
                             tip: "Open the video's folder in File Explorer, with the file selected"
                             onClicked: Backend.showInFolder(root.info.filePath) }
-                        GlassButton { small: true; visible: (root.info.nfo || "") !== ""; label: root.info.nfo === "has" ? "Open .nfo" : "Create .nfo"
-                            tip: root.info.nfo === "has" ? "The .nfo beside the video, in your text editor" : "A .nfo beside the video, filled with these details, opened for you to edit"
-                            onClicked: root.info.nfo === "has" ? Backend.openNfo(root.infoKey) : Backend.createNfo(root.infoKey) }
                         GlassButton { id: matchBtn; small: true; visible: root.info.canMatch === true; label: "Fix Scraped Data\u2026"
                             tip: "Wrong title, cover or details? Search every site and pick what to use"; onClicked: root.fixData() }
                     }
@@ -573,7 +572,7 @@ Item {
                             Layout.rightMargin: carded ? root.cardInset : 0
                             active: root.showSection(modelData)
                             visible: active
-                            sourceComponent: ({ title: secTitle, rating: secRating, meta: secMeta, synopsis: secSynopsis, cast: secCast, gallery: secGallery,
+                            sourceComponent: ({ title: secTitle, rating: secRating, meta: secMeta, synopsis: secSynopsis, subtitles: secSubs, cast: secCast, gallery: secGallery,
                                                 tags: secTags, boxset: secBoxSet, notes: secNotes, list: secList })[modelData] || null
                             // the title and score blocks sit on the banner: a soft bubble behind each keeps them readable
                             Bubble { z: -1; visible: section.carded && parent.active
@@ -591,7 +590,7 @@ Item {
                 property bool adding: false
                 signal saved(string text)
                 Layout.fillWidth: true
-                implicitHeight: synArea.visible ? synBox.implicitHeight : addText.implicitHeight + 6
+                implicitHeight: synArea.visible ? synBox.implicitHeight : addBox.height
                 ColumnLayout {
                     id: synBox
                     width: parent.width
@@ -604,14 +603,16 @@ Item {
                         onEditingChanged: if (!editing) { syn.adding = false; if (text !== syn.value) syn.saved(text) }
                     }
                 }
-                Text {
-                    id: addText
+                Rectangle {
+                    id: addBox
                     visible: !synArea.visible
-                    y: 2
-                    text: "Add description"
-                    color: addArea.containsMouse ? Theme.text : Theme.faint; font.pixelSize: 13
+                    width: parent.width; height: 38; radius: 10
+                    color: addArea.containsMouse ? Qt.lighter(Theme.slate, 1.25) : Theme.slate
+                    border.color: addArea.containsMouse ? Theme.faint : Theme.line
                     Behavior on color { ColorAnimation { duration: 120 * Theme.motion } }
-                    MouseArea { id: addArea; anchors { fill: parent; margins: -6 }
+                    Text { x: 12; anchors.verticalCenter: parent.verticalCenter; text: "Add description"; font.pixelSize: 13
+                        color: addArea.containsMouse ? Theme.text : Theme.faint }
+                    MouseArea { id: addArea; anchors.fill: parent
                         hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                         onClicked: { syn.adding = true; synArea.edit() } }
                 }
@@ -902,7 +903,8 @@ Item {
                         onSaved: (text) => { Backend.setEpisodeSynopsis(root.infoKey, text); root.info.episodeSynopsis = text }
                     }
                     // translate and the .nfo buttons: under the synopsis, or a box-set film's episode synopsis
-                    RowLayout {
+                    Flow {
+                        Layout.fillWidth: true
                         function ja(t) {
                             t = t || ""
                             var n = (t.match(/[\u3040-\u30ff\u3400-\u9fff]/g) || []).length, all = t.replace(/\s/g, "").length
@@ -910,20 +912,113 @@ Item {
                         }
                         // the title or the description in Japanese
                         readonly property bool japanese: ja(root.info.synopsis) || ja(root.info.title)
-                        visible: japanese || root.info.nfo === "has"          // a film in a box set has its own .nfo too
+                        visible: japanese || (root.info.nfo || "") !== ""          // a film in a box set has its own .nfo too
                         spacing: 8
                         GlassButton { small: true; visible: parent.japanese; label: "Translate to English"
                             tip: "The title and description, whichever is in Japanese (the Japanese title is kept as the original). DeepL with a key in Settings \u203A Privacy & Services \u203A Integrations, else Google Translate"
                             onClicked: Backend.translateSynopsis(root.infoKey) }
-                        GlassButton { small: true; visible: root.info.nfo === "has"; label: "Read .nfo"
-                            tip: "Use the title, description, date, genres, studios, cast and box set from the .nfo beside the video"
+                        GlassButton { small: true; visible: root.info.nfo === "none"; label: "Create .nfo"
+                            tip: "A .nfo beside the video, filled with these details, opened for you to edit"
+                            onClicked: Backend.createNfo(root.infoKey) }
+                        GlassButton { small: true; visible: root.info.nfo === "has"; label: "Open .nfo"
+                            tip: "The .nfo beside the video, in your text editor. What you change here goes into it by itself"
+                            onClicked: Backend.openNfo(root.infoKey) }
+                        GlassButton { small: true; visible: root.info.nfo === "has"; label: "Import from .nfo"
+                            tip: "Use the title, description, date, genres, studios, tags, cast and box set from the .nfo beside the video"
                             onClicked: Backend.readNfo(root.infoKey) }
-                        GlassButton { small: true; visible: root.info.nfo === "has"; label: "Update .nfo"
-                            tip: "Write the details shown here into the .nfo (what you changed in MediaVault)"
+                        GlassButton { small: true; visible: root.info.nfo === "has"; label: "Write to .nfo"
+                            tip: "Write the details shown here into the .nfo now. Your changes already go there by themselves"
                             onClicked: Backend.updateNfo(root.infoKey) }
-                        GlassButton { small: true; visible: root.info.nfo === "has"; label: "Rewrite .nfo"
+                        GlassButton { small: true; visible: root.info.nfo === "has"; label: "Reset .nfo"
                             tip: "Make the .nfo again with only what MediaVault reads, combining these details with every .nfo beside the video. The old file goes to MediaVault's backups"
                             onClicked: Backend.rewriteNfo(root.infoKey) }
+                    }
+                }
+            }
+
+            // ---- subtitles: what the video has, adding your own, finding some online. A series: how many episodes have any
+            Component {
+                id: secSubs
+                ColumnLayout {
+                    id: subs
+                    spacing: 8
+                    property int again: 0
+                    property var got: { again; return root.info ? Backend.subtitles(root.infoKey) : ({}) }
+                    readonly property var rows: got.rows || []
+                    readonly property bool series: (got.episodes || 0) > 0
+                    property var found: []
+                    property string note: ""
+                    property bool looking: false
+                    readonly property string forKey: root.infoKey
+                    onForKeyChanged: { found = []; note = ""; looking = false }
+                    Connections {
+                        target: Backend
+                        function onSubtitlesChanged(key) { if (key === root.infoKey) subs.again++ }
+                        function onSubtitlesFound(key, list, message) {
+                            if (key !== root.infoKey) return
+                            subs.looking = false; subs.found = list; subs.note = message }
+                    }
+                    Caption { text: "SUBTITLES" }
+                    RowLayout {
+                        spacing: 8
+                        visible: subs.series || subs.rows.length === 0
+                        Rectangle { width: 8; height: 8; radius: 4
+                            color: !subs.got.known ? Theme.faint : (subs.series ? subs.got.have === subs.got.episodes : false) ? Theme.green : Theme.amber }
+                        Text {
+                            color: Theme.soft; font.pixelSize: 13
+                            text: subs.series ? subs.got.have + " of " + subs.got.episodes + " episodes have subtitles" + (subs.got.known ? "" : " (still checking)")
+                                  : subs.got.known ? "No subtitles" : "No subtitle files. The video itself is still to be checked"
+                        }
+                    }
+                    Repeater {
+                        model: subs.rows
+                        Rectangle {
+                            Layout.fillWidth: true
+                            implicitHeight: 42; radius: 10
+                            color: Theme.slate; border.color: Theme.line
+                            RowLayout {
+                                anchors { fill: parent; leftMargin: 12; rightMargin: 8 }
+                                spacing: 10
+                                Rectangle { width: 8; height: 8; radius: 4; color: Theme.green }
+                                Text { text: modelData.label; color: Theme.text; font.pixelSize: 13; font.weight: Font.DemiBold }
+                                Text { text: modelData.detail; color: Theme.faint; font.pixelSize: 12; elide: Text.ElideRight; Layout.fillWidth: true }
+                                Dropdown {
+                                    visible: modelData.path !== "" && modelData.lang === ""
+                                    implicitHeight: 28
+                                    options: [{ value: "", label: "Set language" }].concat(Backend.subtitleLanguages().map(function(l) { return { value: l.code, label: l.name } }))
+                                    onChosen: (v) => { if (v !== "") Backend.setSubtitleLanguage(root.infoKey, modelData.path, v) }
+                                }
+                                GlassButton { small: true; visible: modelData.path !== ""; label: "Remove"; tip: "Move this subtitle file to the Recycle Bin"
+                                    onClicked: Backend.removeSubtitle(root.infoKey, modelData.path) }
+                            }
+                        }
+                    }
+                    Flow {
+                        Layout.fillWidth: true
+                        spacing: 8
+                        GlassButton { small: true; label: "Import subtitles\u2026"
+                            tip: subs.series ? "Pick the files for several episodes at once: each goes to its episode by the S01E02 in its name"
+                                             : "SRT, ASS, SSA, VTT or SUB files from this PC, copied beside the video"
+                            onClicked: Backend.importSubtitles(root.infoKey) }
+                        GlassButton { small: true; visible: !subs.series; label: subs.looking ? "Looking\u2026" : "Find online"; enabled: !subs.looking
+                            tip: "Search OpenSubtitles in your language and pick one"
+                            onClicked: { subs.looking = true; subs.note = ""; subs.found = []; Backend.findSubtitles(root.infoKey) } }
+                        GlassButton { small: true; visible: subs.found.length > 0; label: "Hide results"; onClicked: subs.found = [] }
+                    }
+                    Text { visible: subs.note !== ""; text: subs.note; color: Theme.faint; font.pixelSize: 12; wrapMode: Text.Wrap; Layout.fillWidth: true }
+                    Repeater {
+                        model: subs.found
+                        Rectangle {
+                            Layout.fillWidth: true
+                            implicitHeight: 34; radius: 8
+                            color: hitArea.containsMouse ? Qt.rgba(1, 1, 1, 0.12) : Theme.fill
+                            Text { anchors { left: parent.left; leftMargin: 12; right: times.left; rightMargin: 10; verticalCenter: parent.verticalCenter }
+                                text: modelData.release || "Unnamed"; color: Theme.text; font.pixelSize: 12; elide: Text.ElideRight }
+                            Text { id: times; anchors { right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter }
+                                text: Number(modelData.downloads).toLocaleString(Qt.locale(), "f", 0) + " downloads"; color: Theme.faint; font.pixelSize: 11 }
+                            MouseArea { id: hitArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                onClicked: { Backend.downloadSubtitle(root.infoKey, modelData.file_id); subs.found = [] } }
+                        }
                     }
                 }
             }
@@ -1162,13 +1257,16 @@ Item {
                         Repeater {
                             model: root.info.tags || []
                             Pill {
-                                // genres (blue, scraped), automatic tags from folders and file names (grey), yours (green)
-                                // studios (amber, from AniList, kept) and genres (blue, scraped) cannot be removed here
-                                readonly property bool fixed: !!(modelData.genre || modelData.studio)
-                                label: (modelData.genre ? modelData.name.substring(6) : modelData.studio ? modelData.name.substring(7)
-                                        : modelData.auto ? modelData.name.substring(5) : modelData.name) + (fixed ? "" : "   \u00D7")
+                                // genres (blue, scraped), studios (amber), automatic tags from folders, names and the video
+                                // (grey), yours (green). The text finds everything with it; the x takes it off this title
+                                readonly property string kind: modelData.genre ? "genres" : modelData.studio ? "studios" : "tags"
+                                label: modelData.genre ? modelData.name.substring(6) : modelData.studio ? modelData.name.substring(7)
+                                       : modelData.auto ? modelData.name.substring(5) : modelData.name
                                 accent: modelData.genre ? Theme.blue : modelData.studio ? Theme.amber : modelData.auto ? Theme.muted : Theme.green
-                                onClicked: if (!fixed) { Backend.removeTag(root.infoKey, modelData.name); root.refresh() }
+                                tip: "Search for " + label
+                                onClicked: root.searchAsked(kind, label)
+                                removable: true
+                                onRemoved: { Backend.removeTag(root.infoKey, modelData.name); root.refresh() }
                             }
                         }
                     }

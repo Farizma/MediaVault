@@ -3,7 +3,8 @@
 Looked for next to the video: "<video name>.nfo", else "movie.nfo" in its folder. What it says wins for the description
 (its <plot>, or its Japanese <original_plot> translated); for everything else it fills what the online source left
 empty, and when no source knows the title at all it is the title's details. View More can write one for any title
-(prefilled with what MediaVault knows), for you to edit; "Read .nfo" applies it.
+(prefilled with what MediaVault knows), for you to edit; "Import from .nfo" applies it. Edits made in MediaVault go into
+a .nfo that is there straight away.
 """
 import logging
 import re
@@ -51,6 +52,12 @@ def find(video: str) -> Path | None:
     return None
 
 
+def own(video: str) -> Path | None:
+    """The .nfo that is this video's alone, so it may be written: a movie.nfo in a folder of several videos is not."""
+    path = find(video)
+    return path if path and (path == Path(video).with_suffix(".nfo") or len(videos_for(path)) == 1) else None
+
+
 def _text(root, *tags) -> str:
     for t in tags:
         e = root.find(t)
@@ -72,7 +79,8 @@ def read_file(path) -> dict | None:
     try:
         if path.stat().st_size > MAX_BYTES:
             return None
-        root = ET.fromstring(path.read_bytes())    # expat: no external entities, entity expansion is capped
+        raw = path.read_bytes()
+        root = ET.fromstring(raw)    # expat: no external entities, entity expansion is capped
     except (OSError, ET.ParseError) as e:
         log.warning(".nfo not readable: %s (%s)", path, e)
         return None
@@ -87,6 +95,8 @@ def read_file(path) -> dict | None:
             "original_plot": _text(root, "originalplot", "original_plot"),
             "release_date": date[:10] or (year[:4] if year.isdigit() else ""),
             "genres": _list(root, "genre"),
+            "tags": list(dict.fromkeys(" ".join(t.split()) for e in root.findall("tag") if (t := e.text or "").strip())),
+            "made_here": HEADER.encode() in raw,
             "studios": list(dict.fromkeys(studios + ([label] if label and label not in studios else []))),
             "certification": _text(root, "mpaa"), "set": setname, "actors": _actors(root)}
 
@@ -121,6 +131,7 @@ def overlay(hit: dict | None, n: dict | None) -> dict | None:
     if not hit.get("cast") and n.get("actors"):
         hit["cast"] = cast_from(n["actors"])                # the .nfo's actors when the source had no cast
     hit["_original_plot"] = n["original_plot"]
+    hit["_nfo_tags"] = n.get("tags") or [] if n.get("made_here") else []     # yours, saved there (a library made again)
     hit["_nfo_set"] = n.get("set") or ""                   # its box set: joined when the title is in none
     return hit
 
@@ -133,7 +144,9 @@ def details_of(item: dict) -> dict:
     return {"title": item.get("title"), "original_title": item.get("original_title"), "synopsis": item.get("synopsis"),
             "release_date": item.get("release_date"), "certification": item.get("certification"),
             "genres": [t[6:] for t in tags if t.startswith("genre:")], "studios": [t[7:] for t in tags if t.startswith("studio:")],
-            "set": item.get("collection_name") if (item.get("collection_id") or 0) > 0 else "",
+            "tags": [t for t in tags if not t.startswith(("genre:", "studio:", "rating:", "auto:"))],
+            "removed": db.removed_tags(item["uuid"]),
+            "set": item.get("collection_name") if item.get("collection_id") is not None else "",
             "code": r18.code_of(item["file_path"]),
             "actors": [{"name": c["name"], "role": c.get("role") or ""} for c in db.get_cast(db.cast_owner(item))]}
 
@@ -164,25 +177,39 @@ def write_many(items: list[dict]) -> int:
 HEADER = "Made by Media Vault"
 # the tags MediaVault reads (and writes); anything else in an .nfo is yours and is carried along untouched
 KNOWN = {"title", "originaltitle", "original_title", "plot", "outline", "originalplot", "original_plot", "premiered",
-         "releasedate", "release_date", "aired", "year", "mpaa", "genre", "studio", "label", "set", "actor"}
+         "releasedate", "release_date", "aired", "year", "mpaa", "genre", "studio", "label", "set", "tag", "actor"}
 
 
-TEMPLATE = "template 2"          # in the header of files with today's layout; older ones are brought up to it
+TEMPLATE = "template 3"          # in the header of files with today's layout; older ones are brought up to it
 _FROM_FILE = {"synopsis": "plot"}  # the file's name for a field where it differs from the details'
 _FIELDS = ("title", "original_title", "synopsis", "original_plot", "release_date", "certification", "genres",
-           "studios", "set", "actors")
+           "studios", "tags", "set", "actors")
+_LISTS = {"genres": "genre:", "studios": "studio:", "tags": ""}        # how each is stored as a tag
 
 
-def _regenerate(item: dict, path: Path, info: dict | None) -> None:
+def _without_removed(key: str, names, removed) -> list[str]:
+    return [n for n in names or [] if (_LISTS[key] + n).casefold() not in (removed or ())]
+
+
+def _regenerate(item: dict, path: Path, info: dict | None, clear=(), cast: bool = False, drop_actor: str = "") -> None:
     """The .nfo at path written again from the template: the details given (when given) win; every field they leave
-    empty keeps what the file says, and tags MediaVault does not read stay, after the template's fields."""
+    empty keeps what the file says, and tags MediaVault does not read stay, after the template's fields.
+    clear: fields you emptied. cast: the cast was edited, so its people join the file's, without drop_actor."""
     raw = path.read_bytes()
     root = ET.fromstring(raw, parser=ET.XMLParser(target=ET.TreeBuilder(insert_comments=True)))
     had = read_file(path) or {}
     info = info or {}
-    merged = {k: info.get(k) or had.get(_FROM_FILE.get(k, k)) or ([] if k in ("genres", "studios", "actors") else "")
+    had.update({_FROM_FILE.get(k, k): "" for k in clear})
+    for k in _LISTS:                        # what you took off the title goes from the file too
+        had[k] = _without_removed(k, had.get(k), info.get("removed"))
+    merged = {k: info.get(k) or had.get(_FROM_FILE.get(k, k)) or ([] if k in ("genres", "studios", "tags", "actors") else "")
               for k in _FIELDS}
     merged["actors"] = had.get("actors") or info.get("actors") or []     # cast in the file is yours: kept
+    if cast:
+        there = {_norm(a["name"]) for a in merged["actors"]}
+        merged["actors"] = [a for a in merged["actors"] + [a for a in info.get("actors") or [] if _norm(a["name"]) not in there]
+                            if _norm(a["name"]) != _norm(drop_actor)]
+    merged["tags"] = _joined(info.get("tags"), had.get("tags"))
     ours = HEADER.encode() in raw
     if not ours:
         _backup(path)                    # from another program: a copy first, as its layout is replaced
@@ -192,18 +219,18 @@ def _regenerate(item: dict, path: Path, info: dict | None) -> None:
     write(item, path, merged, extra=extra)
 
 
-def update(item: dict, info: dict | None = None) -> Path:
+def update(item: dict, info: dict | None = None, **edit) -> Path:
     """The .nfo beside a title brought up to date with its details, in MediaVault's template (title, original title,
     description, date, age rating, genres, studios, box set, actors, each with its note): the details win; what they
     leave empty keeps the file's value; actors and tags MediaVault does not read stay. A file from another program is
-    backed up first. No .nfo yet: a new one."""
+    backed up first. No .nfo yet: a new one. edit: what was just changed by hand (see _regenerate)."""
     info = info or details_of(item)
-    path = find(item["file_path"])
+    path = own(item["file_path"])
     if not path:
         dest = Path(item["file_path"]).with_suffix(".nfo")
         write(item, dest, info)
         return dest
-    _regenerate(item, path, info)
+    _regenerate(item, path, info, **edit)
     return path
 
 
@@ -226,7 +253,8 @@ def upgrade_many(items: list[dict]) -> int:
         if it.get("media_type") != "movie" or not (path := find(it["file_path"])) or not outdated(path):
             continue
         try:
-            _regenerate(it, path, None)
+            known = details_of(it)
+            _regenerate(it, path, {"tags": known["tags"], "removed": known["removed"]})     # your tags: new in template 3
             n += 1
         except (OSError, ET.ParseError) as e:
             log.warning("could not bring %s up to date: %s", path, e)
@@ -237,7 +265,7 @@ def apply(uids: list[str], n: dict, move_set: bool = False) -> None:
     """What an .nfo says becomes the titles' details (title, original title, description, date, age rating, genres,
     studios, cast), over what was there. A Japanese-only description is translated when that is on.
     Its <set> puts the films in the box set of that name (made when there is none): only films in no set, unless
-    move_set (Read .nfo, which you asked for), which moves them out of the one they are in."""
+    move_set (Import from .nfo, which you asked for), which moves them out of the one they are in."""
     import database as db
     from utils import translate
     plot = n["plot"]
@@ -260,9 +288,14 @@ def apply(uids: list[str], n: dict, move_set: bool = False) -> None:
         if films:
             db.add_to_set(films, *db.set_named(n["set"]))
     if n["genres"]:
-        db.set_tag_group(uids, "genre:", n["genres"])
+        db.set_tag_group(uids, "genre:", n["genres"], asked=True)
     if n["studios"]:
-        db.set_tag_group(uids, "studio:", n["studios"])
+        db.set_tag_group(uids, "studio:", n["studios"], asked=True)
+    for u in uids if n.get("tags") else ():
+        has = {t.split(":", 1)[1].casefold() if t.startswith(("auto:", "genre:")) else t.casefold() for t in db.tags_for(u)}
+        for t in n["tags"]:
+            if t.casefold() not in has and not t.startswith(("auto:", "rating:")):
+                db.add_tag(u, t)
     if n["title"]:
         for u in uids:
             db.update_media(u, title=n["title"])
@@ -367,6 +400,7 @@ def write(item: dict, dest: Path, info: dict, extra: list | None = None) -> None
         rows.append(("", None))
     field("genre", info.get("genres"), "one per tag, or several in one split by commas: <genre>Drama, Comedy</genre> becomes two genres on the title's page when MediaVault reads the .nfo")
     field("studio", info.get("studios"), "one studio per tag, e.g. Studio Ghibli")
+    field("tag", info.get("tags"), "your own tags, one each, e.g. Rainy day")
     rows.append(("", None))
     for i, name in enumerate(values("set") or [""]):
         rows += [("  <set>", None), (f"    <name>{e(name)}</name>", "the box set it joins (made when there is none), e.g. The Lord of the Rings Collection" if i == 0 else None),
@@ -402,6 +436,14 @@ def write(item: dict, dest: Path, info: dict, extra: list | None = None) -> None
     _remember(dest)
 
 
+def _joined(*lists) -> list[str]:
+    """Several lists as one, without repeats (letter case aside)."""
+    out = {}
+    for v in (x for names in lists for x in names or []):
+        out.setdefault(_norm(v), v)
+    return list(out.values())
+
+
 def _norm(v) -> str:
     return " ".join(str(v or "").split()).casefold()
 
@@ -419,13 +461,8 @@ def combine(info: dict, files: list[dict]) -> dict:
                 seen.add(_norm(v))
                 vals.append(" ".join(str(v).split()) if key not in ("synopsis", "original_plot") else str(v).strip())
         out[key] = vals
-    for key in ("genres", "studios"):
-        seen, vals = set(), []
-        for v in list(info.get(key) or []) + [x for f in files for x in f.get(key) or []]:
-            if _norm(v) not in seen:
-                seen.add(_norm(v))
-                vals.append(v)
-        out[key] = vals
+    for key in _LISTS:
+        out[key] = _joined(info.get(key), *(_without_removed(key, f.get(key), info.get("removed")) for f in files))
     actors, at = [], {}
     for a in list(info.get("actors") or []) + [x for f in files for x in f.get("actors") or []]:
         k = db.name_key(a.get("name") or "")
@@ -457,7 +494,7 @@ def _backup(path: Path) -> None:
 
 
 def rewrite(item: dict, info: dict | None = None) -> Path:
-    """Rewrite a title's .nfo: MediaVault's details combined with every .nfo beside the video (<name>.nfo and
+    """Reset a title's .nfo: MediaVault's details combined with every .nfo beside the video (<name>.nfo and
     movie.nfo) into <name>.nfo, with only the fields MediaVault reads. Replaced files are backed up first; a
     movie.nfo is folded in and removed when this is the only video in its folder."""
     video = Path(item["file_path"])

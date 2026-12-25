@@ -115,7 +115,7 @@ class NfoUpgradeTests(unittest.TestCase):
         for name, text in (("a", old), ("b", "<movie><title>Theirs</title></movie>")):
             (d / f"{name}.mp4").write_bytes(b"")
             (d / f"{name}.nfo").write_text(text, encoding="utf-8")
-        items = [{"file_path": str(d / f"{n}.mp4"), "media_type": "movie"} for n in "ab"]
+        items = [{"uuid": n, "file_path": str(d / f"{n}.mp4"), "media_type": "movie"} for n in "ab"]
         self.assertEqual(nfo.upgrade_many(items), 1)
         a = (d / "a.nfo").read_text(encoding="utf-8")
         self.assertIn(nfo.TEMPLATE, a)

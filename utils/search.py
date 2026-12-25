@@ -46,7 +46,22 @@ def _studios(info: dict) -> list[str]:
 
 
 def _tags(info: dict) -> list[str]:
-    return [t for t in info.get("tags", ()) if not t.startswith("studio:")]
+    """An automatic tag ("auto:4K") and one you typed ("4K") are the same tag here."""
+    return [t.removeprefix("auto:") for t in info.get("tags", ()) if not t.startswith("studio:")]
+
+
+def _subtitles(c: dict, files: dict) -> bool | None:
+    """A title has subtitles (a series: every episode has); None = not known yet."""
+    from pathlib import Path
+    from utils import subtitles
+
+    def listing(folder: Path):                  # each folder is read once
+        if folder not in files:
+            files[folder] = subtitles._listing(folder)
+        return files[folder]
+    items = db.episodes_in(c["key"][5:]) if c["key"].startswith("show:") else [db.get_media(c["uuid"]) or c]
+    got = [subtitles.has_any(i, listing) for i in items]
+    return False if False in got else None if None in got else True
 
 
 def facets(closed: set | None = None) -> dict:
@@ -94,12 +109,12 @@ def _words(c: dict, info: dict, cast: list[str]) -> str:
 def run(spec: dict, closed: set | None = None) -> list[dict]:
     """The cards that match spec, sorted. spec: {query, tabs, genres, tags, studios, actors (lists of values),
     not: {the same kinds: values that must not be there}, quality ("4k", "1080", "720", "sd"), unwatched (bool),
-    years: [from, to], sort (a key of SORTS)}."""
+    subtitles ("with", "without"), years: [from, to], sort (a key of SORTS)}."""
     from ui.dashboard import quality_of           # the catalog's own quality buckets
     index = db.search_index()
     words = (spec.get("query") or "").casefold().split()
-    want = {k: [str(v).casefold() for v in spec.get(k) or []] for k in KINDS}
-    nope = {k: {str(v).casefold() for v in (spec.get("not") or {}).get(k) or []} for k in KINDS}
+    want = {k: [str(v).casefold().removeprefix("auto:") for v in spec.get(k) or []] for k in KINDS}
+    nope = {k: {str(v).casefold().removeprefix("auto:") for v in (spec.get("not") or {}).get(k) or []} for k in KINDS}
     by_actor = _owners_by_actor() if want["actors"] or nope["actors"] or words else {}
     cast_of: dict[str, list[str]] = {}
     if words:
@@ -108,7 +123,7 @@ def run(spec: dict, closed: set | None = None) -> list[dict]:
     years = spec.get("years") or []
     lo = int(years[0]) if len(years) > 0 and years[0] else 0
     hi = int(years[1]) if len(years) > 1 and years[1] else 9999
-    out = []
+    out, files = [], {}
     for c in cards(closed):
         info = index.get(c["uuid"], {})
         have = {"tabs": {str(c["parent_directory_id"])},
@@ -136,6 +151,8 @@ def run(spec: dict, closed: set | None = None) -> list[dict]:
             hay = _words(c, info, cast_of.get(c["key"], []))
             if not all(w in hay for w in words):
                 continue
+        if spec.get("subtitles") and _subtitles(c, files) is not (spec["subtitles"] == "with"):    # last: it reads folders
+            continue
         out.append(c)
     return sort(out, spec.get("sort") or ("relevance" if words else "title"), index, words)
 

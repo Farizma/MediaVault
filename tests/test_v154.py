@@ -191,7 +191,7 @@ class StaticTests(unittest.TestCase):
         src = (ROOT / "player/player_engine.py").read_text(encoding="utf-8")
         start = src.split("def _start(")[1].split("\n    def ")[0]
         self.assertIn("if self.start_full:", start)
-        self.assertIn("self.win.showFullScreen()", start)
+        self.assertIn("self._enter_fullscreen(screen)", start)
         self.assertLess(start.index("self.win.show()"), start.index("if self.start_full:"))   # a window first (Esc goes back to it)
         self.assertIn('self.engine.start_full = db.get_setting("start_fullscreen") != "0"', (ROOT / "main.py").read_text(encoding="utf-8"))
 

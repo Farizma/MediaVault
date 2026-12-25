@@ -190,7 +190,7 @@ class FileTagTests(unittest.TestCase):
         db.add_tag(rows[0]["uuid"], "Mine")
         player = mock.Mock()
         with mock.patch.object(watcher, "_headless", return_value=player), mock.patch.object(db, "unread_files", return_value=rows), \
-                mock.patch.object(watcher.media_probe, "probe", return_value={"file_tags": '{"hdr": "", "tags": ["Sea"]}'}) as probe:
+                mock.patch.object(watcher.media_probe, "probe", return_value={"file_tags": '{"hdr": "", "tags": ["Sea"], "subs": []}'}) as probe:
             self.assertEqual(watcher.read_file_tags(), 1)                    # the missing file waits for another time
         probe.assert_called_once()
         self.assertEqual({"auto:Sea", "Mine"} - set(db.tags_for(rows[0]["uuid"])), set())

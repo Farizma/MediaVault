@@ -63,6 +63,22 @@ def window_size(setting: str, dpr: float, avail_w: int, avail_h: int):
     return max(480, int(w * k)), max(270, int(h * k))
 
 
+def locked_rect(edge: int, rect: tuple, frame: tuple, ratio: float, smallest: tuple, tallest: int) -> tuple:
+    """The window rectangle while an edge is dragged, with the picture area kept at the video's shape. edge: WM_SIZING's
+    code (1 left, 2 right, 3 top, 6 bottom, corners are sums); rect: (left, top, right, bottom) Windows proposes; frame: what the title
+    bar and borders add (width, height); smallest, tallest: limits for the picture area."""
+    left, top, right, bottom = rect
+    w, h = right - left - frame[0], bottom - top - frame[1]
+    if edge in (3, 6):                                  # top or bottom: the height leads
+        w = h * ratio
+    elif edge > 3:                                      # a corner: whichever way it was pulled further
+        w = max(w, h * ratio)
+    w = min(max(w, smallest[0], smallest[1] * ratio), max(tallest * ratio, smallest[0]))
+    w, h = round(w) + frame[0], round(w / ratio) + frame[1]
+    return (right - w if edge in (1, 4, 7) else left, bottom - h if edge in (3, 4, 5) else top,
+            right if edge in (1, 4, 7) else left + w, bottom if edge in (3, 4, 5) else top + h)
+
+
 @dataclass
 class Session:
     path: str
@@ -87,6 +103,26 @@ class BlackWindow(QRasterWindow):
     on_geometry = None
     on_close = None
     on_focus = None
+    aspect = 0.0            # the video's width / height: dragging an edge keeps this shape (0 = any shape)
+
+    def nativeEvent(self, event_type, message):
+        if self.aspect and event_type == b"windows_generic_MSG":
+            from ctypes import wintypes
+            msg = wintypes.MSG.from_address(int(message))
+            if msg.message == 0x0214:                       # WM_SIZING: the rectangle can still be changed
+                self._keep_shape(msg.hWnd, msg.wParam, wintypes.RECT.from_address(msg.lParam))
+                return True, 1
+        return False, 0
+
+    def _keep_shape(self, hwnd, edge, r):
+        from ctypes import wintypes
+        outer, inner, k = wintypes.RECT(), wintypes.RECT(), self.devicePixelRatio()
+        ctypes.windll.user32.GetWindowRect(wintypes.HWND(hwnd), ctypes.byref(outer))
+        ctypes.windll.user32.GetClientRect(wintypes.HWND(hwnd), ctypes.byref(inner))
+        frame = (outer.right - outer.left - inner.right, outer.bottom - outer.top - inner.bottom)
+        r.left, r.top, r.right, r.bottom = locked_rect(
+            edge, (r.left, r.top, r.right, r.bottom), frame, self.aspect, (self.minimumWidth() * k, self.minimumHeight() * k),
+            int(self.screen().availableGeometry().height() * k) - frame[1])
 
     def paintEvent(self, _event):
         # QWindow has no rect(): fill by width and height. Any error must still end the painter, or Qt's backing
@@ -217,6 +253,19 @@ class MpvCore:
     def add_sub(self, path: str):
         self.p.command("sub-add", path, "select")
 
+    def add_own_subs(self, video, files) -> bool:
+        """The video's subtitle files mpv did not load by itself (downloaded ones, a second one in a language). The
+        first is switched on when there is nothing else, as mpv does with a file beside the video. False: mpv is still on the video before."""
+        if self.p.path != str(video):
+            return False
+        found = [t for t in self.p.track_list or [] if t.get("type") == "sub"]
+        have = {Path(t["external-filename"]).name.casefold() for t in found if t.get("external-filename")}
+        for f in files:
+            if f["name"].casefold() not in have:
+                self.p.command("sub-add", f["path"], "auto" if found else "select")
+                found.append(f)
+        return True
+
     def set_audio(self, track_id):
         self.p.aid = track_id
 
@@ -240,6 +289,10 @@ class MpvCore:
 
     def set_audio_delay(self, seconds):
         self.p.audio_delay = seconds
+
+    def aspect(self) -> float:
+        """Width / height of the picture as it is shown; 0 until the first frame."""
+        return (self.p.dwidth or 0) / (self.p.dheight or 1)
 
     def hdr_kind(self):
         """HDR10 (PQ) or HLG for the playing video, "" for SDR. Dolby Vision files report PQ and show as HDR10."""
@@ -375,6 +428,14 @@ class VlcCore:
             return "eof"
         return "closed" if s in (S.Stopped, S.Error) else "playing"
 
+    def aspect(self) -> float:
+        for t in self.mp.get_media().tracks_get() or []:
+            if t.type == self.vlc.TrackType.video:
+                v = t.video.contents
+                a = v.width * (v.sar_num or 1) / ((v.height or 1) * (v.sar_den or 1))
+                return 1 / a if a and int(getattr(v.orientation, "value", v.orientation) or 0) >= 4 else a      # 4..7: turned on its side
+        return 0.0
+
     def pos(self):
         return max(self.mp.get_time(), 0) / 1000
 
@@ -410,6 +471,13 @@ class VlcCore:
     def add_sub(self, path: str):
         import vlc
         self.mp.add_slave(vlc.MediaSlaveType.subtitle, Path(path).as_uri(), True)
+
+    def add_own_subs(self, video, files) -> bool:
+        import vlc
+        for f in files:
+            if f["downloaded"]:                 # VLC finds the ones beside the video itself
+                self.mp.add_slave(vlc.MediaSlaveType.subtitle, Path(f["path"]).as_uri(), False)
+        return True
 
     def set_audio(self, track_id):
         self.mp.audio_set_track(track_id)
@@ -560,6 +628,7 @@ class PlayerEngine(QObject):
     def _reset_file_state(self):
         self._ended = False
         self._go_next = False
+        self._subs_for = None
         self._mark_start = None
         self._chapters_checked = False
         self._loaded_at = time.monotonic()
@@ -591,7 +660,8 @@ class PlayerEngine(QObject):
             w, h = size
             return QRect(a.x() + (a.width() - w) // 2, a.y() + (a.height() - h) // 2, w, h)
         g = self.player_geo
-        if g and g.width() >= 480 and any(sc.availableGeometry().intersects(g) for sc in QGuiApplication.screens()):
+        full = [sc.geometry().size() for sc in QGuiApplication.screens()]     # 2.0.1 and older could save the full screen's size
+        if g and g.width() >= 360 and g.size() not in full and any(sc.availableGeometry().intersects(g) for sc in QGuiApplication.screens()):
             return g
         w, h = int(a.width() * 0.8), int(a.height() * 0.8)
         return QRect(a.x() + (a.width() - w) // 2, a.y() + (a.height() - h) // 2, w, h)
@@ -609,10 +679,7 @@ class PlayerEngine(QObject):
         self.fullscreen = False
         self.win.show()                       # shown as a window first, so leaving full screen has a size to go back to
         if self.start_full:
-            self.player_geo = self.win.geometry()
-            self.win.showFullScreen()
-            self.win.setGeometry(screen.geometry())
-            self.fullscreen = True
+            self._enter_fullscreen(screen)
         wid = int(self.win.winId())
         if self.hud is not None:
             # a fresh native HUD window each time, owned by this video window (always above it, never behind).
@@ -861,9 +928,18 @@ class PlayerEngine(QObject):
 
     def _publish(self, pos, dur, playing, countdown):
         s, c, now = self.session, self.core, time.monotonic()
+        if dur > 0 and self._subs_for != s.path:         # the file is open: once, its own subtitle files
+            try:
+                from utils import subtitles
+                if c.add_own_subs(s.path, subtitles.files_for(s.path)):
+                    self._subs_for, self._tracks_at = s.path, 0
+            except Exception:
+                self._subs_for = s.path
+                log.warning("subtitle files not added", exc_info=True)
         if now - self._tracks_at > 2:
             try:
                 self._tracks = (c.tracks("sub"), c.tracks("audio"), c.tracks("video"))
+                self._set_aspect(c.aspect())
             except Exception:
                 log.debug("track list failed", exc_info=True)
             self._tracks_at = now
@@ -921,7 +997,7 @@ class PlayerEngine(QObject):
         import threading
 
         import database as db
-        from utils import scraper, subtitles
+        from utils import subtitles
         s = self.session
         if not (self.core and s):
             return
@@ -932,10 +1008,6 @@ class PlayerEngine(QObject):
             return
         lang = (db.get_setting("subtitle_language", "en") or "en").strip().lower()
         item = db.get_media(s.uuid) if s.uuid else None
-        show = bool(item) and item["media_type"] == "show"
-        title = (db.series_title(item["title"]) if show else item["title"]) if item else scraper.clean_name(s.path).title
-        se = scraper.season_episode(item["title"]) if show else None
-        dest = Path(s.path).parent / scraper.ASSET_DIR / f"{Path(s.path).stem}.{lang}.srt"
         if not getattr(self, "_sub_wired", False):
             self._subReady.connect(self._sub_ready)
             self._sub_wired = True
@@ -944,14 +1016,11 @@ class PlayerEngine(QObject):
 
         def work():
             try:
-                found = subtitles.search(key, title, lang, item.get("tmdb_id") if item else None,
-                                         se[0] if se else None, se[1] if se else None, show)
-                if not found and item and item.get("tmdb_id"):       # not filed under the id: by name
-                    found = subtitles.search(key, title, lang, None, se[0] if se else None, se[1] if se else None, show)
+                found = subtitles.find_for(key, item, s.path, lang)
                 if not found:
                     self._subReady.emit("", f"No {lang.upper()} subtitles found for this title")
                     return
-                subtitles.download(key, found[0]["file_id"], dest)
+                dest = subtitles.download_for(key, found[0]["file_id"], s.path, lang)
                 self._subReady.emit(str(dest), "Subtitles added" + (f": {found[0]['release'][:60]}" if found[0]["release"] else ""))
             except Exception as e:
                 self._subReady.emit("", str(e) if isinstance(e, subtitles.SubtitleError) else "Could not get subtitles")
@@ -1193,6 +1262,21 @@ class PlayerEngine(QObject):
             self.on_setting("hdr", f'{self.hdr["mode"]},{self.hdr["peak"]},{int(self.hdr["scene"])}')
 
     # -- the theater window: full screen, picture in picture, and the HUD laid over it
+    def _set_aspect(self, ratio: float):
+        """The window keeps the video's shape while you drag its edges. An upright video may get narrower than the
+        controls' usual width, or it could not fit on the screen."""
+        if ratio == self.win.aspect:
+            return
+        self.win.aspect = ratio
+        self.win.setMinimumSize(QSize(480, 270) if not ratio or ratio >= 1 else QSize(360, 270))
+
+    def _enter_fullscreen(self, screen):
+        """Noted before the window grows: its new size must not be taken for the size to go back to."""
+        self.player_geo = self.win.geometry()
+        self.fullscreen = True
+        self.win.showFullScreen()
+        self.win.setGeometry(screen.geometry())
+
     def bring_to_front(self):
         """A video opened from Windows: the player goes over every other window, restored if it was minimised."""
         def lift():
@@ -1236,16 +1320,14 @@ class PlayerEngine(QObject):
         if not self.win or self.pip:
             return
         if self.fullscreen:
+            back = QRect(self.player_geo) if self.player_geo else self._window_geometry(self.win.screen() or QGuiApplication.primaryScreen())
             self.win.showNormal()
-            if self.player_geo:
-                self.win.setGeometry(self.player_geo)
+            self.win.setGeometry(back)
+            self.player_geo = back
             self.fullscreen = False
         else:
             screen = self.win.screen() or QGuiApplication.primaryScreen()
-            self.player_geo = self.win.geometry()
-            self.win.showFullScreen()
-            self.win.setGeometry(screen.geometry())
-            self.fullscreen = True
+            self._enter_fullscreen(screen)
         self._sync_geometry()
         self._state = {**self._state, "fullscreen": self.fullscreen}
         self.stateChanged.emit()
@@ -1278,9 +1360,9 @@ class PlayerEngine(QObject):
             self.pip = False
             self.win.setFlags(Qt.Window)            # a normal window again: title bar, move, resize, close
             if getattr(self, "_was_full", False):
+                self.fullscreen = True              # first: see _enter_fullscreen
                 self.win.showFullScreen()
                 self.win.setGeometry(screen.geometry())
-                self.fullscreen = True
             else:
                 self.win.setGeometry(self._window_geometry(screen))
                 self.win.showNormal()

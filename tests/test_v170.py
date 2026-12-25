@@ -142,7 +142,7 @@ Flickable { id: fl; width: 400; height: 600; contentHeight: 20000
 class BoxSetNfoTests(unittest.TestCase):
     def test_nfo_buttons_for_a_film_in_a_box_set(self):
         dv = (ROOT / "ui/DetailView.qml").read_text(encoding="utf-8")
-        self.assertIn('visible: japanese || root.info.nfo === "has"', dv)            # no longer hidden with the set's synopsis
+        self.assertIn('visible: japanese || (root.info.nfo || "") !== ""', dv)            # no longer hidden with the set's synopsis
         self.assertNotIn('visible: !parent.episodeOnly && (japanese || root.info.nfo === "has")', dv)
 
 

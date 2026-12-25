@@ -32,7 +32,8 @@ def _owners(name: str) -> list[tuple[str, str]]:
     called "Movie.banner". Art counts as used when any reading names a video in the library. [] for a name Media
     Vault never writes."""
     if name.endswith(".srt") and name.count(".") >= 2:        # a downloaded subtitle: "<video>.<language>.srt"
-        return [(name.rsplit(".", 2)[0], "srt")]
+        parts = name.split(".")                              # or "<video>.<language>.2.srt": the video is any beginning
+        return [(".".join(parts[:i]), "srt") for i in range(len(parts) - 2, 0, -1)]
     return [(name[: -len(s) - 1], s) for s in SUFFIXES if name.endswith("." + s) and len(name) > len(s) + 1]
 
 

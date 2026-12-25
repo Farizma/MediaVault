@@ -71,6 +71,7 @@ or take it again any time from Settings › About › Help.
   **cast** with photos, and a **Gallery** of stills.
 - **Actor pages:** click a face in Cast for a full-size photo, their details and biography, and every title of theirs
   in your vault.
+- **Subtitles:** see which a title has, import your own, find one online, or remove a file.
 - **Show in folder**, **Open .nfo**, and for JAV titles the product code (for example SONE-360) under the title.
 - Resume or start over; choose a thumbnail from the video, or generate **screengrabs** for the Gallery.
 

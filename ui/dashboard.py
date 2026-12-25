@@ -569,6 +569,9 @@ def library_view(cards: list[dict], index: dict, query: str = "", sort: str = "t
     return out
 
 
+_NFO_LOCK = threading.Lock()                    # one writer at a time
+
+
 class FolderIndex:
     """Which files exist, by listing each folder once (with each file's change time for the image URL). The grid
     asks about 4 to 13 files per card; on Windows each check is a trip to the disk, on the interface's own thread."""
@@ -936,6 +939,7 @@ class Dashboard(QObject):
         self.libraryChanged.connect(self._reload_soon.start)
         self._thumbnailsDone.connect(self._store_thumbnails)
         self._grabsDone.connect(self._store_grabs)
+        self._subs_asked = set()             # titles whose subtitle tracks were looked for this run
         self._grabs, self._grab_n, self._grab_gen = [], 0, 0          # screengrabs in RAM until added or dropped
         self._update_count = 0
         self._startup_ready = False
@@ -2321,8 +2325,8 @@ class Dashboard(QObject):
                 db.set_synopsis_many(uids, (choices.get("synopsisText") or "").strip() or h.get("synopsis") or "")
             if (h := pick("genres")):
                 t.step(detail="Genres")
-                db.set_tag_group(uids, "genre:", h.get("genres") or [])
-                db.set_tag_group(uids, "studio:", h.get("studios") or [])
+                db.set_tag_group(uids, "genre:", h.get("genres") or [], asked=True)
+                db.set_tag_group(uids, "studio:", h.get("studios") or [], asked=True)
             if (h := pick("score")):
                 t.step(detail="Score")
                 db.set_score(uids, h.get("score"))
@@ -2742,6 +2746,7 @@ class Dashboard(QObject):
         if photo and os.path.isfile(photo) and not self._save_actor_photo(pid, photo):
             return 0
         added = sum(db.add_cast_member(o, pid, name, (role or "").strip()[:120]) for o in owners)
+        self._sync_nfo(*[str(k) for k in keys or []], cast=True)
         n = len(keys or [])
         self.toast.emit(f"Added {name} to {n} title{'s' if n != 1 else ''}" if added else f"{name} is already in the cast")
         self.libraryChanged.emit()
@@ -2767,6 +2772,7 @@ class Dashboard(QObject):
                 if it and (o := db.cast_owner(it)) not in owners:
                     owners.append(o)
         added = sum(db.add_cast_member(o, pid, name, (role or "").strip()[:120]) for o in owners)
+        self._sync_nfo(*[str(k) for k in keys or []], cast=True)
         n = len(keys or [])
         self.toast.emit(f"Added {name} to {n} title{'s' if n != 1 else ''}" if added else f"{name} is already in the cast")
         self.libraryChanged.emit()
@@ -2778,6 +2784,7 @@ class Dashboard(QObject):
             it = db.get_media(u)
             if it:
                 db.remove_cast_member(db.cast_owner(it), name)
+        self._sync_nfo(key, cast=True, drop_actor=name)
         self.libraryChanged.emit()
 
     @Slot(str, result="QVariantMap")
@@ -2891,6 +2898,7 @@ class Dashboard(QObject):
         else:
             name = next((b["name"] for b in db.box_sets() if b["id"] == cid), name)
         db.add_to_set([key], cid, name)
+        self._sync_nfo(key)
         self.toast.emit(f"Added to {name}")
         self.libraryChanged.emit()
         return f"set:{cid}"
@@ -2899,21 +2907,23 @@ class Dashboard(QObject):
     def removeFromSet(self, uuid: str):
         was = db.get_media(uuid) or {}
         db.remove_from_set([uuid])
+        self._sync_nfo(uuid, clear=("set",))
         self.libraryChanged.emit()
         if was.get("collection_id") is not None:
             self._offer_undo(f"Removed from {was.get('collection_name') or 'the box set'}",
-                             lambda: db.add_to_set([uuid], was["collection_id"], was.get("collection_name") or ""))
+                             lambda: (db.add_to_set([uuid], was["collection_id"], was.get("collection_name") or ""), self._sync_nfo(uuid)))
 
     @Slot(str)
     def ungroupSet(self, key: str):
         if key.startswith("set:"):
             films = db.films_in_set(key[4:])
-            db.remove_from_set([f["uuid"] for f in films])
+            db.remove_from_set(uids := [f["uuid"] for f in films])
+            self._sync_nfo(*uids, clear=("set",))
             self.libraryChanged.emit()
             if films:
                 name = films[0].get("collection_name") or ""
                 self._offer_undo(f"Ungrouped {name or 'the box set'}",
-                                 lambda: db.add_to_set([f["uuid"] for f in films], int(key[4:]), name))
+                                 lambda: (db.add_to_set(uids, int(key[4:]), name), self._sync_nfo(*uids)))
 
     @staticmethod
     def _slide(key, item, label, uuid=""):
@@ -2974,6 +2984,7 @@ class Dashboard(QObject):
             db.add_tag_many(uids, tag)
         else:
             db.remove_tag_many(uids, tag)
+        self._sync_nfo(*uids)
         self.toast.emit(f"{'Tagged' if add else 'Untagged'} {len(keys)} title{'s' if len(keys) != 1 else ''}: {tag}")
         self._refresh_insights()
         self.libraryChanged.emit()
@@ -2982,14 +2993,18 @@ class Dashboard(QObject):
     def renameTag(self, old: str, new: str):
         if old.startswith(("auto:", "rating:", "studio:")) or new.strip().startswith(("auto:", "rating:", "studio:")):
             return
+        uids = db.tagged(old)
         db.rename_tag(old, new)
+        self._sync_nfo(*uids)
         self.libraryChanged.emit()
 
     @Slot(str)
     def deleteTag(self, name: str):
         if name.startswith(("auto:", "studio:")):     # computed, and studios from AniList, stay
             return        # computed: change the rule or the names instead
+        uids = db.tagged(name)
         db.delete_tag(name)
+        self._sync_nfo(*uids)
         self._refresh_insights()
         self.libraryChanged.emit()
 
@@ -3072,21 +3087,30 @@ class Dashboard(QObject):
             db.set_collection_synopsis(key[4:], text)
             return
         db.set_synopsis_many(db.uuids_for(key), text)
-        self._sync_nfo(key)
+        self._sync_nfo(key, clear=() if text.strip() else ("synopsis",))
 
-    def _sync_nfo(self, key: str):
-        """A folder with Save .nfo files ticked: an edit in MediaVault goes into the title's .nfo straight away (only
-        the tags MediaVault keeps; the rest of the file stays)."""
-        item = self._one_file(key)
-        if not item or item.get("media_type") != "movie":
-            return
-        d = db.get_directory(item["parent_directory_id"])
-        if not d or "nfo" not in db.scrape_opts(d):
-            return
-        try:
-            nfo.update(item := db.get_media(item["uuid"]), self._nfo_details(key, item))
-        except (OSError, SyntaxError) as e:     # SyntaxError: an .nfo that is not XML (left as it is)
-            log.warning(".nfo not updated for %s: %s", item.get("title"), e)
+    def _sync_nfo(self, *keys, **edit):
+        """An edit in MediaVault goes into the .nfo beside the video straight away (the fields MediaVault keeps; the rest
+        of the file stays). A title without one gets one only in a folder with Save .nfo files ticked. edit: see
+        nfo._regenerate."""
+        uids = list(dict.fromkeys(u for k in keys for u in db.uuids_for(k)))
+
+        def work():
+            opts = {d["id"]: "nfo" in db.scrape_opts(d) for d in db.list_directories()}
+            for u in uids:
+                item = db.get_media(u)
+                if not item or item.get("media_type") == "show":
+                    continue
+                try:
+                    with _NFO_LOCK:
+                        if nfo.own(item["file_path"]) or (opts.get(item["parent_directory_id"]) and item.get("media_type") == "movie"):
+                            nfo.update(item, self._nfo_details(u, item), **edit)
+                except (OSError, SyntaxError) as e:     # SyntaxError: an .nfo that is not XML (left as it is)
+                    log.warning(".nfo not updated for %s: %s", item.get("title"), e)
+        if len(uids) > 1:
+            threading.Thread(target=work, daemon=True, name="nfo-sync").start()
+        else:
+            work()
 
     @Slot(str)
     def translateSynopsis(self, key: str):
@@ -3135,7 +3159,7 @@ class Dashboard(QObject):
     @Slot(str)
     def createNfo(self, key: str):
         """View More > Create .nfo: a template beside the video, filled with what MediaVault knows, opened in your
-        text editor. Edit it, save it, then Read .nfo."""
+        text editor. Edit it, save it, then Import from .nfo."""
         item = self._one_file(key)
         if not item:
             return
@@ -3145,7 +3169,7 @@ class Dashboard(QObject):
             except OSError as e:
                 self.toast.emit(f"Could not write the .nfo: {e}")
                 return
-            self.toast.emit(f"Made {dest.name} beside the video: edit it, save, then Read .nfo")
+            self.toast.emit(f"Made {dest.name} beside the video: edit it, save, then Import from .nfo")
         self.openNfo(key)
         self.boxArtChanged.emit(key)
 
@@ -3155,7 +3179,7 @@ class Dashboard(QObject):
 
     @Slot(str)
     def updateNfo(self, key: str):
-        """View More > Update .nfo: the .nfo rewritten with the details you see now (what you changed in MediaVault)."""
+        """View More > Write to .nfo: the .nfo rewritten with the details you see now (what you changed in MediaVault)."""
         item = self._one_file(key)
         if not item:
             return
@@ -3177,7 +3201,7 @@ class Dashboard(QObject):
 
     @Slot(str)
     def rewriteNfo(self, key: str):
-        """View More > Rewrite .nfo: one fresh .nfo with only the fields MediaVault reads, combining these details with
+        """View More > Reset .nfo: one fresh .nfo with only the fields MediaVault reads, combining these details with
         every .nfo beside the video (the old ones are backed up first)."""
         item = self._one_file(key)
         if not item:
@@ -3187,15 +3211,15 @@ class Dashboard(QObject):
         except (OSError, SyntaxError) as e:
             self.toast.emit(f"Could not write the .nfo: {e}")
             return
-        self.toast.emit(f"Rewrote {dest.name}: the old one is in MediaVault's backups")
+        self.toast.emit(f"{dest.name} reset: the old one is in MediaVault's backups")
         self.boxArtChanged.emit(key)
 
     @Slot(int)
     def rewriteFolderNfos(self, dir_id: int):
-        """A folder's Configure window > Rewrite .nfo files: every film's .nfo made again and combined (see rewriteNfo)."""
+        """A folder's Configure window > Reset .nfo files: every film's .nfo made again and combined (see rewriteNfo)."""
         def work():
             n = nfo.rewrite_many(db.list_media(dir_id))
-            self.toast.emit(f"Rewrote {n} .nfo file{'s' if n != 1 else ''}; the old ones are in MediaVault's backups")
+            self.toast.emit(f"Reset {n} .nfo file{'s' if n != 1 else ''}; the old ones are in MediaVault's backups")
         threading.Thread(target=work, daemon=True, name="nfo-rewrite").start()
 
     @Slot(str)
@@ -3207,7 +3231,7 @@ class Dashboard(QObject):
 
     @Slot(str)
     def readNfo(self, key: str):
-        """View More > Read .nfo: what the .nfo says becomes the title's details (title, original title, description,
+        """View More > Import from .nfo: what the .nfo says becomes the title's details (title, original title, description,
         release date, age rating, genres, studios, cast, box set), over what was there."""
         item = self._one_file(key)
         n = item and nfo.read(item["file_path"])
@@ -3234,21 +3258,22 @@ class Dashboard(QObject):
 
     @Slot(str, str)
     def addTag(self, key: str, name: str):
-        for u in db.uuids_for(key):
-            db.add_tag(u, name)
+        name = " ".join(name.split())
+        if not name:
+            return
+        db.add_tag_many(db.uuids_for(key), name)
         self._refresh_insights()
-        if name.startswith(("genre:", "studio:")):
-            self._sync_nfo(key)
+        self._sync_nfo(key)
 
     @Slot(str, str)
     def removeTag(self, key: str, name: str):
         uids = db.uuids_for(key)
         db.remove_tag_many(uids, name)
         self._refresh_insights()
-        if name.startswith(("genre:", "studio:")):
-            self._sync_nfo(key)
-        shown = name.split(":", 1)[1] if name.startswith("auto:") else name
-        self._offer_undo(f"Removed the tag {shown}", lambda: (db.add_tag_many(uids, name), self.boxArtChanged.emit(key)))
+        self._sync_nfo(key)
+        shown = name.split(":", 1)[1] if name.startswith(("auto:", "genre:", "studio:")) else name
+        self._offer_undo(f"Removed the tag {shown}",
+                         lambda: (db.add_tag_many(uids, name), self._sync_nfo(key), self.boxArtChanged.emit(key)))
 
     @Slot(str, int)
     def setRating(self, key: str, stars: int):
@@ -3259,6 +3284,131 @@ class Dashboard(QObject):
         item = self._target(key)
         if item:
             db.set_note(item["uuid"], text)
+
+    # -- subtitles (View More > Subtitles)
+    subtitlesFound = Signal(str, "QVariantList", str)          # key, [{file_id, release, downloads}], what went wrong
+    subtitlesChanged = Signal(str)
+
+    @Slot(str, result="QVariantMap")
+    def subtitles(self, key: str):
+        """{known, rows: [{label, detail, path ("" = inside the video), lang}], episodes, have} (episodes: a series)."""
+        from utils import subtitles
+        if key.startswith("set:"):
+            return {}
+        if key.startswith("show:"):
+            files = {}
+            has = [subtitles.has_any(e, lambda f: files[f] if f in files else files.setdefault(f, subtitles._listing(f)))
+                   for e in db.episodes_in(key[5:])]
+            return {"known": None not in has, "rows": [], "episodes": len(has), "have": has.count(True)}
+        item = self._target(key)
+        if not item:
+            return {}
+        tracks = subtitles.tracks_in(item)
+        if tracks is None and item.get("file_tags") and key not in self._subs_asked:       # read by 2.0.0, before subtitles were
+            self._subs_asked.add(key)
+            threading.Thread(target=self._read_subtitles, args=(key, item), daemon=True, name="read-subtitles").start()
+        name = lambda lang: subtitles.LANGUAGES.get(lang, "Unknown language")           # noqa: E731
+        rows = [{"label": name(f["lang"]) + (" (forced)" if f["forced"] else ""), "path": f["path"], "lang": f["lang"],
+                 "detail": ("Downloaded" if f["downloaded"] else "Beside the video") + " \u00B7 " + os.path.splitext(f["name"])[1][1:].upper()}
+                for f in subtitles.files_for(item["file_path"])]
+        rows += [{"label": name(t["lang"]) + (" (forced)" if t.get("forced") else ""), "path": "", "lang": t["lang"],
+                  "detail": "In the video" + (f" \u00B7 {t['title']}" if t.get("title") else "")} for t in tracks or []]
+        return {"known": tracks is not None, "rows": rows, "episodes": 0, "have": 0}
+
+    def _read_subtitles(self, key: str, item: dict):
+        try:
+            found = media_probe.probe(item["file_path"])["file_tags"]
+            if found:
+                db.set_file_tags([(found, item["uuid"])])
+                self.subtitlesChanged.emit(key)
+        except Exception:
+            log.warning("subtitle tracks of %s", item.get("title"), exc_info=True)
+
+    @Slot(result="QVariantList")
+    def subtitleLanguages(self):
+        from utils import subtitles
+        return [{"code": k, "name": v} for k, v in sorted(subtitles.LANGUAGES.items(), key=lambda x: x[1])]
+
+    @Slot(str)
+    def importSubtitles(self, key: str):
+        """Subtitle files from this PC, copied beside the video. A series: each to its episode, by S01E02 in the name."""
+        files = pick_files("Import subtitles", self._media_folder(key), "Subtitles (*.srt *.ass *.ssa *.vtt *.sub)", True)
+        if files:
+            self._import_subtitles(key, files)
+
+    def _import_subtitles(self, key: str, files):
+        from utils import subtitles
+        episodes = {scraper.season_episode(e["title"]): e for e in db.episodes_in(key[5:])} if key.startswith("show:") else None
+        item, added, wrong = (None if episodes is not None else self._target(key)), 0, []
+        for f in files:
+            to = item
+            if episodes is not None:
+                p = scraper.clean_name(f)
+                to = episodes.get((p.season or 1, p.episode)) if p.episode is not None else None
+            if not to:
+                wrong.append(f"{os.path.basename(f)} matches no episode here")
+                continue
+            try:
+                subtitles.add(to["file_path"], f)
+                added += 1
+            except (subtitles.SubtitleError, OSError) as e:
+                wrong.append(str(e))
+        text = f"Added {added} subtitle file{'s' if added != 1 else ''}" if added else ""
+        self.toast.emit(" \u00B7 ".join(filter(None, [text, wrong[0] if wrong else "", f"{len(wrong) - 1} more not added" if len(wrong) > 1 else ""])))
+        self.subtitlesChanged.emit(key)
+
+    def _subtitle_edit(self, key: str, change, done: str):
+        from utils import subtitles
+        item = self._one_file(key)
+        if not item:
+            return
+        try:
+            change(item["file_path"])
+            self.toast.emit(done)
+        except (subtitles.SubtitleError, OSError) as e:
+            self.toast.emit(str(e))
+        self.subtitlesChanged.emit(key)
+
+    @Slot(str, str)
+    def removeSubtitle(self, key: str, path: str):
+        from utils import subtitles
+        self._subtitle_edit(key, lambda v: subtitles.remove(v, path), "Subtitle file moved to the Recycle Bin")
+
+    @Slot(str, str, str)
+    def setSubtitleLanguage(self, key: str, path: str, lang: str):
+        from utils import subtitles
+        self._subtitle_edit(key, lambda v: subtitles.set_language(v, path, lang), f"Marked as {subtitles.LANGUAGES.get(lang, lang)}")
+
+    def _subtitle_lang(self) -> str:
+        return (db.get_setting("subtitle_language", "en") or "en").strip().lower()
+
+    @Slot(str)
+    def findSubtitles(self, key: str):
+        """OpenSubtitles' matches in your language, most downloaded first (subtitlesFound)."""
+        from utils import subtitles
+        item, api = self._one_file(key), db.get_setting("opensubtitles_key", "") or ""
+        if not item:
+            return
+        if not api:
+            self.subtitlesFound.emit(key, [], "Add a free OpenSubtitles API key in Settings \u203A Privacy & Services \u203A Integrations")
+            return
+        lang = self._subtitle_lang()
+
+        def work():
+            try:
+                found = subtitles.find_for(api, item, item["file_path"], lang)[:8]
+                self.subtitlesFound.emit(key, found, "" if found else f"No {subtitles.LANGUAGES.get(subtitles.language(lang), lang)} subtitles found for this title")
+            except Exception as e:
+                self.subtitlesFound.emit(key, [], str(e) if isinstance(e, subtitles.SubtitleError) else "Could not get subtitles")
+        threading.Thread(target=work, daemon=True, name="subtitles").start()
+
+    @Slot(str, float)
+    def downloadSubtitle(self, key: str, file_id: float):
+        from utils import subtitles
+        item, api, lang = self._one_file(key), db.get_setting("opensubtitles_key", "") or "", self._subtitle_lang()
+        if item:
+            threading.Thread(target=self._subtitle_edit, daemon=True, name="subtitles",
+                             args=(key, lambda v: subtitles.download_for(api, int(file_id), v, lang), "Subtitles added")).start()
 
     # -- thumbnail picker: 4 frames, in RAM only
     @Slot(str)

@@ -67,6 +67,13 @@ CREATE TABLE IF NOT EXISTS tags (
     tag_name TEXT NOT NULL,
     FOREIGN KEY(media_uuid) REFERENCES media_items(uuid) ON DELETE CASCADE
 );
+-- tags a person took off a title: scans, scrapes and rules do not put them back (adding one by hand does)
+CREATE TABLE IF NOT EXISTS removed_tags (
+    media_uuid TEXT,
+    tag_name TEXT COLLATE NOCASE,
+    PRIMARY KEY(media_uuid, tag_name),
+    FOREIGN KEY(media_uuid) REFERENCES media_items(uuid) ON DELETE CASCADE
+);
 CREATE TABLE IF NOT EXISTS custom_notes (
     media_uuid TEXT PRIMARY KEY,
     notes_text TEXT,
@@ -405,8 +412,9 @@ def add_items(rows: list[dict], tags=(), replace=()) -> None:
             c.executemany(f"UPDATE media_items SET {','.join(f'{k}=COALESCE(?,{k})' for k in cols)} WHERE uuid=?",
                           [tuple(r.get(k) for k in cols) + (r["uuid"],) for r in rows if r["uuid"] in replace])
         c.executemany("INSERT INTO tags (media_uuid, tag_name) SELECT ?,? "
-                      "WHERE NOT EXISTS (SELECT 1 FROM tags WHERE media_uuid=? AND tag_name=?)",
-                      [(u, t, u, t) for u, t in tags])
+                      "WHERE NOT EXISTS (SELECT 1 FROM tags WHERE media_uuid=? AND tag_name=?) "
+                      "AND NOT EXISTS (SELECT 1 FROM removed_tags WHERE media_uuid=? AND tag_name=?)",
+                      [(u, t, u, t, u, t) for u, t in tags])
 
 
 def known_paths(dir_id: int) -> set[str]:
@@ -1047,7 +1055,7 @@ def set_score(uids, score) -> None:
 
 
 # View More: the sections in the right pane, in the order shown (Settings > Appearance > View More layout)
-DETAIL_SECTIONS = (("title", "Title"), ("rating", "Star ratings"), ("meta", "File details"), ("synopsis", "Synopsis"),
+DETAIL_SECTIONS = (("title", "Title"), ("rating", "Star ratings"), ("meta", "File details"), ("subtitles", "Subtitles"), ("synopsis", "Synopsis"),
                    ("cast", "Actors"), ("gallery", "Gallery"), ("tags", "Tags"), ("boxset", "Box set"), ("notes", "Private notes"),
                    ("list", "Episodes / films"))
 
@@ -1097,9 +1105,19 @@ def set_synopsis_many(uids, text: str) -> None:
         c.executemany("UPDATE media_items SET synopsis=? WHERE uuid=?", [(text, u) for u in uids])
 
 
+_REMOVED = "INSERT OR IGNORE INTO removed_tags (media_uuid, tag_name) VALUES (?,?)"
+
+
+def removed_tags(uid: str) -> set[str]:
+    """Tags taken off this title by hand, in lower case."""
+    return {r["tag_name"].casefold() for r in conn().execute("SELECT tag_name FROM removed_tags WHERE media_uuid=?", (uid,))}
+
+
 def remove_tag_many(uids, name: str) -> None:
+    uids = list(uids)
     with _tx() as c:
         c.executemany("DELETE FROM tags WHERE media_uuid=? AND tag_name=?", [(u, name) for u in uids])
+        c.executemany(_REMOVED, [(u, name) for u in uids])
 
 
 def set_rating_many(uids, stars: int) -> None:
@@ -1135,12 +1153,11 @@ def tags_for(uid: str) -> list[str]:
 def add_tag(uid: str, name: str) -> None:
     name = name.strip()
     if name:
-        add_items([], [(uid, name)])
+        add_tag_many([uid], name)
 
 
 def remove_tag(uid: str, name: str) -> None:
-    with _tx() as c:
-        c.execute("DELETE FROM tags WHERE media_uuid=? AND tag_name=?", (uid, name))
+    remove_tag_many([uid], name)
 
 
 def tag_counts() -> list[dict]:
@@ -1157,16 +1174,26 @@ def rename_tag(old: str, new: str) -> None:
     with _tx() as c:
         c.execute("INSERT INTO tags (media_uuid, tag_name) SELECT media_uuid, ? FROM tags t WHERE tag_name=? "
                   "AND NOT EXISTS (SELECT 1 FROM tags x WHERE x.media_uuid=t.media_uuid AND x.tag_name=?)", (new, old, new))
+        c.execute("DELETE FROM removed_tags WHERE tag_name=? AND media_uuid IN (SELECT media_uuid FROM tags WHERE tag_name=?)", (new, new))
+        c.execute("INSERT OR IGNORE INTO removed_tags (media_uuid, tag_name) SELECT media_uuid, tag_name FROM tags WHERE tag_name=? "
+                  "AND ? <> ? COLLATE NOCASE", (old, old, new))
         c.execute("DELETE FROM tags WHERE tag_name=?", (old,))
 
 
 def delete_tag(name: str) -> None:
     with _tx() as c:
+        c.execute("INSERT OR IGNORE INTO removed_tags (media_uuid, tag_name) SELECT media_uuid, tag_name FROM tags WHERE tag_name=?", (name,))
         c.execute("DELETE FROM tags WHERE tag_name=?", (name,))
 
 
+def tagged(name: str) -> list[str]:
+    return [r["media_uuid"] for r in conn().execute("SELECT DISTINCT media_uuid FROM tags WHERE tag_name=?", (name,))]
+
+
 def add_tag_many(uids, name: str) -> None:
+    uids = list(uids)
     with _tx() as c:
+        c.executemany("DELETE FROM removed_tags WHERE media_uuid=? AND tag_name=?", [(u, name) for u in uids])
         c.executemany("INSERT INTO tags (media_uuid, tag_name) SELECT ?,? WHERE NOT EXISTS "
                       "(SELECT 1 FROM tags WHERE media_uuid=? AND tag_name=?)", [(u, name, u, name) for u in uids])
 
@@ -1178,12 +1205,16 @@ def user_tags() -> list[str]:
         "AND tag_name NOT LIKE 'rating:%' ORDER BY t COLLATE NOCASE")]
 
 
-def set_tag_group(uids, prefix: str, names) -> None:
-    """Replace one group of app-written tags (prefix "genre:" or "studio:") on these items. Your tags stay."""
+def set_tag_group(uids, prefix: str, names, asked: bool = False) -> None:
+    """Replace one group of app-written tags (prefix "genre:" or "studio:") on these items. Your tags stay. Ones you
+    took off a title stay off, unless asked (you chose these: Fix Scraped Data, Import from .nfo)."""
     uids, names = list(uids), list(dict.fromkeys(n for n in names if n))
     with _tx() as c:
         c.executemany("DELETE FROM tags WHERE media_uuid=? AND tag_name LIKE ?", [(u, prefix + "%") for u in uids])
-        c.executemany("INSERT INTO tags (media_uuid, tag_name) VALUES (?,?)", [(u, prefix + n) for u in uids for n in names])
+        if asked:
+            c.executemany("DELETE FROM removed_tags WHERE media_uuid=? AND tag_name=?", [(u, prefix + n) for u in uids for n in names])
+        c.executemany("INSERT INTO tags (media_uuid, tag_name) SELECT ?,? WHERE NOT EXISTS "
+                      "(SELECT 1 FROM removed_tags WHERE media_uuid=? AND tag_name=?)", [(u, prefix + n) * 2 for u in uids for n in names])
 
 
 def set_rating(uid: str, stars: int) -> None:
@@ -1326,7 +1357,7 @@ def move_item(uid: str, new_path: str) -> str:
         c.execute("BEGIN")                                   # the pragma only lasts for a transaction that is open
         c.execute("PRAGMA defer_foreign_keys=ON")            # parent and children change inside one transaction
         c.execute("UPDATE media_items SET uuid=?, file_path=? WHERE uuid=?", (new, new_path, uid))
-        for table in ("tags", "custom_notes", "watch_history", "watch_log"):
+        for table in ("tags", "removed_tags", "custom_notes", "watch_history", "watch_log"):
             c.execute(f"UPDATE {table} SET media_uuid=? WHERE media_uuid=?", (new, uid))
         c.execute("UPDATE OR REPLACE cast_members SET owner=? WHERE owner=?", (new, uid))
         c.execute("UPDATE OR REPLACE marks SET key=? WHERE key=?", (new, uid))
@@ -1509,7 +1540,7 @@ def hidden(kind: str) -> list:
 
 def unread_files() -> list[dict]:
     """Titles whose file has not been read for its own tags yet (added before 2.0.0): uuid and path."""
-    return [dict(r) for r in conn().execute("SELECT uuid, file_path FROM media_items WHERE file_tags IS NULL ORDER BY added_at DESC")]
+    return [dict(r) for r in conn().execute("SELECT uuid, file_path FROM media_items WHERE file_tags IS NULL OR file_tags NOT LIKE '%\"subs\"%' ORDER BY added_at DESC")]
 
 
 def set_file_tags(pairs) -> None:
@@ -1542,6 +1573,7 @@ def export_user_data() -> dict:
         "exported": _now(),
         "items": _rows(c.execute("SELECT uuid, file_path, title, synopsis, release_date FROM media_items")),
         "tags": _rows(c.execute("SELECT media_uuid, tag_name FROM tags")),
+        "removed_tags": _rows(c.execute("SELECT media_uuid, tag_name FROM removed_tags")),
         "notes": _rows(c.execute("SELECT media_uuid, notes_text, last_edited FROM custom_notes")),
         "history": _rows(c.execute("SELECT * FROM watch_history")),
         "watch_log": _rows(c.execute("SELECT * FROM watch_log")),
@@ -1565,6 +1597,10 @@ def import_user_data(data: dict) -> dict:
                           "(SELECT 1 FROM tags WHERE media_uuid=? AND tag_name=?)",
                           (t["media_uuid"], t["tag_name"], t["media_uuid"], t["tag_name"]))
                 count["tags"] += 1
+        for t in data.get("removed_tags", []):
+            if t.get("media_uuid") in known and isinstance(t.get("tag_name"), str):
+                c.execute(_REMOVED, (t["media_uuid"], t["tag_name"]))
+                c.execute("DELETE FROM tags WHERE media_uuid=? AND tag_name=?", (t["media_uuid"], t["tag_name"]))
         for n in data.get("notes", []):
             if n.get("media_uuid") in known:
                 c.execute("INSERT INTO custom_notes (media_uuid, notes_text, last_edited) VALUES (?,?,?) "

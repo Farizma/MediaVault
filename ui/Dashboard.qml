@@ -1418,7 +1418,8 @@ Item {
     }
 
     // ---- overlays
-    DetailView { id: detail; anchors.fill: parent; onChooseThumbnail: (key, source) => picker.begin(key, source); onPlayRequested: (start) => dash.launch(start, "", 450)
+    DetailView { id: detail; anchors.fill: parent; onSearchAsked: (kind, value) => { var s = {}; s[kind] = [value]; detail.close(); dash.openSearch(s) }
+        onChooseThumbnail: (key, source) => picker.begin(key, source); onPlayRequested: (start) => dash.launch(start, "", 450)
         onResumeAsked: (key, at) => resumeAsk.ask(at, function(again) { detail.play(key, again) })
         onAddActor: (keys, source) => actorSheet.begin(keys, source)
         onActorAsked: (id, name, source) => actorPage.show(id, name, source) }

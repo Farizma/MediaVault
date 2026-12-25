@@ -90,7 +90,13 @@ class HeadlessPlayer:
                 "resolution": resolution_label(p.width or 0, p.height or 0),
                 "codec": _CODECS.get(fmt, fmt.upper() or None),
                 "audio_layout": layout or None,
-                "file_tags": json.dumps({"hdr": self._hdr(), "tags": embedded_tags(p.metadata)}, ensure_ascii=False)}
+                "file_tags": json.dumps({"hdr": self._hdr(), "tags": embedded_tags(p.metadata),
+                                         "subs": self._subs()}, ensure_ascii=False)}
+
+    def _subs(self) -> list[dict]:
+        """The subtitle tracks inside the file (files beside it are looked up when they are shown)."""
+        return [{"lang": t.get("lang") or "", "title": t.get("title") or "", "forced": bool(t.get("forced"))}
+                for t in self._p.track_list or [] if t.get("type") == "sub" and not t.get("external")]
 
     def _hdr(self) -> str:
         v = self._p.video_params or {}

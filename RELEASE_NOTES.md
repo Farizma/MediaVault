@@ -1,9 +1,22 @@
-## MediaVault Collector 2.0.1
+## MediaVault Collector 2.1.0
 
 **Install or update:** Settings › About › Updates › Download & install (it installs inside the app and reopens),
-or download `MediaVault_v2.0.1_setup.exe` below.
+or download `MediaVault_v2.1.0_setup.exe` below.
 
-### 2.0.1
+### 2.1.0
+- **Subtitles in View More.** See whether a title has subtitles, in which language, and whether they are inside the video
+  or in a file. Import your own (SRT, ASS, SSA, VTT, SUB), pick one from OpenSubtitles, set a missing language, or
+  remove a file. On a series, import several at once and each goes to its episode.
+- **Find titles with or without subtitles:** two new buttons on the Search page. Videos already in your library are read
+  once, in the background, to see what is inside them.
+- **Fixed: subtitles found online were gone the next time you played the video.** The player now loads every subtitle file
+  a video has.
+- **Click a tag to search for it.** Every tag, genre and studio opens the Search page with it picked, and has an x to take
+  it off. One you take off stays off after a rescan or a scrape, until you add it again.
+- **Your edits go into the .nfo by themselves**, your own tags included, whenever a film has a .nfo beside it. The buttons sit
+  together under the description: *Open .nfo*, *Import from .nfo*, *Write to .nfo* and *Reset .nfo*.
+- **The player window keeps the video's shape** while you drag its edges.
+- **Fixed: leaving full screen did not bring back the window's size.**
 - **Fixed: *Clean up unused* deleted artwork that was in use.** Covers, Gallery images and your own art went for every
   tab whose folder lies inside another tab's folder, and thumbnails went everywhere. Please update before using it
   again. Scraped covers and stills come back with *Fetch missing* (Settings › Library › Folders › Configure).

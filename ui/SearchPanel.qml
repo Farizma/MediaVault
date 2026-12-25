@@ -62,7 +62,7 @@ Item {
         return all.length === 0 ? "" : all.length <= 2 ? all.join(", ") : all.slice(0, 2).join(", ") + " +" + (all.length - 2)
     }
     readonly property bool any: (spec.query || "") !== "" || kinds.some(function(k) { return picked(k.kind).length || leftOut(k.kind).length })
-                                || (spec.quality || "") !== "" || !!spec.unwatched || list(spec.years).some(function(y) { return y })
+                                || (spec.quality || "") !== "" || !!spec.unwatched || (spec.subtitles || "") !== "" || list(spec.years).some(function(y) { return y })
 
     // where a tab's banner would be: a soft glow that slowly cycles through the colours of the rainbow, fading to
     // nothing before the results (drawn, not layered: a layer that fades to the page's colour would cover the cards)
@@ -242,6 +242,10 @@ Item {
             Item { width: 10; height: 1 }
             GlassButton { small: true; label: "Unwatched only"; active: !!root.spec.unwatched
                 onClicked: root.change(function(s) { s.unwatched = !s.unwatched }) }
+            GlassButton { small: true; label: "With subtitles"; active: root.spec.subtitles === "with"
+                onClicked: root.change(function(s) { s.subtitles = s.subtitles === "with" ? "" : "with" }) }
+            GlassButton { small: true; label: "No subtitles"; active: root.spec.subtitles === "without"
+                onClicked: root.change(function(s) { s.subtitles = s.subtitles === "without" ? "" : "without" }) }
         }
 
         // ---- what is picked, as chips: a click takes one away
