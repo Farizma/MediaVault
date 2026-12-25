@@ -3887,11 +3887,11 @@ class Dashboard(QObject):
 
         def work():
             from utils import cleanup, progress
-            label = "Cleaning up unused artwork" if mode == "unused" else "Deleting artwork"
+            label = "Cleaning up unused artwork" if mode == "unused" else "Clearing artwork"
             with progress.task(label) as t:
                 n, freed = cleanup.run(mode, keep_own, step=lambda i, total: t.update(done=i, total=total))
             mb = freed / 1048576
-            self.toast.emit(f"Deleted {n} file{'s' if n != 1 else ''}, {mb:.1f} MB freed" if n else "Nothing to clean up")
+            self.toast.emit(f"Moved {n} file{'s' if n != 1 else ''} ({mb:.1f} MB) to the Recycle Bin" if n else "Nothing to clean up")
             self.libraryChanged.emit()
             try:
                 self.assetsScanned.emit(cleanup.usage())

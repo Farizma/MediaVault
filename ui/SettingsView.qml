@@ -829,7 +829,7 @@ Item {
                         RowLayout {
                             spacing: 8
                             GlassButton { small: true; label: "Clean up unused"; enabled: !!storage.usage && storage.usage.unusedCount > 0
-                                tip: "Delete artwork for videos that were deleted, renamed or moved, box sets that are gone and actors in no cast"
+                                tip: "Artwork for videos that were deleted, renamed or moved, box sets that are gone and actors in no cast goes to the Recycle Bin"
                                 onClicked: { storage.usage = null; Backend.cleanAssets("unused", true) } }
                             GlassButton { small: true; label: "Delete all artwork\u2026"; visible: !storage.confirmAll; onClicked: storage.confirmAll = true }
                         }

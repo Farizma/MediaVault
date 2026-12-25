@@ -1,7 +1,14 @@
-## MediaVault Collector 2.0.0
+## MediaVault Collector 2.0.1
 
 **Install or update:** Settings › About › Updates › Download & install (it installs inside the app and reopens),
-or download `MediaVault_v2.0.0_setup.exe` below.
+or download `MediaVault_v2.0.1_setup.exe` below.
+
+### 2.0.1
+- **Fixed: *Clean up unused* deleted artwork that was in use.** Covers, Gallery images and your own art went for every
+  tab whose folder lies inside another tab's folder, and thumbnails went everywhere. Please update before using it
+  again. Scraped covers and stills come back with *Fetch missing* (Settings › Library › Folders › Configure).
+- **Clean-ups go to the Recycle Bin** instead of being deleted for good, and artwork beside a video that is still there
+  is never treated as unused.
 
 ### 2.0.0
 - **A new name: MediaVault Collector.** Updating replaces the old app and its shortcuts; your library, settings and
