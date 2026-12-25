@@ -158,7 +158,9 @@ def run(mode: str = "unused", keep_own: bool = True, step=lambda n, total: None)
     parents = set()
     for i in range(0, len(todo), 100):
         part = todo[i:i + 100]
-        recycle([p for p, _ in part])
+        there = [p for p, _ in part if p.exists()]        # one missing name and Windows refuses them all
+        if there:
+            recycle(there)
         for p, size in part:
             if not p.exists():
                 done, freed = done + 1, freed + size
