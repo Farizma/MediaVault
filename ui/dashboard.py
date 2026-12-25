@@ -137,12 +137,12 @@ def folder_picture_path(dir_id: int, rel: str) -> Path:
 
 
 FOLDER_COVERS = 4        # a folder card without your picture: a mosaic of its first covers
-FOLDER_PICTURE = 512
+FOLDER_PICTURE = (768, 432)      # 16:9, the shape of a folder card
 
 
 def save_folder_picture(path: str, x: float, y: float, w: float, h: float, turns: int, dest: Path) -> None:
     """Crop (x, y, w, h: fractions, possibly past the picture's edges) of the picture, turned a quarter `turns` times,
-    as a square; where the frame is past the picture, a blurred and darkened copy of it fills in."""
+    as 16:9; where the frame is past the picture, a blurred and darkened copy of it fills in."""
     from PIL import ImageEnhance, ImageFilter
     with Image.open(path) as src:
         img = ImageOps.exif_transpose(src).convert("RGB")
@@ -157,7 +157,7 @@ def save_folder_picture(path: str, x: float, y: float, w: float, h: float, turns
     canvas.paste(img, (round(-left), round(-top)))
     if turns % 4:
         canvas = canvas.rotate(-90 * (turns % 4), expand=True)
-    canvas = ImageOps.fit(canvas, (FOLDER_PICTURE, FOLDER_PICTURE), Image.Resampling.LANCZOS)
+    canvas = ImageOps.fit(canvas, FOLDER_PICTURE, Image.Resampling.LANCZOS)
     dest.parent.mkdir(parents=True, exist_ok=True)
     canvas.save(dest, "WEBP", quality=88)
 

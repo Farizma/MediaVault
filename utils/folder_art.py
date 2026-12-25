@@ -1,5 +1,5 @@
 """A generated folder picture: up to four vertical slices of the folder's thumbnails, side by side, with the name on a
-slanted white tag bottom right. Square, like the folder cards. ui/FolderArt.qml previews the same geometry."""
+slanted white tag bottom right. 16:9, like the folder cards. ui/FolderArt.qml previews the same geometry."""
 import os
 from pathlib import Path
 
@@ -7,10 +7,10 @@ from PIL import Image, ImageDraw, ImageFont, ImageOps
 
 from utils.picture import pillow_image
 
-SIZE = 1024
+W, H = 1280, 720
 SLICES = 4
 # the name tag, in picture pixels (FolderArt.qml uses the same numbers)
-TAG_H, TAG_PAD, TAG_SLANT, TAG_FONT = 160, 40, 90, 96
+TAG_H, TAG_PAD, TAG_SLANT, TAG_FONT = 130, 36, 72, 80
 TAG_FILL, TAG_INK = (255, 255, 255, 235), (22, 22, 24, 255)
 BOLD = ("C:/Windows/Fonts/arialbd.ttf", "C:/Windows/Fonts/segoeuib.ttf", "DejaVuSans-Bold.ttf", "Arial Bold.ttf")
 
@@ -47,7 +47,7 @@ def candidates(items: list[dict], root: str, rel: str) -> list[Path]:
 def make(name: str, slices: list[tuple[Path, float, float]], dest: Path) -> int:
     """Write the picture to dest (WebP). slices: (picture, fx, fy), left to right; fx / fy (0..1) say which part of the
     picture shows in its slice. Returns how many were drawn; with none, nothing is written."""
-    canvas = Image.new("RGB", (SIZE, SIZE))
+    canvas = Image.new("RGB", (W, H))
     ready = []
     for path, fx, fy in slices[:SLICES]:
         try:
@@ -57,8 +57,8 @@ def make(name: str, slices: list[tuple[Path, float, float]], dest: Path) -> int:
     if not ready:
         return 0
     for n, (img, fx, fy) in enumerate(ready):
-        x0, x1 = round(n * SIZE / len(ready)), round((n + 1) * SIZE / len(ready))
-        canvas.paste(ImageOps.fit(img, (x1 - x0, SIZE), Image.Resampling.LANCZOS, centering=(fx, fy)), (x0, 0))
+        x0, x1 = round(n * W / len(ready)), round((n + 1) * W / len(ready))
+        canvas.paste(ImageOps.fit(img, (x1 - x0, H), Image.Resampling.LANCZOS, centering=(fx, fy)), (x0, 0))
     canvas = _tag(canvas, (name or "").strip())
     dest.parent.mkdir(parents=True, exist_ok=True)
     canvas.save(dest, "WEBP", quality=92)
@@ -70,7 +70,7 @@ def _tag(canvas: Image.Image, name: str) -> Image.Image:
         return canvas
     layer = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
     draw = ImageDraw.Draw(layer)
-    room = SIZE * 0.92 - 2 * TAG_PAD - TAG_SLANT
+    room = W * 0.92 - 2 * TAG_PAD - TAG_SLANT
     size = TAG_FONT
     font = _font(size)
     while size > 40 and draw.textlength(name, font=font) > room:
@@ -78,8 +78,8 @@ def _tag(canvas: Image.Image, name: str) -> Image.Image:
         font = _font(size)
     while len(name) > 1 and draw.textlength(name, font=font) > room:
         name = name.rstrip("\u2026")[:-1] + "\u2026"
-    left = SIZE - (draw.textlength(name, font=font) + 2 * TAG_PAD + TAG_SLANT)
-    top = SIZE - TAG_H
-    draw.polygon([(left + TAG_SLANT, top), (SIZE, top), (SIZE, SIZE), (left, SIZE)], fill=TAG_FILL)
-    draw.text((SIZE - TAG_PAD, top + TAG_H / 2), name, font=font, fill=TAG_INK, anchor="rm")
+    left = W - (draw.textlength(name, font=font) + 2 * TAG_PAD + TAG_SLANT)
+    top = H - TAG_H
+    draw.polygon([(left + TAG_SLANT, top), (W, top), (W, H), (left, H)], fill=TAG_FILL)
+    draw.text((W - TAG_PAD, top + TAG_H / 2), name, font=font, fill=TAG_INK, anchor="rm")
     return Image.alpha_composite(canvas.convert("RGBA"), layer).convert("RGB")

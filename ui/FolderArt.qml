@@ -1,5 +1,5 @@
 // Make a folder card's picture: four slices of the folder's thumbnails (chosen below the preview), each dragged on its
-// own, and the name on a slanted tag bottom right. The preview uses utils/folder_art.py's geometry (1024 x 1024).
+// own, and the name on a slanted tag bottom right. The preview uses utils/folder_art.py's geometry (1280 x 720).
 //   FolderArt { id: a }     a.load(rel, name, [{path, url, iw, ih}])   (every thumbnail; four are picked at random)
 import QtQuick
 import QtQuick.Controls
@@ -8,7 +8,7 @@ Sheet {
     id: art
     title: "Generate a picture"
     sub: "Click a slice, then a thumbnail below to put it there. Drag a slice to move it."
-    maxWidth: 580
+    maxWidth: 720
     maxHeight: 840
     property string rel: ""
     property var thumbs: []
@@ -54,9 +54,9 @@ Sheet {
         spacing: 14
         Item {
             id: stage
-            width: Math.min(parent.width, 420); height: width
+            width: parent.width; height: width * 9 / 16
             anchors.horizontalCenter: parent.horizontalCenter
-            readonly property real k: width / 1024
+            readonly property real k: width / 1280
             Row {
                 anchors.fill: parent
                 Repeater {
@@ -102,9 +102,9 @@ Sheet {
             Item {
                 id: tag
                 visible: field.text.trim() !== ""
-                readonly property real pad: 40 * stage.k
-                readonly property real slant: 90 * stage.k
-                width: Math.min(stage.width * 0.92, label.implicitWidth + 2 * pad + slant); height: 160 * stage.k
+                readonly property real pad: 36 * stage.k
+                readonly property real slant: 72 * stage.k
+                width: Math.min(stage.width * 0.92, label.implicitWidth + 2 * pad + slant); height: 130 * stage.k
                 anchors { right: parent.right; bottom: parent.bottom }
                 Canvas {
                     anchors.fill: parent
@@ -122,7 +122,7 @@ Sheet {
                     id: label
                     anchors { right: parent.right; rightMargin: tag.pad; verticalCenter: parent.verticalCenter }
                     text: field.text.trim()
-                    color: "#161618"; font.family: "Arial"; font.weight: Font.Bold; font.pixelSize: Math.max(1, 96 * stage.k)
+                    color: "#161618"; font.family: "Arial"; font.weight: Font.Bold; font.pixelSize: Math.max(1, 80 * stage.k)
                     fontSizeMode: Text.HorizontalFit; minimumPixelSize: Math.max(1, Math.round(40 * stage.k))
                     width: Math.min(implicitWidth, stage.width * 0.92 - 2 * tag.pad - tag.slant)
                     elide: Text.ElideRight

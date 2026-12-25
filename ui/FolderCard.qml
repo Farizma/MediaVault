@@ -16,7 +16,7 @@ Item {
 
     Rectangle {
         id: tile
-        width: parent.width; height: width
+        width: parent.width; height: Math.round(width * 9 / 16)
         radius: 16
         color: Theme.slate
         border.color: hover.hovered ? "#66FFFFFF" : Theme.line
@@ -31,7 +31,7 @@ Item {
             visible: false
             // your picture
             Image { anchors.fill: parent; visible: root.info.picture !== ""; source: root.load ? (root.info.picture || "") : ""
-                fillMode: Image.PreserveAspectCrop; asynchronous: true; sourceSize.width: 360; sourceSize.height: 360 }
+                fillMode: Image.PreserveAspectCrop; asynchronous: true; sourceSize.width: 768; sourceSize.height: 432 }
             // a mosaic of covers: one fills the card, two split it, three or four make a 2 x 2
             Grid {
                 anchors.fill: parent
@@ -44,7 +44,7 @@ Item {
                         width: root.covers.length > 1 ? (art.width - 2) / 2 : art.width
                         height: root.covers.length > 2 ? (art.height - 2) / 2 : art.height
                         source: modelData; fillMode: Image.PreserveAspectCrop; asynchronous: true
-                        sourceSize.width: 200; sourceSize.height: 200
+                        sourceSize.width: 384; sourceSize.height: 216
                     }
                 }
             }

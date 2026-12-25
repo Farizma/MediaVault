@@ -60,7 +60,7 @@ class FolderArtTests(unittest.TestCase):
 
     def _pixel(self, path, x, y):
         with Image.open(path) as im:
-            self.assertEqual(im.size, (folder_art.SIZE, folder_art.SIZE))
+            self.assertEqual(im.size, (folder_art.W, folder_art.H))
             return im.convert("RGB").getpixel((x, y))
 
     def test_each_slice_shows_the_part_it_was_moved_to(self):
@@ -69,23 +69,23 @@ class FolderArtTests(unittest.TestCase):
         drawn = folder_art.make("", [(src, 0, 0.5), (src, 1, 0.5), (src, 0, 0.5), (src, 1, 0.5)], dest)
         self.assertEqual(drawn, 4)
         for n, want_red in enumerate((True, False, True, False)):
-            r, _, b = self._pixel(dest, 128 + 256 * n, 300)
+            r, _, b = self._pixel(dest, 160 + 320 * n, 300)
             self.assertEqual(r > b, want_red, n)
 
     def test_name_tag_is_drawn_bottom_right_only_when_named(self):
         src = self._wide("a", (20, 20, 20), (20, 20, 20))
         dest = self.dir / "out.webp"
         folder_art.make("Demo", [(src, 0.5, 0.5)], dest)
-        self.assertGreater(min(self._pixel(dest, 1015, 875)), 200)
-        self.assertLess(max(self._pixel(dest, 40, 1000)), 60)
+        self.assertGreater(min(self._pixel(dest, 1270, 600)), 200)
+        self.assertLess(max(self._pixel(dest, 40, 700)), 60)
         folder_art.make("  ", [(src, 0.5, 0.5)], dest)
-        self.assertLess(max(self._pixel(dest, 1015, 875)), 60)
+        self.assertLess(max(self._pixel(dest, 1270, 600)), 60)
 
     def test_a_very_long_name_is_cut_to_fit(self):
         src = self._wide("a", (20, 20, 20), (20, 20, 20))
         dest = self.dir / "out.webp"
         folder_art.make("A very long folder name " * 10, [(src, 0.5, 0.5)], dest)
-        self.assertLess(max(self._pixel(dest, 10, 875)), 60)
+        self.assertLess(max(self._pixel(dest, 10, 600)), 60)
 
     def test_nothing_readable_writes_nothing(self):
         bad = self.dir / "broken.png"

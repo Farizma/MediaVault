@@ -1,7 +1,12 @@
-## Media Vault 1.5.14
+## Media Vault 1.5.15
 
 **Install or update:** Settings › About & Updates › Download & install (it installs inside Media Vault and reopens),
-or download `MediaVault_v1.5.14_setup.exe` below.
+or download `MediaVault_v1.5.15_setup.exe` below.
+
+### 1.5.15
+- **Folder cards are 16:9.** Folder pictures, the generated ones and your own, are landscape now, and so is the frame
+  in *Choose a picture*. Cards are wider to start with (the size slider goes further too).
+- Pictures made before this are square and show cropped at the top and bottom: remove them and make them again.
 
 ### 1.5.14
 - **A video opened from Windows comes to the front.** It could open behind your other windows; the player now opens

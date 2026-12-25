@@ -248,7 +248,7 @@ Item {
     Keys.onPressed: (e) => pageKey(e)
     // a folder-cards tab (Artists): its cards first; a card opens that folder's videos
     readonly property bool folderHome: Backend.folderMode && Backend.subtab === ""
-    property int folderCardW: Math.max(110, Math.min(340, Number(Backend.setting("folder_card_size")) || 180))
+    property int folderCardW: Math.max(110, Math.min(420, Number(Backend.setting("folder_card_size")) || 260))
     function subName(rel) { return rel === "*" ? "All videos" : rel === "~" ? "Unsorted" : rel }
     function openFolder(rel) {
         dash.selClear(); dash.stagger = true; staggerOff.restart()
@@ -811,7 +811,7 @@ Item {
                                     id: folderSize
                                     width: 140
                                     anchors.verticalCenter: parent.verticalCenter
-                                    from: 110; to: 340; stepSize: 10
+                                    from: 110; to: 420; stepSize: 10
                                     value: dash.folderCardW
                                     onMoved: dash.folderCardW = value
                                     onPressedChanged: if (!pressed) Backend.setSetting("folder_card_size", String(Math.round(value)))

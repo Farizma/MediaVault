@@ -1,7 +1,7 @@
 // Frame a picture for a box face: the frame has the face's shape (2:3 front and back, a tall thin spine, a round
 // disc). Drag to move the picture, scroll or use the slider to zoom, Turn for a quarter turn. The picture always
 // covers the frame. Use sends the frame as fractions of the picture (as shown) and the turns to Backend.saveCroppedArt.
-// A folder card's picture (face "folder") has a square frame and may also be zoomed out until the whole picture fits:
+// A folder card's picture (face "folder") has a 16:9 frame and may also be zoomed out until the whole picture fits:
 // the empty space around it is filled with a blurred copy (Backend.saveFolderPicture).
 import QtQuick
 import QtQuick.Controls
@@ -19,7 +19,7 @@ Item {
     property real panX: 0
     property real panY: 0
     property real shown: 0
-    readonly property real aspect: face === "spine" ? 60 / 810 : face === "disc" || face === "folder" ? 1 : 135 / 190
+    readonly property real aspect: face === "spine" ? 60 / 810 : face === "disc" ? 1 : face === "folder" ? 16 / 9 : 135 / 190
     readonly property string faceName: ({ front: "front cover", back: "back cover", spine: "spine", disc: "disc",
                                           folder: "picture" })[face] || face
     readonly property bool canFit: face === "folder"

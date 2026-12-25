@@ -92,14 +92,14 @@ class FolderPictureTests(unittest.TestCase):
         img.paste((0, 0, 255), (0, 0, 200, 200))                     # blue left half, red right half
         img.save(src)
         dest = src.with_name("out.webp")
-        # fitted whole: the square reaches 100 px above and below the 400 x 200 picture
-        dashboard.save_folder_picture(str(src), 0, -0.5, 1, 2, 0, dest)
+        # fitted whole: the 16:9 frame reaches past the top and bottom of the 2:1 picture
+        dashboard.save_folder_picture(str(src), 0, -0.0625, 1, 1.125, 0, dest)
         out = Image.open(dest).convert("RGB")
-        self.assertEqual(out.size, (512, 512))
-        top = out.getpixel((256, 20))
+        self.assertEqual(out.size, (768, 432))
+        top = out.getpixel((384, 8))
         self.assertLess(max(top), 200)                                # the blurred, darker copy, not the picture
-        self.assertGreater(out.getpixel((40, 256))[2], 200)           # the picture itself, blue on the left
-        # filled: the right half's square only (all red)
+        self.assertGreater(out.getpixel((60, 216))[2], 200)           # the picture itself, blue on the left
+        # filled: the right half only (all red)
         dashboard.save_folder_picture(str(src), 0.5, 0, 0.5, 1, 0, dest)
         out = Image.open(dest).convert("RGB")
         self.assertGreater(out.getpixel((10, 10))[0], 200)
