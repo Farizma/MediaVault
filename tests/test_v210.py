@@ -1,4 +1,4 @@
-"""2.1.0: tags lead to the Search page and come off for good, edits go into the .nfo, subtitles, the player window's shape."""
+"""2.0.0, second half: tags lead to the Search page and come off for good, edits go into the .nfo, subtitles, the player window's shape."""
 import json
 import os
 import re

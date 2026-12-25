@@ -291,7 +291,7 @@ def retitle_dated() -> int:
 
 
 def read_file_tags(wait=lambda: None, stopped=lambda: False) -> int:
-    """Titles added before 2.1.0: read the HDR kind, the tags and the subtitle tracks saved inside each file, once. In the background, newest
+    """Titles added before subtitles were read: read the HDR kind, the tags and the subtitle tracks saved inside each file, once. In the background, newest
     first; wait() holds it while something plays. Files on a drive that is not there are read another time."""
     todo = [r for r in db.unread_files() if os.path.isfile(r["file_path"])]
     hp = _headless() if todo else None

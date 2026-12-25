@@ -49,7 +49,7 @@ or take it again any time from Settings › About › Help.
 - **Folder pictures:** on a folder-card tab, choose your own 16:9 picture for a folder, or right-click it ›
   *Generate a picture*: four of its thumbnails side by side, each dragged into place, with an optional banner title.
 - **Spotlight** (Ctrl+K): titles from every tab as you type, plus actors, genres, studios and tags. Its **Search page**
-  combines filters (include or leave out), years, quality and its own sorting.
+  combines filters (include or leave out), years, quality, with or without subtitles, and its own sorting.
 - **Automatic tags** from folders and file names, from what the video really is (4K, HDR10, HEVC, 5.1, 60 fps) and from the
   genres, keywords and people saved inside the file, plus your own rules in the Tag Manager. Yours are never touched.
 - **Filters in each tab:** sort, genre, quality, unwatched, favourites, a watchlist and *Surprise me*.
@@ -67,13 +67,17 @@ or take it again any time from Settings › About › Help.
 ### View More
 - A **3D DVD box** you can spin and zoom, with front, spine, back and disc art. Scraped art first; yours always wins.
   Any Gallery image can become the whole cover, one face, or the banner.
-- Details, audience rating beside your own score, alternate titles (English, romanized, native), tags, notes,
+- Details, audience rating beside your own score, alternate titles (English, romanized, native), notes,
   **cast** with photos, and a **Gallery** of stills.
 - **Actor pages:** click a face in Cast for a full-size photo, their details and biography, and every title of theirs
   in your vault.
-- **Subtitles:** see which a title has, import your own, find one online, or remove a file.
-- **Show in folder**, **Open .nfo**, and for JAV titles the product code (for example SONE-360) under the title.
-- Resume or start over; choose a thumbnail from the video, or generate **screengrabs** for the Gallery.
+- **Tags** you can click to find everything with them, and take off with their x. One you take off stays off.
+- **Subtitles:** see which a title has and in what language, import your own, find one online, or remove a file. Files beside
+  the video or in its *Subs* folder are found by themselves.
+- **Drop pictures** (files, or straight from a web page) or subtitle files anywhere on the details to add them.
+- **Show in folder**, and for JAV titles the product code (for example SONE-360) under the title.
+- Resume or start over; choose a thumbnail from the video, or generate **screengrabs** for the Gallery
+  (rest the pointer on one to see it larger).
 
 <p>
   <img src="docs/images/view-more.png" width="66%" alt="View More">
@@ -88,12 +92,16 @@ or take it again any time from Settings › About › Help.
 - **Fix Scraped Data:** search every source at once, pick several results and take each field from any of them,
   with a translation preview.
 - **Translation:** Japanese titles and synopses into English with DeepL (your key) or Google.
-- **.nfo files (Kodi / Javinizer format):** read on scan, written beside the videos if you tick it, and kept in step
-  both ways: your edits in MediaVault go into the .nfo, and a .nfo you edit is read back in when you save it.
+- **.nfo files (Kodi / Javinizer format):** read on scan, and written beside the videos if you tick it. Your edits in
+  MediaVault, tags included, go into a .nfo that is there straight away. In folders with *Save .nfo files* ticked, one you
+  edit yourself is read back in when you save it.
 
 ### Player
 - mpv or VLC, chosen from your hardware. Track, subtitle and audio-delay controls, speed 0.5×–3×, upscaling,
   HDR tone mapping or passthrough, and 3D / VR formats (180°, 360°, fisheye).
+- **Subtitles** on and off with the CC button (or S).
+- **Fine scrubbing:** drag along the playback line and move the mouse up to slow down.
+- The window keeps the video's shape as you resize it; wheel-click, double-click or F for full screen and back.
 - Skip intro, skip credits into a next-episode countdown, picture in picture, black out other screens,
   snapshot to box art or fanart, and subtitles found online (Subtitle Cat, and OpenSubtitles with a free key).
 - When a video ends: close, stay on a black screen, or play it again. The volume and window size are remembered.

@@ -1,9 +1,17 @@
-## MediaVault Collector 2.1.0
+## MediaVault Collector 2.0.0
 
 **Install or update:** Settings › About › Updates › Download & install (it installs inside the app and reopens),
-or download `MediaVault_v2.1.0_setup.exe` below.
+or download `MediaVault_v2.0.0_setup.exe` below.
 
-### 2.1.0
+### 2.0.0
+🎄 **Merry Christmas and happy holidays!** Thank you for using MediaVault this year. This is its biggest update
+yet: think of it as a gift for your movie nights. Wishing you and yours a warm, restful season and a wonderful new year. 🎁
+
+**Installed 2.0.0 early on December 25?** Download the setup below and run it once more. This build has the same number, so
+MediaVault does not offer it by itself, and it fixes *Clean up unused* deleting artwork that was in use.
+
+- **A new name: MediaVault Collector.** Updating replaces the old app and its shortcuts; your library, settings and
+  sign-ins stay where they are.
 - **Subtitles in View More.** See whether a title has subtitles, in which language, and whether they are inside the video
   or in a file. Import your own (SRT, ASS, SSA, VTT, SUB), pick one from OpenSubtitles, set a missing language, or
   remove a file. On a series, import several at once and each goes to its episode.
@@ -37,10 +45,6 @@ or download `MediaVault_v2.1.0_setup.exe` below.
   are typing in; Esc finishes the edit and saves it.
 - **Descriptions take only the room they need.** The box fits its text (long ones scroll, or drag the corner), and a
   title without one shows *Add description*, which opens the box when clicked.
-
-### 2.0.0
-- **A new name: MediaVault Collector.** Updating replaces the old app and its shortcuts; your library, settings and
-  sign-ins stay where they are.
 - **Opens faster.** The vault appears straight away and its dial spins while the library and its pictures load behind
   it. Before, the window waited for all of that.
 - **Settings regrouped.** Five larger categories (Library, Appearance, Playback, Privacy & Services, About) with tabs
