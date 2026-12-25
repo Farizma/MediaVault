@@ -9,6 +9,7 @@ or download `MediaVault_v2.1.0_setup.exe` below.
   and whether it is machine translated. OpenSubtitles also says when the uploader is trusted.
 - **A progress bar while a subtitle downloads.** The list stays open with a tick on the ones you added, and a failed download
   says why and can be tried again.
+- **Screengrabs zoom sooner:** after half a second on a frame instead of a second and a half, and they grow faster.
 - **Popular Subtitle Cat files are no longer missed** when the site lists them further down.
 - **Links point at the new GitHub address**, MediaVaultCollector.
 

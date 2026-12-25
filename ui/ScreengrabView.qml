@@ -163,7 +163,7 @@ Sheet {
                     readonly property bool resting: hover.hovered && cell.modelData.ok && !cell.spinning && !grid.moving
                     onRestingChanged: if (!resting) zoom.leave(index)
                     Component.onDestruction: zoom.leave(index)
-                    Timer { interval: 1500; running: cell.resting; onTriggered: zoom.show(cell, tile) }
+                    Timer { interval: 500; running: cell.resting; onTriggered: zoom.show(cell, tile) }
                     TapHandler { id: tap; enabled: cell.modelData.ok && !cell.spinning; onTapped: root.toggle(cell.index) }
                 }
             }
@@ -186,7 +186,7 @@ Sheet {
                     index = cell.index; at = cell.modelData.at; f = 1
                 }
                 function leave(i) { if (i === index) { index = -1; f = 0 } }
-                Behavior on f { NumberAnimation { duration: (zoom.f > 0 ? 160 : 260) * Theme.motion; easing.type: Easing.OutCubic } }
+                Behavior on f { NumberAnimation { duration: (zoom.f > 0 ? 120 : 180) * Theme.motion; easing.type: Easing.OutCubic } }
                 visible: f > 0.001
                 width: tile.width + (bigW - tile.width) * f
                 height: tile.height + (bigH - tile.height) * f

@@ -376,9 +376,9 @@ class DropTests(Library):
 
 
 class ScreengrabZoomTests(unittest.TestCase):
-    def test_a_rest_of_a_second_and_a_half_and_clicks_go_through(self):
+    def test_a_short_rest_and_clicks_go_through(self):
         qml = (ROOT / "ui/ScreengrabView.qml").read_text(encoding="utf-8")
-        self.assertIn("Timer { interval: 1500; running: cell.resting; onTriggered: zoom.show(cell, tile) }", qml)
+        self.assertIn("Timer { interval: 500; running: cell.resting; onTriggered: zoom.show(cell, tile) }", qml)
         zoom = qml[qml.index("id: zoom\n"):qml.index("RowLayout {", qml.index("id: zoom\n"))]
         for catcher in ("MouseArea", "TapHandler", "HoverHandler"):
             self.assertNotIn(catcher, zoom)
