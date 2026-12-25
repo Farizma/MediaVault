@@ -1186,6 +1186,11 @@ def delete_tag(name: str) -> None:
         c.execute("DELETE FROM tags WHERE tag_name=?", (name,))
 
 
+def library_stamp() -> tuple:
+    """Changes when titles are added to or leave the library."""
+    return tuple(conn().execute("SELECT COUNT(*), MAX(added_at), TOTAL(rowid) FROM media_items").fetchone())
+
+
 def tagged(name: str) -> list[str]:
     return [r["media_uuid"] for r in conn().execute("SELECT DISTINCT media_uuid FROM tags WHERE tag_name=?", (name,))]
 

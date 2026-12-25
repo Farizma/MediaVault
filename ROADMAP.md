@@ -29,6 +29,7 @@ _Nothing decided yet._
 
 | Version | What came in |
 |---|---|
+| 2.1.1 | Landscape thumbnails are made by themselves for every title |
 | 2.1.0 | Subtitle results show their source, downloads and rating, with a progress bar while one downloads |
 | 2.0.0 | MediaVault Collector: new name, faster start, regrouped Settings, update channels; tags from the video files that lead to Search; subtitles: see, import, find, CC button; fine scrubbing; the player window keeps the video's shape; edits go into the .nfo; 16:9 folder pictures, mouse side buttons; fixed: cleaning up unused artwork deleted art in use |
 | 1.5.15 | A banner about the new name; updates work from the new GitHub address |

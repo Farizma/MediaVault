@@ -933,6 +933,8 @@ class Dashboard(QObject):
         self._idle.timeout.connect(lambda: self.idle_check(idle_seconds()))
         self._idle.start()
         self._thumbs: list = []
+        self._thumb_lock = threading.Lock()       # the thumbnail queue: title -> item, the titles looked at this session
+        self._thumb_todo, self._thumb_busy, self._thumb_tried, self._thumb_swept = {}, False, set(), None
         # a burst of changes (a scan adding files, the folder watcher) becomes one refresh, not one per event
         self._reload_soon = QTimer(self)
         self._reload_soon.setSingleShot(True)
@@ -1222,6 +1224,7 @@ class Dashboard(QObject):
         self.library.view = {"query": query[:200], "sort": sort if sort in dict(SORTS) else "title", "genre": genre,
                              "quality": quality if quality in dict(QUALITIES) else "", "unwatched": bool(unwatched)}
         self.library.reload(None if self._tab < 0 else self._tab)
+        self._auto_thumbs()
 
     # -- a tab's layout: DVD cases (the grid or the shelf) or Landscape (16:9 thumbnails). Saved per folder; -1: All
     @Property(bool, notify=layoutChanged)
@@ -1403,6 +1406,7 @@ class Dashboard(QObject):
         self._subtab_of[self._tab] = rel
         self._refresh_subtabs()
         self.library.reload(self._tab)
+        self._auto_thumbs()
 
     # -- a folder's subfolders: each can be left out of the library (with everything inside it)
     @Slot(int)
@@ -1451,60 +1455,105 @@ class Dashboard(QObject):
         self.reload()
 
     def _auto_thumbs(self):
-        """A Landscape tab: titles with no wide picture at all get a frame from their video, once, in the background."""
-        if not self.library.landscape:
-            return
-        tried = self.__dict__.setdefault("_thumb_tried", set())
+        """Landscape tabs: titles with no wide picture at all get a frame from their video, once, in the background. The
+        cards on screen go first; then every other title of every Landscape tab, opened or not (looked through again only
+        when the library, or which tabs are Landscape, changed)."""
+        closed, dirs = self.private_closed(), set(db.hidden("landscape_dirs"))
+        dirs -= closed
+        tried = self._thumb_tried
+        if self.library.landscape and self._thumb_todo:           # waiting already, and now on screen: to the front
+            with self._thumb_lock:
+                seen = {r["key"] for r in self.library._rows}
+                self._thumb_todo = dict(sorted(self._thumb_todo.items(), key=lambda x: x[0] not in seen))
         cards = [r["_card"] for r in self.library._rows if not r["offline"] and not r["key"].startswith("set:")
-                 and r["key"] not in tried]
-        if not cards or getattr(self, "_thumb_job", None):
+                 and r["key"] not in tried] if self.library.landscape else []
+        now = (sorted(dirs), sorted(closed), db.library_stamp()) if dirs else None
+        sweep, self._thumb_swept = now is not None and now != self._thumb_swept, now
+        if not cards and not sweep:
             return
         tried.update(c["key"] for c in cards)     # each card is checked once a session
 
         def find():       # thousands of file checks: off the interface's thread, so the tab opens at once
             try:
                 files = FolderIndex()
-                todo = [c["key"] for c in cards if not wide_picture(c, art_item(c), files)]
-                self._make_thumbs([(k, it) for k in todo if (it := self._target(k))])
+                bare = lambda cs: [(c["key"], it) for c in cs if not wide_picture(c, art_item(c), files)    # noqa: E731
+                                   and (it := self._target(c["key"]))]
+                self._make_thumbs(bare(cards), first=True)
+                online = {d["id"]: os.path.isdir(d["folder_path"]) for d in db.list_directories()} if sweep else {}
+                for tab in sorted(dirs, reverse=True) if sweep else ():
+                    rest = db.list_library(None if tab < 0 else tab)
+                    if tab < 0:
+                        rest = db.visible_in_all(rest, db.search_index())
+                    rest = [c for c in rest if c["key"] not in tried and not c["key"].startswith("set:")
+                            and c["parent_directory_id"] not in closed and online.get(c["parent_directory_id"])]
+                    tried.update(c["key"] for c in rest)
+                    self._make_thumbs(bare(rest))
             except Exception:
                 log.warning("looking for missing thumbnails", exc_info=True)
         threading.Thread(target=find, daemon=True, name="thumb-check").start()
 
-    def _make_thumbs(self, items: list):
-        """[(key, item)]: a frame from each video as its thumbnail, in the background; the library refreshes after."""
-        if not items or getattr(self, "_thumb_job", None):
-            return
-
-        def work():
-            from utils import progress
-            made = 0
-            try:
-                hp = media_probe.HeadlessPlayer()
-            except Exception:
-                log.info("no libmpv: Landscape thumbnails are not made from the videos")
-                self._thumb_job = None
+    def _make_thumbs(self, items: list, first: bool = False):
+        """[(key, item)]: a frame from each video as its thumbnail, in the background, one queue for everyone who asks.
+        first: before what is waiting. The library refreshes every few seconds, so they show as they are made."""
+        with self._thumb_lock:
+            fresh = [(k, it) for k, it in items if first or k not in self._thumb_todo]
+            self._thumb_todo = {**dict(fresh), **{k: v for k, v in self._thumb_todo.items() if k not in dict(fresh)}} if first \
+                else {**self._thumb_todo, **dict(fresh)}
+            if not self._thumb_todo or self._thumb_busy:
                 return
-            try:
-                with progress.task("Making thumbnails", total=len(items)) as t:
-                    for key, it in items:
-                        t.step(detail=it["title"])
-                        try:
-                            if not hp.open(it["file_path"]):
-                                continue
-                            dur = it["duration"] or hp.info().get("duration") or 0
-                            frame = hp.frame_at(min(dur * 0.2, 600) if dur else 30)
-                            if frame is not None:
-                                scraper.save_webp(frame, scraper.thumb_path(art_item({**it, "key": key})), box=scraper.THUMB_BOX)
-                                made += 1
-                        except Exception:
-                            log.warning("thumbnail for %s", it["title"], exc_info=True)
-            finally:
-                hp.close()
-                self._thumb_job = None
-            if made:
-                self.libraryChanged.emit()
-        self._thumb_job = threading.Thread(target=work, daemon=True, name="thumbs")
-        self._thumb_job.start()
+            self._thumb_busy = True
+        threading.Thread(target=self._thumb_work, daemon=True, name="thumbs").start()
+
+    def _thumb_next(self):
+        """The next title to do; None when there are none left (the worker is then done)."""
+        with self._thumb_lock:
+            if not self._thumb_todo:
+                self._thumb_busy = False
+                return None
+            key = next(iter(self._thumb_todo))
+            return key, self._thumb_todo.pop(key)
+
+    def _thumb_work(self):
+        from utils import progress
+        try:
+            hp = media_probe.HeadlessPlayer()
+        except Exception:
+            log.info("no libmpv: Landscape thumbnails are not made from the videos")
+            with self._thumb_lock:
+                self._thumb_todo, self._thumb_busy = {}, False
+            return
+        done = made = 0
+        shown = time.monotonic()
+        try:
+            with progress.task("Making thumbnails", total=len(self._thumb_todo)) as t:
+                while job := self._thumb_next():
+                    key, it = job
+                    while (getattr(self.app.engine, "state", None) or {}).get("active") is True:       # not while something plays
+                        time.sleep(2)
+                    t.update(total=done + 1 + len(self._thumb_todo))
+                    t.step(detail=it["title"])
+                    done += 1
+                    try:
+                        if not hp.open(it["file_path"]):
+                            continue
+                        dur = it["duration"] or hp.info().get("duration") or 0
+                        frame = hp.frame_at(min(dur * 0.2, 600) if dur else 30)
+                        if frame is not None:
+                            scraper.save_webp(frame, scraper.thumb_path(art_item({**it, "key": key})), box=scraper.THUMB_BOX)
+                            made += 1
+                    except Exception:
+                        log.warning("thumbnail for %s", it["title"], exc_info=True)
+                    if made and time.monotonic() - shown > 3:
+                        made, shown = 0, time.monotonic()
+                        self.libraryChanged.emit()
+        except Exception:                          # never left marked as busy: nothing would be made again
+            log.exception("making thumbnails")
+            with self._thumb_lock:
+                self._thumb_busy = False
+        finally:
+            hp.close()
+        if made:
+            self.libraryChanged.emit()
 
     @Slot(bool)
     def setShelf(self, on: bool):
@@ -1734,6 +1783,7 @@ class Dashboard(QObject):
         """The Favourites / Watchlist pills: "" shows everything."""
         self.library.mark = kind if kind in db.MARKS else ""
         self.library.reload(None if self._tab < 0 else self._tab)
+        self._auto_thumbs()
 
     # -- things done to one card or to a selection of them (right-click menu, selection bar)
     @Slot("QVariantList", bool)
@@ -1872,11 +1922,11 @@ class Dashboard(QObject):
         deck = billboard_deck(cards, self._bb_keys)
         self._bb_keys = [i["key"] for i in deck["items"]]
         # titles in the carousel with no wide picture at all (no banner, Gallery or fanart): a frame from the video
-        tried = self.__dict__.setdefault("_thumb_tried", set())
+        tried = self._thumb_tried
         by_key = {c["key"]: c for c in cards}
         bare = [k for k in self._bb_keys if k in by_key and not k.startswith(("set:", "show:")) and k not in tried
                 and not banner_for(by_key[k]) and not scraper.fanart_path(by_key[k]).exists()]
-        if bare and not getattr(self, "_thumb_job", None):
+        if bare:
             tried.update(bare)
             self._make_thumbs([(k, it) for k in bare if (it := self._target(k))])
         if deck != self._billboard:         # unchanged: the carousel keeps its slide and timer

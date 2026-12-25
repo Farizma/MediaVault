@@ -1,7 +1,14 @@
-## MediaVault Collector 2.1.0
+## MediaVault Collector 2.1.1
 
 **Install or update:** Settings › About › Updates › Download & install (it installs inside the app and reopens),
-or download `MediaVault_v2.1.0_setup.exe` below.
+or download `MediaVault_v2.1.1_setup.exe` below.
+
+### 2.1.1
+- **Fixed: Landscape thumbnails that never appeared** until you swapped to the grid and back. Opening a folder or using a filter
+  did not ask for them, and a request made while others were being made was lost.
+- **Every Landscape tab gets its thumbnails by itself**, in the background, without opening its folders. The folder you open
+  goes first, and it pauses while a video plays.
+- **Thumbnails show as they are made**, every few seconds, instead of all at the end.
 
 ### 2.1.0
 - **The CC button opens its own Subtitles panel**, growing out of the button: on or off, which subtitles, finding some
