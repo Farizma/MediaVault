@@ -2,7 +2,7 @@
 
 Status: 🟢 planned (decided, not built) · 💡 proposed (not decided yet) · ✅ shipped.
 Ideas move from Proposed to Planned once we choose to build them. Requests are welcome as
-[issues](https://github.com/Farizma/MediaVault/issues).
+[issues](https://github.com/Farizma/MediaVaultCollector/issues).
 
 ## 🟢 Planned
 

@@ -20,9 +20,9 @@ AppName=MediaVault Collector
 AppVersion={#AppVersion}
 AppVerName=MediaVault Collector {#AppVersion}
 AppPublisher=Farizma
-AppPublisherURL=https://github.com/Farizma/MediaVault
-AppSupportURL=https://github.com/Farizma/MediaVault/issues
-AppUpdatesURL=https://github.com/Farizma/MediaVault/releases
+AppPublisherURL=https://github.com/Farizma/MediaVaultCollector
+AppSupportURL=https://github.com/Farizma/MediaVaultCollector/issues
+AppUpdatesURL=https://github.com/Farizma/MediaVaultCollector/releases
 ; numbers only: a beta is 2.0.0-beta.7
 VersionInfoVersion={#NumericVersion}
 DefaultDirName={autopf}\MediaVault Collector

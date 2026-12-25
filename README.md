@@ -1,8 +1,8 @@
 # MediaVault Collector
 
-[![Release](https://img.shields.io/github/v/release/Farizma/MediaVault?label=release&color=blue)](https://github.com/Farizma/MediaVault/releases/latest)
-[![Downloads](https://img.shields.io/github/downloads/Farizma/MediaVault/total?label=downloads&color=yellowgreen)](https://github.com/Farizma/MediaVault/releases)
-[![License: MIT](https://img.shields.io/github/license/Farizma/MediaVault?label=license&color=green)](LICENSE)
+[![Release](https://img.shields.io/github/v/release/Farizma/MediaVaultCollector?label=release&color=blue)](https://github.com/Farizma/MediaVaultCollector/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/Farizma/MediaVaultCollector/total?label=downloads&color=yellowgreen)](https://github.com/Farizma/MediaVaultCollector/releases)
+[![License: MIT](https://img.shields.io/github/license/Farizma/MediaVaultCollector?label=license&color=green)](LICENSE)
 
 A Windows media library and player. Point it at your folders and it keeps the library up to date by itself:
 it finds new videos, looks up covers and details, and plays everything in a full-screen player with glass controls.
@@ -13,7 +13,7 @@ PySide6 + QML front end, Python back end, mpv or VLC for playback.
 
 ## Download
 
-Get the latest **MediaVault_v…_setup.exe** from [Releases](https://github.com/Farizma/MediaVault/releases/latest) and run it.
+Get the latest **MediaVault_v…_setup.exe** from [Releases](https://github.com/Farizma/MediaVaultCollector/releases/latest) and run it.
 The setup installs wherever you choose: your user folder needs no administrator rights, while Program Files
 or "Install for all users" asks Windows for permission.
 
@@ -128,7 +128,7 @@ or take it again any time from Settings › About › Help.
 ## Roadmap
 
 Ideas not built yet, and the full history of what shipped in each version: [ROADMAP.md](ROADMAP.md).
-Release notes for each version are on the [Releases](https://github.com/Farizma/MediaVault/releases) page.
+Release notes for each version are on the [Releases](https://github.com/Farizma/MediaVaultCollector/releases) page.
 
 ## Run from source
 
@@ -147,5 +147,5 @@ pre-release for that channel instead, `v<version>-beta.<build>`.
 
 ## Reporting a problem
 
-Open an [issue](https://github.com/Farizma/MediaVault/issues) with what you did and what happened.
+Open an [issue](https://github.com/Farizma/MediaVaultCollector/issues) with what you did and what happened.
 The log is at `%LOCALAPPDATA%\MediaVault\media_vault.log`; attaching it helps a lot.
