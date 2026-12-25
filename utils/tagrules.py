@@ -128,9 +128,24 @@ def matches(rule: dict, item: dict, info: dict) -> bool:
     return False
 
 
-def computed_tags(item: dict, info: dict, root: str, rules: list[dict], names: bool = True) -> list[str]:
-    """Every computed tag for one title, without the prefix: from names (optional), the age rating, then your rules."""
+def sources() -> dict:
+    """Which automatic tags are on (Settings > Library), as computed_tags takes them."""
+    return {k: db.get_setting(s, "1") != "0" for k, s in (("names", "auto_tags"), ("details", "detail_tags"), ("inside", "file_tags"))}
+
+
+def computed_tags(item: dict, info: dict, root: str, rules: list[dict], names: bool = True, details: bool = False,
+                  inside: bool = False) -> list[str]:
+    """Every computed tag for one title, without the prefix: from names, the video's details, what is saved inside the
+    file (each optional), the age rating, then your rules."""
     out = autotag.tags_for(item["file_path"], root, item["media_type"] == "show") if names else []
+    if details:
+        real = autotag.details_for(item, out)
+        for known, group in ((item.get("resolution"), 0), (item.get("codec"), 3)):     # the file knows better than its name
+            if known:
+                out = [t for t in out if t not in [g for _, g in autotag.GROUPS[group]]]
+        out += real
+    if inside:
+        out += autotag.file_info(item)["tags"]
     if item.get("certification"):
         out.append(f"Rated {item['certification']}")
     out += [r["tag"] for r in rules if matches(r, item, info)]
@@ -155,14 +170,14 @@ def retag_all(directories=None) -> int:
     """Work out every computed tag again (names, age rating, rules) for these folders (default: all). Returns
     titles with at least one computed tag."""
     rules = load()
-    names = db.get_setting("auto_tags", "1") != "0"
+    on = sources()
     index = db.search_index()
     dirs = directories if directories is not None else db.list_directories()
     pairs, uids = [], []
     for d in dirs:
         for it in db.list_media(d["id"]):
             uids.append(it["uuid"])
-            pairs += [(it["uuid"], autotag.PREFIX + t) for t in computed_tags(it, index.get(it["uuid"], {}), d["folder_path"], rules, names)]
+            pairs += [(it["uuid"], autotag.PREFIX + t) for t in computed_tags(it, index.get(it["uuid"], {}), d["folder_path"], rules, **on)]
     with db._tx() as c:
         c.executemany("DELETE FROM tags WHERE media_uuid=? AND tag_name LIKE 'auto:%'", [(u,) for u in uids])
         c.executemany("INSERT INTO tags (media_uuid, tag_name) VALUES (?,?)", pairs)

@@ -62,6 +62,7 @@ class App:
         from watcher import Watcher
 
         self.db, self.initial, self.ready = db, initial, False
+        self._closing = threading.Event()
         # started by opening a video in Windows (double-click, Open with): only the player shows; the library
         # window stays hidden and MediaVault ends with the player. Shown after all if it must be (setup, sign-in).
         self.player_only = bool(initial) and os.path.isfile(initial.strip().strip('"'))
@@ -277,6 +278,17 @@ class App:
                 logging.warning("box set banners: will try again at the next start", exc_info=True)
         if changed:
             self.dashboard.libraryChanged.emit()
+        # titles from before 2.0.0: what each file says about itself, for the automatic tags (carries on next start)
+        from watcher import read_file_tags
+
+        def wait():
+            while self.engine.state.get("active") and not self._closing.wait(2):
+                pass
+        try:
+            if read_file_tags(wait, self._closing.is_set) and not self._closing.is_set():
+                self.dashboard.libraryChanged.emit()
+        except Exception:
+            logging.warning("reading file tags: will carry on at the next start", exc_info=True)
 
     # -- library
     def add_directory(self, path, tab=None, scrape=True, parts=None, source="tmdb"):
@@ -445,6 +457,7 @@ class App:
             self.handle_arg(pending)
 
     def shutdown(self):
+        self._closing.set()
         try:
             self.dashboard.stream.stop()
             self.engine.stop()

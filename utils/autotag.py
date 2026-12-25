@@ -7,6 +7,7 @@ a folder named by a code (SONE-360) and very long names (a title's own folder).
 From the file name: resolution, HDR / Dolby Vision, source (Blu-ray, Remux, Web, DVD), video codec, audio format,
 edition (Director's Cut, Extended, IMAX, ...), 3D, multi-language, the release group of an anime file, and the decade.
 """
+import json
 import os
 import re
 
@@ -37,6 +38,38 @@ GROUPS = [
 ]
 _GROUPS = [[(re.compile(p, re.I), t) for p, t in g] for g in GROUPS]
 _RELEASE = re.compile(r"^\[([^\]]{2,30})\]")          # anime fansub / release group: "[SubsPlease] Title - 07.mkv"
+
+
+def details_for(item: dict, named: list[str]) -> list[str]:
+    """Tags from what the file really is (resolution, HDR, video codec, surround sound, high frame rate). named: the
+    tags its name gave, which only say what a kind of detail the file did not."""
+    has = lambda group: any(t in named for _, t in GROUPS[group])      # noqa: E731
+    out = []
+    res = item.get("resolution")
+    if res:
+        out.append(res if res in ("4K", "1440p", "1080p", "720p") else "SD")
+    if file_info(item)["hdr"] and not has(1):         # a name can know more: Dolby Vision or HDR10+ on top of HDR10
+        out.append(file_info(item)["hdr"])
+    if item.get("codec"):
+        out.append(item["codec"])
+    channels, _, audio = (item.get("audio_layout") or "").partition(" ")
+    if channels in ("5.1", "7.1"):
+        out.append(channels)
+    fmt = {"TRUEHD": "TrueHD", "DTS": "DTS", "EAC3": "Dolby Digital Plus", "AC3": "Dolby Digital", "FLAC": "FLAC"}.get(audio)
+    if fmt and not has(4):
+        out.append(fmt)
+    if (item.get("frame_rate") or 0) >= 47:
+        out.append(f"{round(item['frame_rate'])} fps")
+    return out
+
+
+def file_info(item: dict) -> dict:
+    """What was read from the file itself: {"hdr": "", "tags": []}."""
+    try:
+        d = json.loads(item.get("file_tags") or "{}")
+        return {"hdr": d.get("hdr") or "", "tags": list(d.get("tags") or [])}
+    except (ValueError, TypeError, AttributeError):
+        return {"hdr": "", "tags": []}
 
 
 def _same_as_title(folder: str, stem: str) -> bool:

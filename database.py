@@ -57,6 +57,7 @@ CREATE TABLE IF NOT EXISTS media_items (
     romaji_title TEXT,                  -- anime: the title in Latin letters (AniList romaji)
     alt_titles TEXT,                    -- JSON: other titles grouped english / romanized / native / other
     anilist_id INTEGER,
+    file_tags TEXT,                     -- JSON read from the file: {"hdr": "HDR10", "tags": [genres, people ... saved in it]}; NULL = not read yet
     tpdb_id TEXT,                       -- the adult database's id: ThePornDB "scenes:<id>" / "movies:<id>" / "jav:<id>", r18.dev "r18:<content id>"
     FOREIGN KEY(parent_directory_id) REFERENCES scanned_directories(id)
 );
@@ -153,7 +154,7 @@ CREATE INDEX IF NOT EXISTS idx_tags_media ON tags(media_uuid);
 # Columns of media_items that the user may edit. Everything else is read-only
 # (taken from the container headers) and is never touched by update_media().
 EDITABLE = ("title", "synopsis", "release_date")
-_TECH = ("duration", "resolution", "codec", "container", "audio_layout", "frame_rate")
+_TECH = ("duration", "resolution", "codec", "container", "audio_layout", "frame_rate", "file_tags")
 _COLS = ("uuid", "file_path", "parent_directory_id", "title", "media_type",
          "release_date", "synopsis", "tmdb_id", "collection_id", "collection_name", "score", "anilist_id", "tpdb_id",
          "certification", "original_title", "romaji_title", "alt_titles") + _TECH
@@ -255,7 +256,7 @@ def init_db() -> None:
         c.execute("UPDATE scanned_directories SET sort_order = id")   # keep the order they were added in
     for col, kind in (("tmdb_id", "INTEGER"), ("collection_id", "INTEGER"), ("collection_name", "TEXT"), ("score", "REAL"), ("anilist_id", "INTEGER"),
                       ("certification", "TEXT"), ("original_title", "TEXT"), ("romaji_title", "TEXT"),
-                      ("alt_titles", "TEXT"), ("tpdb_id", "TEXT"), ("episode_title", "TEXT"), ("episode_synopsis", "TEXT"), ("score_source", "TEXT")):
+                      ("alt_titles", "TEXT"), ("tpdb_id", "TEXT"), ("episode_title", "TEXT"), ("episode_synopsis", "TEXT"), ("score_source", "TEXT"), ("file_tags", "TEXT")):
         if col not in cols:
             c.execute(f"ALTER TABLE media_items ADD COLUMN {col} {kind}")
     # person ids wrapped negative by 1.5.0-1.5.3 (a 32-bit int in the actor pages): back to their real ids
@@ -1504,6 +1505,17 @@ def hidden(kind: str) -> list:
         return list(json.loads(get_setting(f"hidden_{kind}", "[]")))
     except (TypeError, ValueError):
         return []
+
+
+def unread_files() -> list[dict]:
+    """Titles whose file has not been read for its own tags yet (added before 2.0.0): uuid and path."""
+    return [dict(r) for r in conn().execute("SELECT uuid, file_path FROM media_items WHERE file_tags IS NULL ORDER BY added_at DESC")]
+
+
+def set_file_tags(pairs) -> None:
+    """[(file_tags JSON, uuid)]"""
+    with _tx() as c:
+        c.executemany("UPDATE media_items SET file_tags=? WHERE uuid=?", list(pairs))
 
 
 def set_hidden(kind: str, values) -> None:

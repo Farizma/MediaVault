@@ -140,5 +140,53 @@ class SettingsTests(unittest.TestCase):
         self.assertEqual(len(tabs), len(set(tabs)))
 
 
+class FileTagTests(unittest.TestCase):
+    ITEM = {"file_path": os.path.join("D:", os.sep, "V", "Trip 720p x264 HDR.mkv"), "media_type": "movie", "resolution": "1080p", "codec": "HEVC",
+            "audio_layout": "5.1 AC3", "frame_rate": 59.94, "file_tags": '{"hdr": "HDR10", "tags": ["Travel"]}'}
+
+    def tags(self, item=None, **on):
+        from utils import tagrules
+        return tagrules.computed_tags(item or self.ITEM, {}, os.path.join("D:", os.sep, "V"), [], **on)
+
+    def test_only_what_makes_a_tag_is_taken_from_a_file(self):
+        from utils.media_probe import MAX_TAGS, embedded_tags
+        got = embedded_tags({"GENRE": "Travel, Nature;travel", "Artist": "Smith, John", "keywords": "https://x.example, 123, sea",
+                             "title": "A title", "comment": "Hello there", "encoder": "Lavf", "studio": "Unknown"})
+        self.assertEqual(got, ["Travel", "Nature", "sea", "Smith, John"])
+        self.assertEqual(embedded_tags(None), [])
+        self.assertEqual(len(embedded_tags({"genre": ",".join(f"Kind {i}" for i in range(50))})), MAX_TAGS)
+
+    def test_the_file_knows_better_than_its_name(self):
+        got = self.tags(details=True)
+        for t in ("1080p", "HEVC", "HDR", "5.1", "Dolby Digital", "60 fps"):
+            self.assertIn(t, got)
+        for t in ("720p", "H.264", "HDR10", "Travel"):
+            self.assertNotIn(t, got)
+        self.assertIn("720p", self.tags({**self.ITEM, "resolution": None, "codec": None}, details=True))     # not read: the name's
+
+    def test_each_source_has_its_own_switch(self):
+        self.assertEqual(self.tags(names=False, inside=True), ["Travel"])
+        self.assertEqual(self.tags(names=False), [])
+        self.assertEqual(self.tags({**self.ITEM, "file_tags": "broken"}, names=False, inside=True), [])
+
+    def test_older_titles_are_read_once_and_your_tags_stay(self):
+        import watcher
+        db.init_db()
+        d = Path(tempfile.mkdtemp())
+        (d / "a.mp4").write_bytes(b"")
+        did = db.add_directory(str(d), "T", False)
+        rows = [{"uuid": db.file_id(str(p)), "file_path": db.norm(str(p)), "parent_directory_id": did, "title": p.stem, "media_type": "clip"}
+                for p in (d / "a.mp4", d / "unplugged.mp4")]
+        db.add_items(rows)
+        db.add_tag(rows[0]["uuid"], "Mine")
+        player = mock.Mock()
+        with mock.patch.object(watcher, "_headless", return_value=player), mock.patch.object(db, "unread_files", return_value=rows), \
+                mock.patch.object(watcher.media_probe, "probe", return_value={"file_tags": '{"hdr": "", "tags": ["Sea"]}'}) as probe:
+            self.assertEqual(watcher.read_file_tags(), 1)                    # the missing file waits for another time
+        probe.assert_called_once()
+        self.assertEqual({"auto:Sea", "Mine"} - set(db.tags_for(rows[0]["uuid"])), set())
+        self.assertEqual([r["uuid"] for r in db.unread_files() if r["uuid"] in [x["uuid"] for x in rows]], [rows[1]["uuid"]])
+
+
 if __name__ == "__main__":
     unittest.main()

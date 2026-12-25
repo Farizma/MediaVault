@@ -14,6 +14,10 @@ or download `MediaVault_v2.0.0_setup.exe` below.
   Developer mode (Settings › About › Advanced) adds Nightly, for testing.
 - **What MediaVault uses folds away**, with a number when something can be updated or installed. Unfolded, *Hide up to
   date* leaves only those.
+- **Tags from the video itself.** Titles are tagged with what the file really is (4K, HDR10, HEVC, 5.1, 60 fps), even
+  when its name says otherwise, and with the genres, keywords, people and studio saved inside it. Videos already in
+  your library are read once, in the background. Each has a switch under Settings › Library › Folders; tags you typed are
+  never touched.
 - **Folder cards are 16:9.** Folder pictures, the generated ones and your own, are landscape now, and so is the frame
   in *Choose a picture*. Cards are wider to start with (the size slider goes further too).
 - **Mouse side buttons.** Back closes the window you are in, else goes to where you were (tab, folder, Search page,

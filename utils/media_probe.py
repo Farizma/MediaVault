@@ -3,7 +3,9 @@
 Not in the spec's file tree: probe and thumbnail grabber share one headless
 player, so they live here instead of being written twice.
 """
+import json
 import logging
+import re
 import time
 from pathlib import Path
 
@@ -37,6 +39,26 @@ def channel_label(raw: str) -> str:
     return raw
 
 
+# what a file says about itself that makes a good tag (names as ffmpeg / mpv give them, any case). Its title,
+# description, comments, dates and encoder do not.
+_LISTS = ("genre", "keywords", "keyword", "tags")                                       # "Drama, Comedy" is two
+_NAMES = ("artist", "album_artist", "performer", "actor", "director", "studio", "production_studio", "publisher", "network")
+_JUNK = {"unknown", "other", "none", "misc", "undefined", "n/a", "various", "various artists", "video", "default"}
+MAX_TAGS = 12
+
+
+def embedded_tags(metadata: dict | None) -> list[str]:
+    """The genres, keywords, people and studio saved inside a file, as tag names. Links, codes and long text are left out."""
+    data = {str(k).casefold(): str(v) for k, v in (metadata or {}).items() if v}
+    found = [t for keys, split in ((_LISTS, r"[;,|\0\n]"), (_NAMES, r"[;|\0\n]"))       # "Smith, John" stays one name
+             for k in keys if k in data for t in re.split(split, data[k])]
+    out = {}
+    for t in (" ".join(x.split()).strip(" #\"'") for x in found):
+        if 2 <= len(t) <= 40 and t.casefold() not in _JUNK and re.search(r"[^\W\d_]", t) and not re.search(r"https?:|www\.|\.com\b", t, re.I):
+            out.setdefault(t.casefold(), t)
+    return list(out.values())[:MAX_TAGS]
+
+
 class HeadlessPlayer:
     """libmpv with no window and no sound. Reusable: open() can be called again."""
 
@@ -67,7 +89,14 @@ class HeadlessPlayer:
                 "frame_rate": round(float(fps), 3) if fps else None,
                 "resolution": resolution_label(p.width or 0, p.height or 0),
                 "codec": _CODECS.get(fmt, fmt.upper() or None),
-                "audio_layout": layout or None}
+                "audio_layout": layout or None,
+                "file_tags": json.dumps({"hdr": self._hdr(), "tags": embedded_tags(p.metadata)}, ensure_ascii=False)}
+
+    def _hdr(self) -> str:
+        v = self._p.video_params or {}
+        if v.get("colormatrix") == "dolbyvision":
+            return "Dolby Vision"
+        return {"pq": "HDR10", "hlg": "HLG"}.get(v.get("gamma"), "")
 
     def frame_at(self, seconds: float):
         """Raw frame as a PIL image, straight into RAM (nothing is written to disk)."""
@@ -89,7 +118,7 @@ class HeadlessPlayer:
 
 def probe(path, player: HeadlessPlayer | None = None) -> dict:
     """Technical fields for media_items. Without libmpv only the container is known."""
-    result = {"duration": None, "resolution": None, "codec": None, "audio_layout": None, "frame_rate": None,
+    result = {"duration": None, "resolution": None, "codec": None, "audio_layout": None, "frame_rate": None, "file_tags": None,
               "container": Path(path).suffix.lower()}
     own = None
     try:

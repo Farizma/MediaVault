@@ -68,7 +68,7 @@ def _index(directory: dict, new: list, t, taken=frozenset()) -> int:
     source = directory.get("source") or "tmdb"
     adult = source in ADULT                    # scenes and movies (ThePornDB), JAV (r18.dev): each file is its own title
     parts = directory["id"] in set(db.hidden("partsets_dirs"))   # "Title Ep 2" is part of a box set, not an episode
-    auto = db.get_setting("auto_tags", "1") != "0"     # tags from folders and file names (Settings > Library)
+    auto = tagrules.sources()                  # automatic tags: names, video details, saved in the file (Settings > Library)
     hp = _headless()
     rows, tags = [], []
     try:
@@ -101,7 +101,7 @@ def _index(directory: dict, new: list, t, taken=frozenset()) -> int:
         info = {"genres": [t[6:] for u, t in tags if u == row["uuid"] and t.startswith("genre:")],
                 "tags": [t for u, t in tags if u == row["uuid"] and ":" not in t]}
         tags.extend((row["uuid"], autotag.PREFIX + t)
-                    for t in tagrules.computed_tags(row, info, directory["folder_path"], rules, auto))
+                    for t in tagrules.computed_tags(row, info, directory["folder_path"], rules, **auto))
     # files taken from another tab get this tab's details where its database found them
     found = {r["uuid"] for r, _ in rows if r["uuid"] in taken and (r.get("tmdb_id") or r.get("anilist_id") or r.get("tpdb_id"))}
     db.add_items([r for r, _ in rows], tags, found)  # the one collective write
@@ -287,6 +287,32 @@ def retitle_dated() -> int:
     if changed:
         log.info("titled %d dated file names again", changed)
     return changed
+
+
+def read_file_tags(wait=lambda: None, stopped=lambda: False) -> int:
+    """Titles added before 2.0.0: read the HDR kind and the tags saved inside each file, once. In the background, newest
+    first; wait() holds it while something plays. Files on a drive that is not there are read another time."""
+    todo = [r for r in db.unread_files() if os.path.isfile(r["file_path"])]
+    hp = _headless() if todo else None
+    if not hp:
+        return 0
+    done = []
+    try:
+        with progress.task("Reading what your videos say about themselves", total=len(todo)) as t:
+            for r in todo:
+                wait()
+                if stopped():
+                    break
+                t.step(detail=Path(r["file_path"]).name)
+                done.append((media_probe.probe(r["file_path"], hp)["file_tags"] or "{}", r["uuid"]))   # {}: unreadable, not asked again
+                if len(done) % 25 == 0:
+                    db.set_file_tags(done[-25:])
+    finally:
+        hp.close()
+        db.set_file_tags(done)
+    if done and not stopped():
+        tagrules.retag_all()
+    return len(done)
 
 
 def retag(directory: dict) -> int:

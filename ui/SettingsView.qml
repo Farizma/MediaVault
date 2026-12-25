@@ -892,10 +892,24 @@ Item {
                             text: "Tag titles from their folders and file names"
                             hint: "Sub-folders (Action, Kids ...), 4K / HDR, Remux / Blu-ray / Web, codec, Atmos / DTS, editions, 3D, the decade, the age rating"
                             checked: Backend.setting("auto_tags") !== "0"
-                            onToggled: Backend.setSetting("auto_tags", checked ? "1" : "0")
+                            onToggled: { Backend.setSetting("auto_tags", checked ? "1" : "0"); Backend.applyTagRules() }
                         }
-                        GlassButton { small: true; label: "Work out tags again"; tip: "Names, age ratings and your rules, for the whole library"
+                        GlassButton { small: true; label: "Work out tags again"; tip: "Names, video details, age ratings and your rules, for the whole library"
                             onClicked: Backend.applyTagRules() }
+                    }
+                    Toggle {
+                        Layout.fillWidth: true
+                        text: "Tag titles with their video details"
+                        hint: "What the file really is, whatever its name says: 4K, 1080p, HDR10, Dolby Vision, HEVC, 5.1, 60 fps"
+                        checked: Backend.setting("detail_tags") !== "0"
+                        onToggled: { Backend.setSetting("detail_tags", checked ? "1" : "0"); Backend.applyTagRules() }
+                    }
+                    Toggle {
+                        Layout.fillWidth: true
+                        text: "Tag titles with the information saved inside the file"
+                        hint: "Genres, keywords, artists or actors, director and studio, when the file has them. Read when a video is added."
+                        checked: Backend.setting("file_tags") !== "0"
+                        onToggled: { Backend.setSetting("file_tags", checked ? "1" : "0"); Backend.applyTagRules() }
                     }
                 }
 

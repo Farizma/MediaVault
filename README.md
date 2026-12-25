@@ -50,6 +50,8 @@ or take it again any time from Settings › About › Help.
   *Generate a picture*: four of its thumbnails side by side, each dragged into place, with an optional banner title.
 - **Spotlight** (Ctrl+K): titles from every tab as you type, plus actors, genres, studios and tags. Its **Search page**
   combines filters (include or leave out), years, quality and its own sorting.
+- **Automatic tags** from folders and file names, from what the video really is (4K, HDR10, HEVC, 5.1, 60 fps) and from the
+  genres, keywords and people saved inside the file, plus your own rules in the Tag Manager. Yours are never touched.
 - **Filters in each tab:** sort, genre, quality, unwatched, favourites, a watchlist and *Surprise me*.
 - **Three layouts per tab:** Grid, Shelf (DVD spines) and Landscape (16:9 thumbnails).
 - **Continue Watching** and **Recently Added** rows, and a recommended billboard.
