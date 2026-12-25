@@ -1,6 +1,6 @@
 // Gallery > Generate screengrabs: how many, then that many frames from random moments of the video (one from each
 // part of it, never its first or last 8 %). Click frames to keep them; Reroll unselected grabs new ones for the
-// rest, each from a new moment in its own part; Add puts the kept ones in the Gallery. Frames stay in RAM until then.
+// rest, each from a new moment in its own part; Add puts the kept ones in the Gallery. Frames stay in RAM until then. Rest the pointer on a frame to see it larger.
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -95,6 +95,7 @@ Sheet {
         visible: root.step === "grid"
         spacing: 12
         Item {
+            id: area
             Layout.fillWidth: true; Layout.fillHeight: true
             Column {
                 anchors.centerIn: parent; spacing: 12; visible: root.busy
@@ -159,7 +160,48 @@ Sheet {
                         }
                     }
                     HoverHandler { id: hover; cursorShape: Qt.PointingHandCursor }
+                    readonly property bool resting: hover.hovered && cell.modelData.ok && !cell.spinning && !grid.moving
+                    onRestingChanged: if (!resting) zoom.leave(index)
+                    Component.onDestruction: zoom.leave(index)
+                    Timer { interval: 1500; running: cell.resting; onTriggered: zoom.show(cell, tile) }
                     TapHandler { id: tap; enabled: cell.modelData.ok && !cell.spinning; onTapped: root.toggle(cell.index) }
+                }
+            }
+            // the frame under the pointer, larger: grows out of its tile and shrinks back into it when you leave. It takes no
+            // clicks, so a click still picks the frame below
+            Rectangle {
+                id: zoom
+                property int index: -1
+                property string at: ""
+                property rect tile: Qt.rect(0, 0, 1, 1)
+                property real f: 0                          // 0 = the tile, 1 = large
+                readonly property real ratio: picture.implicitHeight > 1 ? picture.implicitWidth / picture.implicitHeight : 16 / 9
+                readonly property real bigW: Math.min(area.width, area.height * ratio, Math.max(tile.width * 2.4, tile.height * 2.4 * ratio))
+                readonly property real bigH: bigW / ratio
+                function clamp(v, top) { return Math.max(0, Math.min(top, v)) }
+                function show(cell, from) {
+                    picture.source = "image://frames/" + cell.modelData.id
+                    var p = from.mapToItem(area, 0, 0)
+                    tile = Qt.rect(p.x, p.y, from.width, from.height)
+                    index = cell.index; at = cell.modelData.at; f = 1
+                }
+                function leave(i) { if (i === index) { index = -1; f = 0 } }
+                Behavior on f { NumberAnimation { duration: (zoom.f > 0 ? 160 : 260) * Theme.motion; easing.type: Easing.OutCubic } }
+                visible: f > 0.001
+                width: tile.width + (bigW - tile.width) * f
+                height: tile.height + (bigH - tile.height) * f
+                x: tile.x + (clamp(tile.x + tile.width / 2 - bigW / 2, area.width - bigW) - tile.x) * f
+                y: tile.y + (clamp(tile.y + tile.height / 2 - bigH / 2, area.height - bigH) - tile.y) * f
+                radius: 10; color: Theme.slate
+                Rectangle { anchors { fill: parent; margins: -8 } z: -1; radius: 16; color: "#99000000"; opacity: zoom.f }       // lifts it off the others
+                Image { id: picture; anchors.fill: parent; cache: false; mipmap: true; fillMode: Image.PreserveAspectCrop }
+                Rectangle { anchors.fill: parent; radius: 10; color: "transparent"
+                    readonly property bool on: !!root.picked[zoom.index]
+                    border.color: on ? Theme.blue : Theme.lineStrong; border.width: on ? 3 : 1 }
+                Rectangle {
+                    anchors { left: parent.left; bottom: parent.bottom; margins: 10 }
+                    width: zoomAt.implicitWidth + 14; height: 22; radius: 6; color: "#B3000000"
+                    Text { id: zoomAt; anchors.centerIn: parent; text: zoom.at; color: "#E6FFFFFF"; font.family: Theme.mono; font.pixelSize: 12 }
                 }
             }
         }

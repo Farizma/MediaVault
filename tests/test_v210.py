@@ -339,6 +339,15 @@ class DropTests(Library):
         self.assertEqual(self.d._picture(dot).size, (1, 1))
 
 
+class ScreengrabZoomTests(unittest.TestCase):
+    def test_a_rest_of_a_second_and_a_half_and_clicks_go_through(self):
+        qml = (ROOT / "ui/ScreengrabView.qml").read_text(encoding="utf-8")
+        self.assertIn("Timer { interval: 1500; running: cell.resting; onTriggered: zoom.show(cell, tile) }", qml)
+        zoom = qml[qml.index("id: zoom\n"):qml.index("RowLayout {", qml.index("id: zoom\n"))]
+        for catcher in ("MouseArea", "TapHandler", "HoverHandler"):
+            self.assertNotIn(catcher, zoom)
+
+
 class WindowShapeTests(unittest.TestCase):
     def test_every_edge_keeps_the_shape(self):
         from player.player_engine import locked_rect

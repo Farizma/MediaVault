@@ -17,6 +17,7 @@ or download `MediaVault_v2.1.0_setup.exe` below.
   are marked, and OpenSubtitles is still searched when you have added your free key.
 - **Fixed: pictures dragged from a web page** often failed when the picture was also a link, and pictures dragged from some
   programs were refused. You can now drop pictures, and subtitle files, anywhere on the details side of View More.
+- **Generate screengrabs:** rest the pointer on a frame for a second and a half to see it larger.
 - **Find titles with or without subtitles:** two new buttons on the Search page. Videos already in your library are read
   once, in the background, to see what is inside them.
 - **Fixed: subtitles found online were gone the next time you played the video.** The player now loads every subtitle file
