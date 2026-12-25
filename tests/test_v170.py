@@ -241,7 +241,7 @@ class PlayerOnlyTests(unittest.TestCase):
         app = types.SimpleNamespace(
             player_only=player_only, ready=True, initial=None,
             main_window=types.SimpleNamespace(isVisible=lambda: visible),
-            engine=types.SimpleNamespace(player_only=False, state={"active": True}),
+            engine=types.SimpleNamespace(player_only=False, state={"active": True}, bring_to_front=lambda: None),
             dashboard=types.SimpleNamespace(locked=locked, raiseWindow=sig("raise"), libraryChanged=sig("changed"),
                                             toast=sig("toast")),
             quit=lambda: calls.append("quit"), play=lambda a: calls.append(("play", a)))

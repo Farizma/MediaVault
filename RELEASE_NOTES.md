@@ -1,7 +1,16 @@
-## Media Vault 1.5.13
+## Media Vault 1.5.14
 
 **Install or update:** Settings › About & Updates › Download & install (it installs inside Media Vault and reopens),
-or download `MediaVault_v1.5.13_setup.exe` below.
+or download `MediaVault_v1.5.14_setup.exe` below.
+
+### 1.5.14
+- **A video opened from Windows comes to the front.** It could open behind your other windows; the player now opens
+  (or comes back, if minimised) on top of them.
+- **Generate a folder picture.** Right-click a folder without a picture › *Generate a picture*: four slices of its
+  thumbnails with the folder's name on a tag. Choose the thumbnails or shuffle them, drag each slice to frame it,
+  and change the name (or clear it).
+- **Fixed: AVIF pictures showed as black.** AVIF now works for folder pictures and cover art, and .avif, .bmp and
+  .tif files are recognised as covers.
 
 ### 1.5.13
 - **When a video ends.** Settings › Playback › *When a video ends*: close the player (as before), stay on a black

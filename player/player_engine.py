@@ -26,9 +26,9 @@ from pathlib import Path
 from typing import Callable
 
 from PySide6.QtCore import (Property, QEasingCurve, QObject, QRect, QSize, QTimer, QVariantAnimation, Qt, Signal, Slot)
-from PySide6.QtGui import QColor, QGuiApplication, QPainter, QRasterWindow
+from PySide6.QtGui import QColor, QGuiApplication, QPainter, QRasterWindow, QWindow
 
-from utils import hw_accelerator as hw, scraper
+from utils import foreground, hw_accelerator as hw, scraper
 from . import vr_detector
 
 log = logging.getLogger(__name__)
@@ -1193,6 +1193,20 @@ class PlayerEngine(QObject):
             self.on_setting("hdr", f'{self.hdr["mode"]},{self.hdr["peak"]},{int(self.hdr["scene"])}')
 
     # -- the theater window: full screen, picture in picture, and the HUD laid over it
+    def bring_to_front(self):
+        """A video opened from Windows: the player goes over every other window, restored if it was minimised."""
+        def lift():
+            if not self.win:
+                return
+            if self.win.visibility() == QWindow.Visibility.Minimized:
+                self.win.showFullScreen() if self.fullscreen else self.win.showNormal()
+            self.win.raise_()
+            self.win.requestActivate()
+            foreground.force(int(self.win.winId()), keep_on_top=self.pip)
+            self._raise_hud()
+        lift()
+        QTimer.singleShot(400, lift)        # again once the video output and full screen have settled
+
     def _focus_hud(self):
         if self.hud is not None:
             self.hud.requestActivate()

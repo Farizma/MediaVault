@@ -408,6 +408,7 @@ class App:
                 if self.ready and not self.dashboard.locked:
                     self.engine.player_only = self.player_only
                     self.play(arg)                        # just the player: the library is not brought forward
+                    self.engine.bring_to_front()          # over whatever you were doing when you opened it
                 else:
                     self.initial = arg
                     if self.dashboard.locked:
@@ -493,6 +494,8 @@ def main() -> int:
         sock.connectToServer(PIPE_NAME)
         if not sock.waitForConnected(400):
             return False
+        from utils import foreground
+        foreground.allow()          # Explorer started this copy: let the running one come forward
         sock.write((os.path.abspath(arg) if arg else SHOW).encode("utf-8"))
         sock.waitForBytesWritten(2000)
         sock.disconnectFromServer()

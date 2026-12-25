@@ -115,5 +115,13 @@ class FolderArtTests(unittest.TestCase):
         self.assertEqual(folder_art.top_of({"file_path": os.path.join(root, "loose.mp4")}, root), "~")
 
 
+class OpenFromWindowsTests(unittest.TestCase):
+    def test_a_video_from_windows_is_brought_forward(self):
+        root = Path(__file__).resolve().parent.parent
+        main = (root / "main.py").read_text(encoding="utf-8")
+        self.assertLess(main.index("foreground.allow()"), main.index("sock.write("))
+        self.assertIn("self.engine.bring_to_front()", main)
+
+
 if __name__ == "__main__":
     unittest.main()
