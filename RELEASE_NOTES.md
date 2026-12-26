@@ -1,7 +1,22 @@
-## MediaVault Collector 2.1.1
+## MediaVault Collector 2.2.0
 
 **Install or update:** Settings › About › Updates › Download & install (it installs inside the app and reopens),
-or download `MediaVault_v2.1.1_setup.exe` below.
+or download `MediaVault_v2.2.0_setup.exe` below.
+
+### 2.2.0
+- **Backups and moving are one thing now:** Settings › Library › *Backup & Move*. Back up, take your library to a new
+  computer, or tell MediaVault that a folder has moved, all from one card.
+- **Move folders to a new drive without losing anything.** Copy your videos to the new place, choose *Change location…* and
+  point to one folder; the others are found beside it. Tags, notes, history, favourites, cast, box set order and artwork
+  all follow. A drive that only changed its letter is found by itself.
+- **A new computer in two steps.** *Save to a file…* on the old one, *Open a backup…* on the new one's welcome screen. You see
+  every folder and how many of its videos were found before anything is restored.
+- **Automatic backups are complete.** They now hold the whole library and your settings, with the pictures you chose yourself.
+  Before, they had only titles, tags, notes and history. Backups you already have can still be restored.
+- **Restoring shows what is in a backup first**, saves your library as it is now, then restarts by itself.
+- **Fixed: Gallery images, actor photos, folder pictures and downloaded subtitles were left out** of portable backups.
+- **Restoring on another computer no longer locks you out** when the old one unlocked with Windows Hello. API keys are tied to
+  the computer they were typed on, so those need entering again.
 
 ### 2.1.1
 - **Fixed: Landscape thumbnails that never appeared** until you swapped to the grid and back. Opening a folder or using a filter

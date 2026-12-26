@@ -47,9 +47,8 @@ class BackupTests(unittest.TestCase):
     def test_named_backups_survive_pruning(self):
         self.make(10)
         bm.rename("vault-20260101-120000.json", "Oldest but mine")
-        with mock.patch.object(db, "export_user_data", return_value={}):
-            bm.run_backup()
-        left = sorted(p.name for p in self.dir.glob("vault-*.json"))
+        bm.run_backup()
+        left = sorted(p.name for p in self.dir.glob("vault-*"))
         self.assertIn("vault-20260101-120000.json", left)
         self.assertEqual(len(left), bm.KEEP + 1)                 # the newest 8, and the named one
 

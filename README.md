@@ -118,7 +118,7 @@ or take it again any time from Settings › About › Help.
 - **Library Status:** duplicates (best copy marked), missing episodes, missing artwork and offline folders.
 - **Themes:** eight dark themes including a custom one, optional animated colours, Frosted Glass or Classic controls.
 - **Discord status**, optional, with privacy settings.
-- **Backups:** automatic database backups, and portable `.mvault` files with the whole library and its artwork.
+- **Backup & Move:** automatic weekly backups, one file to take the whole library to a new computer, and folders that can move to a new drive with their tags, notes and history.
 - **Settings** in five categories with tabs: Library, Appearance, Playback, Privacy & Services, and About.
 - **Updates:** every tool MediaVault uses with its version, updated one at a time or all at once, each with a rollback.
 

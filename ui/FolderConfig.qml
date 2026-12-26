@@ -66,6 +66,12 @@ Sheet {
                     placeholderText: "Tab name (empty: the folder's own name)"
                     onEditingFinished: if (text !== root.f.name) { text = Backend.renameTab(root.folderId, text); root.after() }
                 }
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 10
+                    Note { text: "Moved this folder, or its drive letter changed?" }
+                    GlassButton { small: true; label: "Change location\u2026"; onClicked: { root.close(); Backend.movePlaces() } }
+                }
                 Caption { text: "WHERE IT SHOWS" }
                 Toggle { Layout.fillWidth: true; text: "Show in the All tab"; hint: "Its own tab always shows it"
                     checked: root.f.inAll === true; onToggled: { Backend.toggleHidden("all_dirs", String(root.folderId)); root.after() } }

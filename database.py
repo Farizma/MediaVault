@@ -1572,7 +1572,7 @@ def visible_in_all(cards: list[dict], index: dict) -> list[dict]:
 
 
 def export_user_data() -> dict:
-    """Everything a person typed or produced: titles, tags, notes, history."""
+    """What a .json backup held (made before 2.2.0): titles, tags, notes, history. Kept to test reading them back."""
     c = conn()
     return {
         "exported": _now(),

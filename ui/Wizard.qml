@@ -7,6 +7,7 @@ Rectangle {
     id: root
     color: Theme.black
     ListModel { id: folders }
+    PlacesSheet { anchors.fill: parent }                     // a backup from your other computer: opens itself
     property string problem: ""
 
     function addFolder() {
@@ -56,6 +57,13 @@ Rectangle {
                     }
                 }
                 Rectangle { Layout.fillWidth: true; height: 1; color: Theme.line; Layout.topMargin: 4; Layout.bottomMargin: 4 }
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 12
+                    Text { Layout.fillWidth: true; wrapMode: Text.Wrap; color: Theme.muted; font.pixelSize: 13
+                        text: "Used MediaVault on another computer? Bring your library with you." }
+                    GlassButton { small: true; label: "Open a backup\u2026"; onClicked: Backend.openBackupFile() }
+                }
 
                 Text { text: "FOLDERS · EACH ONE BECOMES A TAB"; color: Theme.faint; font.family: Theme.mono; font.pixelSize: 11 }
                 Repeater {

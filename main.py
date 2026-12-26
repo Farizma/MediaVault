@@ -309,6 +309,31 @@ class App:
         self.db.remove_directory(dir_id)
         self.dashboard.libraryChanged.emit()
 
+    def move_folders(self, places):
+        """Library folders that are somewhere else now ({folder id: new path}): everything in them follows. Backed up first."""
+        from utils import backup_manager, moving
+        from watcher import scan_directory
+        before = {d["id"]: d["folder_path"] for d in self.db.list_directories()}
+        places = {i: p for i, p in places.items() if p and i in before and self.db.norm(p) != before[i]}
+        if not places:
+            return 0
+        if self.engine.state.get("active"):
+            raise ValueError("stop the video first")
+        backup_manager.run_backup("Before moving folders")
+        ids = moving.relocate(self.db.conn(), places)
+        moving.rename_pictures(ids)
+        for i in places:
+            self.watcher.unwatch(i)
+            self.watcher.watch(self.db.get_directory(i))
+        self.dashboard.libraryChanged.emit()
+
+        def scan():
+            for i in places:
+                scan_directory(self.db.get_directory(i))
+            self.dashboard.libraryChanged.emit()
+        threading.Thread(target=scan, daemon=True, name="scan").start()
+        return len(ids)
+
     # -- playback
     def play(self, path, from_start=False):
         self._start_over = self.db.norm(path) if from_start else None   # resolve() skips the resume point once
@@ -545,7 +570,7 @@ def main() -> int:
     import ui
 
     from utils import backup_manager
-    restored = backup_manager.apply_pending_restore()   # a portable backup staged last time: swap it in first
+    restored = backup_manager.apply_pending_restore()   # a backup chosen last time: swap it in first
 
     if arg == "--reset-lock":              # forgot every sign-in: MediaVault.exe --reset-lock (see utils/applock.py)
         arg = ""
@@ -636,7 +661,7 @@ def main() -> int:
             logging.warning("video engine not loading: %s", ", ".join(broken))
     threading.Thread(target=load_engines, daemon=True, name="video-engines").start()
     if restored:
-        app.dashboard.toast.emit("Portable backup restored")
+        app.dashboard.toast.emit("Your library is restored")
     code = qapp.exec()
     app.shutdown()
     return code

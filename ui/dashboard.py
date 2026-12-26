@@ -950,6 +950,9 @@ class Dashboard(QObject):
         self.componentsChecked.connect(self._count_updates)
         self._firstPictures.connect(self.mark_ready)
         self._quitForUpdate.connect(self._quit_for_update)     # queued: runs on the main thread
+        self._restartNow.connect(self.restartApp)
+        self._backing = threading.Lock()                       # one backup job at a time
+        self._places: dict = {}                                # the Where your folders are window: what it is about
         self._locked = False
         self._unlocking = False
         self._match_hits: dict[str, dict] = {}                # Fix Scraped Data: key -> {pid: full details}
@@ -3339,6 +3342,11 @@ class Dashboard(QObject):
 
     # -- subtitles (View More > Subtitles)
     subtitlesFound = Signal(str, "QVariantList", str)          # key, [see subtitles.find_for], what went wrong
+    placesReady = Signal("QVariantMap")          # {kind: "restore" | "move", folders: [...], ...} or {error}: see _show_places
+    placesProblem = Signal(str)
+    placesDone = Signal()
+    backupsChanged = Signal()
+    _restartNow = Signal()                       # from a worker thread: a backup is ready to be swapped in
     subtitleProgress = Signal(str, str, float)                  # key, id, 0 to 1 (-1: size not known)
     subtitleDone = Signal(str, str, str)                        # key, id, what went wrong ("" = added)
     subtitlesChanged = Signal(str)
@@ -4245,58 +4253,140 @@ class Dashboard(QObject):
             self.toast.emit(f"Could not delete: {e}")
             return False
 
+    @Slot(result=str)
+    def lastBackup(self) -> str:
+        rows = backup_manager.describe()
+        return rows[0]["when"] if rows else ""
+
+    def _away(self, what: str, work, kind: str = "") -> None:
+        """Backup work on its own thread: one at a time, and what goes wrong is said. kind: "restore" or "move" when
+        the Where your folders are window is what it is for (it opens at once, and says so there)."""
+        if self._backing.locked():
+            self.toast.emit("A backup is still being worked on")
+            return
+
+        def run():
+            with self._backing:
+                if kind:
+                    self.placesReady.emit({"kind": kind, "busy": True})
+                try:
+                    work()
+                except Exception as e:
+                    log.exception(what)
+                    said = f"Could not {what}: {e}"
+                    self.placesReady.emit({"error": said}) if kind else self.toast.emit(said)
+        threading.Thread(target=run, daemon=True, name="backup-work").start()
+
     @Slot()
     def backupNow(self):
-        self.toast.emit(f"Saved {backup_manager.run_backup().name}")
+        def work():
+            backup_manager.run_backup()
+            self.backupsChanged.emit()
+            self.toast.emit("Backed up")
+        self._away("back up", work)
 
     @Slot()
     def exportPortable(self):
-        """Portable backup: library, settings and all artwork in one .mvault file you can carry to another PC."""
+        """Everything in one .mvault file you can carry to another PC: library, settings and every picture."""
         def run():
             from datetime import date
             from . import save_file
-            dest = save_file("Save portable backup", str(Path.home() / f"MediaVault backup {date.today()}.mvault"),
+            dest = save_file("Save everything to a file", str(Path.home() / f"MediaVault backup {date.today()}.mvault"),
                              "MediaVault backup (*.mvault)")
             if not dest:
                 return
 
             def work():
-                try:
-                    n = backup_manager.export_portable(dest)
-                    self.toast.emit(f"Saved: {n['files']} artwork files, {n['bytes'] / 2 ** 20:.0f} MB")
-                except Exception as e:
-                    log.exception("portable export")
-                    self.toast.emit(f"Could not save the backup: {e}")
-            threading.Thread(target=work, daemon=True, name="portable-export").start()
+                from utils import progress
+                with progress.task("Saving your library to a file") as t:
+                    n = backup_manager.export_portable(dest, step=lambda name: t.step(detail=name))
+                self.toast.emit(f"Saved with {n['files']} pictures, {n['bytes'] / 2 ** 20:.0f} MB")
+            self._away("save the backup", work)
         QTimer.singleShot(0, run)
 
     @Slot()
-    def importPortable(self):
+    def openBackupFile(self):
         def run():
             from . import pick_files
-            src = next(iter(pick_files("Restore portable backup", str(Path.home()), "MediaVault backup (*.mvault *.zip)")), "")
-            if not src:
-                return
-            try:
-                n = backup_manager.import_portable(src)
-                self.toast.emit(f"Artwork restored ({n['art']} files). Restart MediaVault to finish restoring the library.")
-            except Exception as e:
-                log.exception("portable import")
-                self.toast.emit(f"Could not restore: {e}")
+            src = next(iter(pick_files("Open a MediaVault backup", str(Path.home()), "MediaVault backup (*.mvault *.zip)")), "")
+            if src:
+                self._open_backup(src)
         QTimer.singleShot(0, run)
+
+    def _open_backup(self, src) -> None:
+        def work():
+            self._places = {"kind": "restore", "src": str(src), **backup_manager.inspect(src)}
+            self._show_places()
+        self._away("open that backup", work, "restore")
+
+    @Slot()
+    def movePlaces(self):
+        """Videos moved, or a drive letter changed: the library's folders and where they are now."""
+        def work():
+            from utils import moving
+            self._places = {"kind": "move", "folders": moving.locate(moving.folders(db.conn()))}
+            self._show_places()
+        self._away("look for your folders", work, "move")
+
+    def _show_places(self) -> None:
+        """What the window shows. The file lists stay here: QML only needs the counts."""
+        p = self._places
+        self.placesReady.emit({**{k: v for k, v in p.items() if k not in ("folders", "src")}, "folders": [
+            {"id": f["id"], "tab": f["tab"], "path": f["path"], "place": f["place"], "found": f["found"], "total": len(f["files"]),
+             "moved": bool(f["place"]) and f["place"] != f["path"]} for f in p["folders"]]})
+
+    @Slot(int)
+    def choosePlace(self, folder_id: int):
+        def run():
+            folder = next((f for f in self._places.get("folders", []) if f["id"] == folder_id), None)
+            picked = pick_folder(f"Where is \u201C{folder['tab']}\u201D now?", folder["place"]) if folder else ""
+            if not picked:
+                return
+
+            def work():
+                from utils import moving
+                if not moving.choose(self._places["folders"], folder_id, picked):
+                    self.placesProblem.emit(f"None of the videos in {folder['tab']} are in {picked}")
+                    return
+                self._show_places()
+            self._away("look there", work, self._places["kind"])
+        QTimer.singleShot(0, run)
+
+    @Slot()
+    def applyPlaces(self):
+        """The window's button: point the library at the new places, or restore the backup and start again."""
+        p = self._places
+        places = {f["id"]: f["place"] for f in p.get("folders", []) if f["place"]}
+
+        def work():
+            if p["kind"] == "move":
+                n = self.app.move_folders(places)
+                self.backupsChanged.emit()
+                self.placesDone.emit()
+                self.toast.emit(f"{n} title{'s' if n != 1 else ''} moved" if n else "Nothing had moved")
+                return
+            if db.db_exists():
+                backup_manager.run_backup("Before restoring")
+            backup_manager.import_portable(p["src"], places)
+            self._restartNow.emit()
+        self._away("move your folders" if p.get("kind") == "move" else "restore", work, p.get("kind", ""))
 
     @Slot(str)
     def restoreBackup(self, name: str):
-        try:
-            path = backup_manager.backup_dir() / name
-            if path.parent != backup_manager.backup_dir():
-                return
+        path = backup_manager.backup_dir() / name
+        if path.parent != backup_manager.backup_dir():
+            return
+        if path.suffix == ".mvault":
+            self._open_backup(path)
+            return
+
+        def work():                               # from before 2.2.0: titles, tags and notes, merged into the library
+            backup_manager.run_backup("Before restoring")
             n = backup_manager.restore_backup(path)
-            self.reload()
+            self.backupsChanged.emit()
+            self.libraryChanged.emit()
             self.toast.emit(f"Restored {n['items']} titles, {n['tags']} tags, {n['notes']} notes")
-        except Exception as e:
-            log.exception("restore failed")
-            self.toast.emit(f"Could not restore: {e}")
+        self._away("restore", work)
 
     @Slot(bool)
     def setFileTypes(self, on: bool):

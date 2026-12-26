@@ -7,6 +7,7 @@ Item {
     id: root
     property var folders: []
     property var backups: []
+    property string lastBackup: ""
     property var themes: []
     property var hw: ({})
     property string coreSetting: "auto"
@@ -30,7 +31,7 @@ Item {
     // name, icon tint, icon (fixed system colours, like macOS, so they read the same in every theme), what is in it,
     // and its tabs: [label, the page it shows (sectionName)]
     readonly property var sections: [
-        ["Library", "#0A84FF", "folders", "Folders, status, backups", [["Folders", "Library"], ["Status", "Library Status"], ["Backups", "Backups"]]],
+        ["Library", "#0A84FF", "folders", "Folders, status, backups", [["Folders", "Library"], ["Status", "Library Status"], ["Backup & Move", "Backups"]]],
         ["Appearance", "#AF52DE", "appearance", "Themes, View More", [["Theme", "Appearance"], ["View More", "View More"]]],
         ["Playback", "#FF3B30", "playback", "Video, controls, streaming", [["Video", "Playback"], ["Controls", "Controls"], ["Streaming", "Streaming"]]],
         ["Privacy & Services", "#34C759", "privacy", "Lock, integrations", [["Lock", "Privacy"], ["Integrations", "Integrations & APIs"]]],
@@ -89,6 +90,7 @@ Item {
     }
     Connections {
         target: Backend
+        function onBackupsChanged() { root.backups = Backend.backups(); root.lastBackup = Backend.lastBackup() }
         function onDevicesFound(list) { root.castDevices = list; root.searching = false }
         function onComponentsChecked(list) { root.comps = list; root.checking = false; if (root.sectionName === "Streaming") { root.ffmpegBusy = false; Backend.refreshRemote() } }
         function onAppUpdateProgress(p) { root.downloading = p }
@@ -112,6 +114,7 @@ Item {
         if (source) { var p = source.mapToItem(root, source.width / 2, source.height / 2); originX = p.x; originY = p.y }
         folders = Backend.directories()
         backups = Backend.backups()
+        lastBackup = Backend.lastBackup()
         themes = Backend.themes()
         var c = themes.filter(function(t) { return t.id === "custom" })[0]
         if (c) { customAccent = c.accent; customHighlight = c.highlight }
@@ -1685,7 +1688,7 @@ Item {
                             "Series: press O in the player where the credits start once, and every episode jumps to the next one there.",
                             "Library Status finds copies you have twice, gaps in seasons and titles without covers. It never deletes anything.",
                             "Animated colours (Appearance) tint the page from the poster you hover. The Custom theme lets you pick your own two colours.",
-                            "Portable backup (Settings › Library › Backups) carries your whole library and artwork to another PC."
+                            "New drive or new computer? Settings › Library › Backup & Move takes your whole library along."
                         ]
                         RowLayout {
                             Layout.fillWidth: true
@@ -1917,24 +1920,47 @@ Item {
                     visible: root.sectionName === "Backups"
                     Layout.fillWidth: true
                     spacing: 10
-                    Heading { title: "Backups"; sub: "The library database is backed up automatically. Restore replaces the current library."; Layout.rightMargin: 48 }
-                    Flow {
+                    Heading { title: "Backup & Move"; sub: "Keep your library safe, or take it to a new drive or computer. Your video files are never changed."; Layout.rightMargin: 48 }
+                    Rectangle {                  // one card, three jobs
                         Layout.fillWidth: true
-                        spacing: 8
-                        GlassButton { small: true; label: "Back up now"; onClicked: { Backend.backupNow(); root.backups = Backend.backups() } }
+                        implicitHeight: jobs.implicitHeight
+                        radius: 14; color: Theme.slate; border.color: Theme.line
+                        ColumnLayout {
+                            id: jobs
+                            anchors { left: parent.left; right: parent.right }
+                            spacing: 0
+                            Repeater {
+                                model: [["Back up", (root.lastBackup ? "Last backup " + root.lastBackup + ". " : "") + "Happens by itself every week.", [["Back up now", "now"]]],
+                                        ["New computer", "Save everything to one file, then open it on the other computer.", [["Open a file\u2026", "open"], ["Save to a file\u2026", "save"]]],
+                                        ["New drive or folder", "Copy your videos to the new place, then point to them. Tags, notes and history follow.", [["Change location\u2026", "move"]]]]
+                                Item {
+                                    Layout.fillWidth: true
+                                    implicitHeight: Math.max(66, jobText.implicitHeight + 28)
+                                    Rectangle { visible: index > 0; x: 16; width: parent.width - 16; height: 1; color: Theme.line }
+                                    ColumnLayout {
+                                        id: jobText
+                                        anchors { left: parent.left; leftMargin: 16; right: jobButtons.left; rightMargin: 16; verticalCenter: parent.verticalCenter }
+                                        spacing: 3
+                                        Text { Layout.fillWidth: true; text: modelData[0]; color: Theme.text; font.pixelSize: 14; font.weight: Font.DemiBold; elide: Text.ElideRight }
+                                        Text { Layout.fillWidth: true; text: modelData[1]; color: Theme.faint; font.pixelSize: 12; wrapMode: Text.Wrap }
+                                    }
+                                    Row {
+                                        id: jobButtons
+                                        anchors { right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter }
+                                        spacing: 8
+                                        Repeater {
+                                            model: modelData[2]
+                                            GlassButton { small: true; label: modelData[0]
+                                                onClicked: ({ now: Backend.backupNow, open: Backend.openBackupFile, save: Backend.exportPortable, move: Backend.movePlaces })[modelData[1]]() }
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
-                    Caption { text: "PORTABLE BACKUP" }
+                    Caption { text: "YOUR BACKUPS" }
                     Text { Layout.fillWidth: true; wrapMode: Text.Wrap; color: Theme.faint; font.pixelSize: 12
-                        text: "One .mvault file with the whole library, your settings and all artwork (custom covers, spines, discs). Restoring puts the artwork back where those folders exist and swaps in the library at the next start; the current one is kept in backups." }
-                    Flow {
-                        Layout.fillWidth: true
-                        spacing: 8
-                        GlassButton { small: true; label: "Export portable backup\u2026"; glyph: "\u2191"; onClicked: Backend.exportPortable() }
-                        GlassButton { small: true; label: "Restore portable backup\u2026"; glyph: "\u2193"; onClicked: Backend.importPortable() }
-                    }
-                    Caption { text: "BACKUPS" }
-                    Text { Layout.fillWidth: true; wrapMode: Text.Wrap; color: Theme.faint; font.pixelSize: 12
-                        text: "The newest 8 are kept. Name one to keep it for good." }
+                        text: "The newest 8 are kept, with your tags, notes, history, settings and the pictures you chose yourself. Name one to keep it for good." }
                     Repeater {
                         model: root.backups
                         Rectangle {
@@ -1963,7 +1989,7 @@ Item {
                                             color: "transparent"; border.color: Theme.green
                                             Text { id: keptText; anchors.centerIn: parent; text: "KEPT"; color: Theme.green; font.family: Theme.mono; font.pixelSize: 8; font.weight: Font.Bold } }
                                     }
-                                    Text { text: (modelData.name ? modelData.when + "  \u00B7  " : "") + modelData.size; color: Theme.faint; font.pixelSize: 11 }
+                                    Text { text: (modelData.name ? modelData.when + "  \u00B7  " : "") + modelData.size + (modelData.note ? "  \u00B7  " + modelData.note : ""); color: Theme.faint; font.pixelSize: 11 }
                                 }
                                 Field {
                                     id: nameEdit

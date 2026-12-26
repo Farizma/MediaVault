@@ -1464,6 +1464,7 @@ Item {
         onConfigureFolder: (id, source) => folderConfig.show(id, source)
         onOpenTagManager: (source) => tagManager.show(source, 0) }
     FolderConfig { id: folderConfig; anchors.fill: parent; onChanged: settings.folders = Backend.directories() }
+    PlacesSheet { anchors.fill: parent }                       // opens itself: Backend.placesReady
     TagManager { id: tagManager; anchors.fill: parent }
     FolderSheet { id: folderSheet; anchors.fill: parent }
     InsightsSheet { id: insightsSheet; anchors.fill: parent }
